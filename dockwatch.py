@@ -874,10 +874,25 @@ def wallpaper_path():
     path = ""
     try:
         f = os.path.expanduser("~/.config/plasma-org.kde.plasma.desktop-appletsrc")
-        if os.path.exists(f):
-            m = re.findall(r"^Image=(?:file://)?(.+)$", open(f, errors="replace").read(), re.M)
-            if m:
-                path = m[-1].strip()
+        if os.path.exists(f):  # обои рабочего стола экрана 0 (а не панели/другой «комнаты»)
+            cont, cur = {}, None
+            for line in open(f, errors="replace"):
+                line = line.strip()
+                m = re.match(r"^\[Containments\]\[(\d+)\](.*)$", line)
+                if m:
+                    cur = (m.group(1), m.group(2))
+                    cont.setdefault(m.group(1), {})
+                    continue
+                if cur and "=" in line:
+                    k_, v_ = line.split("=", 1)
+                    c_ = cont[cur[0]]
+                    if cur[1] == "" and k_ in ("plugin", "lastScreen"):
+                        c_[k_] = v_
+                    elif cur[1].startswith("[Wallpaper]") and k_ == "Image":
+                        c_["image"] = v_.replace("file://", "")
+            desk = [c_ for c_ in cont.values() if c_.get("image") and c_.get("plugin") in ("org.kde.plasma.folder", "org.kde.desktopcontainment")]
+            desk.sort(key=lambda c_: c_.get("lastScreen") != "0")
+            path = (desk or [c_ for c_ in cont.values() if c_.get("image")] or [{}])[0].get("image", "")
         if not path:
             f = os.path.expanduser("~/.config/hypr/hyprpaper.conf")
             if os.path.exists(f):
@@ -3047,7 +3062,7 @@ def qt_app(mode):
             ln = math.sqrt(sum(c * c for c in light)); light = tuple(c / ln for c in light)
             faces = []
 
-            def box(x0_, x1_, y0_, y1_, z0_, z1_, color, tex=None, xf=None, layer=1, shell=False):
+            def box(x0_, x1_, y0_, y1_, z0_, z1_, color, tex=None, xf=None, layer=1, shell=False, group="laptop"):
                 """Грани коробки; tex: {"top"/"front"/...: (ширина, высота, рисовалка)}; xf — доп. поворот (крышка)."""
                 P = {
                     "top": ([(x0_, y1_, z0_), (x1_, y1_, z0_), (x1_, y1_, z1_), (x0_, y1_, z1_)], (0, 1, 0)),
@@ -3060,7 +3075,7 @@ def qt_app(mode):
                 for name, (pts, n) in P.items():
                     if xf:
                         pts = [xf(p_) for p_ in pts]; n = xf(n, normal=True)
-                    faces.append((pts, n, color, (tex or {}).get(name), layer, shell))
+                    faces.append((pts, n, color, (tex or {}).get(name), layer, shell, group))
 
             # крышка вращается вокруг оси петель (вдоль X, у заднего верхнего края)
             a = math.radians(st["lid"])
@@ -3152,8 +3167,6 @@ def qt_app(mode):
             scr_sig = ("scr", wallpaper_path(), time.strftime("%H:%M"), self.s["busy"], self.s["total"], self.s["docked"],
                        tuple(pt["items"][0] for pt in ports.values() if pt["items"]))
             box(-Wm / 2 + 3, Wm / 2 - 3, 0, 3, -Dm / 2 + 3, Dm / 2 - 3, body_c.darker(130), shell=True)  # скос снизу
-            for hx in top["hinges"]:  # петли
-                box(-Wm / 2 + Wm * hx - 9, -Wm / 2 + Wm * hx + 9, Hb - 2, Hb + 7, -Dm / 2 - 1, -Dm / 2 + 9, QColor(70, 70, 74))
             box(-Wm / 2, Wm / 2, 3, Hb, -Dm / 2, Dm / 2, body_c, {
                 "top": (840, 840 * Dm / Wm, deck, deck_sig, []),
                 "left": side_tex("laptop", "left", Dm * 3, Hb * 3), "right": side_tex("laptop", "right", Dm * 3, Hb * 3),
@@ -3198,12 +3211,12 @@ def qt_app(mode):
 
                 box(xl + tw, xr, -14, 0, zb, zm, dc, {"back": side_tex("dock", None, (xr - xl - tw) * 3, 14 * 3),
                                                       "top": ((xr - xl - tw) * 3, (zm - zb) * 3, dock_rail, ("rail", THEME["name"]), [])},
-                    layer=0)
+                    group="dock")
                 box(xl, xr, -14, -6, zm, zf, dc, {"top": ((xr - xl) * 3, (zf - zm) * 3, dock_logo, ("dlogo", THEME["name"]), [])},
-                    layer=0)
+                    group="dock")
                 box(xl, xl + tw, -14, Hb + 6, zb, zm + 30, dc, {
                     "top": (tw * 4, (zm + 30 - zb) * 4, tower_top, ("ttop", THEME["name"], docked), []),
-                    "left": ((zm + 30 - zb) * 4, (Hb + 20) * 4, tower_side, ("tside", THEME["name"]), [])}, layer=1)
+                    "left": ((zm + 30 - zb) * 4, (Hb + 20) * 4, tower_side, ("tside", THEME["name"]), [])}, group="tower")
             n_core = len(faces)  # периферию в расчёт масштаба не берём
             labels = []          # (мировая точка, текст, цвет)
             sysd = self.s.get("sys") or {}
@@ -3219,35 +3232,37 @@ def qt_app(mode):
 
             def heat(t):
                 return QColor(80, 160, 255) if t < 50 else QColor(255, 170, 60) if t < 70 else QColor(255, 70, 50)
-            fan_c = (W_(0.87), Z_(0.14), Wm * 0.062)  # по сервисному мануалу L14 Gen 1: вентилятор справа сзади
+            fan_c = (W_(0.83), Z_(0.33), Wm * 0.115)  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
             if self.xray:
-                # внутренности по мануалу Lenovo (вид снизу, отражён): плата сзади, батарея спереди
-                box(W_(0.06), W_(0.94), 3.5, 4.5, Z_(0.04), Z_(0.5), QColor(40, 120, 70, 110), layer=0.5)
+                # раскладка с фото L14 Gen 1 снизу (отражено): плата сзади, батарея спереди слева, SSD спереди справа
+                box(W_(0.03), W_(0.97), 3.5, 4.5, Z_(0.02), Z_(0.47), QColor(40, 120, 70, 110), layer=0)
                 cc = heat(tcpu); cc.setAlpha(220)
-                box(W_(0.56), W_(0.66), 4.5, 7.5, Z_(0.10), Z_(0.22), cc, layer=0.5)
-                labels.append(((W_(0.61), 9, Z_(0.16)), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
-                box(W_(0.62), W_(0.84), 7.5, 9.5, Z_(0.13), Z_(0.165), QColor(190, 120, 60, 220), layer=0.5)  # тепловая трубка
-                box(W_(0.945), W_(0.985), 4, 15, Z_(0.06), Z_(0.24), QColor(170, 170, 178, 200), layer=0.5)  # радиатор
+                box(W_(0.30), W_(0.43), 4.5, 7.5, Z_(0.18), Z_(0.29), cc, layer=0)
+                labels.append(((W_(0.365), 9, Z_(0.235)), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
+                for (u0, u1, v0, v1) in ((0.42, 0.78, 0.12, 0.16), (0.36, 0.44, 0.15, 0.26)):  # тепловая трубка: от CPU к вентилятору
+                    box(W_(u0), W_(u1), 7.5, 9.5, Z_(v0), Z_(v1), QColor(190, 120, 60, 220), layer=0)
+                box(W_(0.955), W_(0.99), 4, 15, Z_(0.07), Z_(0.39), QColor(170, 170, 178, 200), layer=0)  # радиатор у правой решётки
+                box(W_(0.18), W_(0.24), 4.5, 6, Z_(0.16), Z_(0.28), QColor(60, 60, 70, 200), layer=0)     # Wi-Fi
                 if sysd.get("mem_total"):
                     fr = sysd["mem_used"] / sysd["mem_total"]
-                    for v0 in (0.30, 0.345):
-                        box(W_(0.20), W_(0.70), 4.5, 6.5, Z_(v0), Z_(v0 + 0.035), QColor(20, 70, 40, 200), layer=0.5)
-                        box(W_(0.20), W_(0.20 + 0.5 * fr), 6.5, 7.2, Z_(v0 + 0.005), Z_(v0 + 0.03), QColor(80, 220, 120, 230), layer=0.5)
-                    labels.append(((W_(0.45), 8, Z_(0.34)), f"{tr('x_ram')} {sysd['mem_used'] / 2**30:.1f} / {sysd['mem_total'] / 2**30:.1f} ГБ",
+                    for (u0, u1) in ((0.43, 0.64), (0.17, 0.40)):  # два слота SO-DIMM
+                        box(W_(u0), W_(u1), 4.5, 6.5, Z_(0.32), Z_(0.47), QColor(20, 70, 40, 200), layer=0)
+                        box(W_(u0), W_(u0 + (u1 - u0) * fr), 6.5, 7.2, Z_(0.34), Z_(0.45), QColor(80, 220, 120, 230), layer=0)
+                    labels.append(((W_(0.40), 8, Z_(0.40)), f"{tr('x_ram')} {sysd['mem_used'] / 2**30:.1f} / {sysd['mem_total'] / 2**30:.1f} ГБ",
                                    QColor(120, 230, 150)))
                 if sysd.get("disk_total"):
                     fr = sysd["disk_used"] / sysd["disk_total"]
-                    box(W_(0.20), W_(0.44), 4.5, 6.5, Z_(0.08), Z_(0.17), QColor(30, 30, 40, 210), layer=0.5)
-                    box(W_(0.20), W_(0.20 + 0.24 * fr), 6.5, 7.2, Z_(0.09), Z_(0.16), QColor(90, 160, 255, 230), layer=0.5)
-                    labels.append(((W_(0.32), 8, Z_(0.12)), f"{tr('x_ssd')} {sysd['disk_used'] / 2**30:.0f} / {sysd['disk_total'] / 2**30:.0f} ГБ",
+                    box(W_(0.64), W_(0.92), 4.5, 6.5, Z_(0.67), Z_(0.78), QColor(30, 30, 40, 210), layer=0)
+                    box(W_(0.64), W_(0.64 + 0.28 * fr), 6.5, 7.2, Z_(0.68), Z_(0.77), QColor(90, 160, 255, 230), layer=0)
+                    labels.append(((W_(0.78), 8, Z_(0.725)), f"{tr('x_ssd')} {sysd['disk_used'] / 2**30:.0f} / {sysd['disk_total'] / 2**30:.0f} ГБ",
                                    QColor(130, 180, 255)))
                 pw_ = self.s.get("power") or {}
                 pct = int(pw_["pct"]) if str(pw_.get("pct", "")).isdigit() else 0
                 bc = QColor(80, 210, 110) if pct > 40 else QColor(240, 190, 60) if pct > 15 else QColor(240, 70, 60)
-                box(W_(0.10), W_(0.90), 3.5, 10, Z_(0.56), Z_(0.94), QColor(40, 40, 46, 170), layer=0.5)
+                box(W_(0.08), W_(0.60), 3.5, 10, Z_(0.48), Z_(0.96), QColor(40, 40, 46, 170), layer=0)
                 bc2 = QColor(bc); bc2.setAlpha(170)
-                box(W_(0.10), W_(0.10 + 0.8 * pct / 100), 10, 10.6, Z_(0.58), Z_(0.92), bc2, layer=0.5)
-                labels.append(((W_(0.5), 12, Z_(0.75)), f"{tr('x_bat')} {pct}%" + (" ⚡" if pw_.get("ac") else ""), bc))
+                box(W_(0.08), W_(0.08 + 0.52 * pct / 100), 10, 10.6, Z_(0.50), Z_(0.94), bc2, layer=0)
+                labels.append(((W_(0.34), 12, Z_(0.72)), f"{tr('x_bat')} {pct}%" + (" ⚡" if pw_.get("ac") else ""), bc))
                 labels.append(((fan_c[0], 14, fan_c[1]), f"{tr('x_fan')} {rpm} {tr('rpm')}", QColor(200, 200, 210)))
                 self.fan_a = (self.fan_a + (rpm / 600.0) * 360 * dt) % 360  # видимая скорость, без стробоскопа
 
@@ -3268,7 +3283,7 @@ def qt_app(mode):
                         mid = pj((fx + fr_ * 0.55 * math.cos(a_ + 0.35), 12, fz + fr_ * 0.55 * math.sin(a_ + 0.35)))[0]
                         path_ = QPainterPath(ctr); path_.quadTo(mid, tip); qq.drawPath(path_)
                     qq.setBrush(QColor(60, 60, 66)); qq.drawEllipse(ctr, 4, 4)
-                return [((0.6, pj((fx, 12, fz))[1]), paint_fan, None, 1, None, False)]
+                return [("laptop", 0, pj((fx, 12, fz))[1], paint_fan, None, 1, None, False)]
             # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
             allp = [p_ for f_ in faces[:n_core] if f_[4] != 0.5 for p_ in f_[0]]
             mx = sum(p_[0] for p_ in allp) / len(allp); my = sum(p_[1] for p_ in allp) / len(allp) - yoff
@@ -3294,16 +3309,27 @@ def qt_app(mode):
                     continue
                 seen_k.add(kd)
                 tag = name_ + (f" · {bat_}%" if bat_ is not None else "")
-                if kd == "mouse":
-                    mx_, mz_, n_ = Wm / 2 + 75, Dm * 0.38, 18
-                    ring_ = [(mx_ + 30 * math.cos(2 * math.pi * i / n_), mz_ + 50 * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
-                    for i in range(n_):
-                        (ax, az), (bx, bz) = ring_[i], ring_[(i + 1) % n_]
-                        nx_, nz_ = (az - bz), (bx - ax); ln_ = math.hypot(nx_, nz_) or 1
-                        faces.append(([(ax, 14, az), (bx, 14, bz), (bx, 0, bz), (ax, 0, az)], (nx_ / ln_, 0, nz_ / ln_), QColor(36, 36, 40),
-                                      None, 1, False))
-                    faces.append(([(x_, 16, z_) for x_, z_ in ring_], (0, 1, 0), QColor(46, 46, 52), None, 1, False))
-                    labels.append(((mx_, 30, mz_), "🖱 " + tag, QColor(200, 200, 210)))
+                if kd == "mouse":  # мышь: «купол» из колец, чуть уже спереди
+                    mx_, mz_, n_ = Wm / 2 + 75, Dm * 0.38, 20
+                    prof_ = ((0, 1.0), (8, 1.0), (14, 0.86), (18, 0.62), (20, 0.3))
+
+                    def ring_at(hh, k_):
+                        return [(mx_ + 30 * k_ * math.cos(2 * math.pi * i / n_) * (0.86 if math.sin(2 * math.pi * i / n_) > 0 else 1.0),
+                                 hh, mz_ + 52 * k_ * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
+                    rings = [ring_at(hh, k_) for hh, k_ in prof_]
+                    for r0, r1 in zip(rings, rings[1:]):
+                        for i in range(n_):
+                            a, b, c, d = r1[i], r1[(i + 1) % n_], r0[(i + 1) % n_], r0[i]
+                            u_ = (b[0] - a[0], b[1] - a[1], b[2] - a[2]); v_ = (d[0] - a[0], d[1] - a[1], d[2] - a[2])
+                            nn = (u_[1] * v_[2] - u_[2] * v_[1], u_[2] * v_[0] - u_[0] * v_[2], u_[0] * v_[1] - u_[1] * v_[0])
+                            cxm, czm = (a[0] + c[0]) / 2 - mx_, (a[2] + c[2]) / 2 - mz_
+                            if nn[0] * cxm + nn[2] * czm < 0:  # нормаль — наружу
+                                nn = (-nn[0], -nn[1], -nn[2])
+                            ln_ = math.sqrt(sum(x * x for x in nn)) or 1
+                            faces.append(([a, b, c, d], tuple(x / ln_ for x in nn), QColor(38, 38, 44), None, 1, False, "mouse"))
+                    faces.append((rings[-1], (0, 1, 0), QColor(52, 52, 60), None, 1, False, "mouse"))
+                    box(mx_ - 2, mx_ + 2, 14, 19.5, mz_ - 40, mz_ - 26, QColor(90, 90, 98), group="mouse")  # колёсико
+                    labels.append(((mx_, 34, mz_), "🖱 " + tag, QColor(200, 200, 210)))
                 elif kd == "keyboard":
                     kx0, kx1, kz0, kz1 = -Wm * 0.46, Wm * 0.46, Dm / 2 + 45, Dm / 2 + 150
 
@@ -3315,7 +3341,7 @@ def qt_app(mode):
                                 qq.drawRoundedRect(QRectF(10 + c_ * (w_ - 20) / cols, 10 + r_ * (h_ - 20) / rows_,
                                                           (w_ - 20) / cols - 4, (h_ - 20) / rows_ - 4), 3, 3)
                     box(kx0, kx1, 0, 10, kz0, kz1, QColor(34, 34, 38), {"top": (900, 900 * (kz1 - kz0) / (kx1 - kx0), ext_kb,
-                                                                             ("extkb", THEME["name"]), [])})
+                                                                             ("extkb", THEME["name"]), [])}, group="kb")
                     labels.append((((kx0 + kx1) / 2, 20, kz1), "⌨ " + tag, QColor(200, 200, 210)))
                 elif kd == "headset":
                     hx, hz = -Wm / 2 - 75, 0.0
@@ -3326,24 +3352,32 @@ def qt_app(mode):
                             (ax, az), (bx, bz) = ring_[i], ring_[(i + 1) % n_]
                             nx_, nz_ = (az - bz), (bx - ax); ln_ = math.hypot(nx_, nz_) or 1
                             faces.append(([(ax, 16, az), (bx, 16, bz), (bx, 0, bz), (ax, 0, az)], (nx_ / ln_, 0, nz_ / ln_),
-                                          QColor(36, 36, 42), None, 1, False))
-                        faces.append(([(x_, 16, z_) for x_, z_ in ring_], (0, 1, 0), QColor(50, 50, 58), None, 1, False))
+                                          QColor(36, 36, 42), None, 1, False, f"hs{dz_}"))
+                        faces.append(([(x_, 16, z_) for x_, z_ in ring_], (0, 1, 0), QColor(50, 50, 58), None, 1, False, f"hs{dz_}"))
                     self.__dict__["band3d"] = (hx, hz)
                     labels.append(((hx, 48, hz), "🎧 " + tag, QColor(200, 200, 210)))
             if "headset" not in seen_k:
                 self.__dict__["band3d"] = None
             q.save()
-            # тень на «полу»
+            # тень на «полу» (только когда смотрим сверху)
             fy_ = (-yoff - 20.5) if dock else -0.5
-            sh = [proj((x_, fy_, z_))[0] for x_, z_ in ((-Wm * 0.62, -Dm * 0.72), (Wm * 0.62, -Dm * 0.72), (Wm * 0.62, Dm * 0.68), (-Wm * 0.62, Dm * 0.68))]
-            path = QPainterPath(); path.addPolygon(QPolygonF(sh)); path.closeSubpath()
-            c0 = path.boundingRect().center()
-            g_ = QRadialGradient(c0, max(path.boundingRect().width(), path.boundingRect().height()) / 2)
-            g_.setColorAt(0, QColor(0, 0, 0, 120)); g_.setColorAt(1, QColor(0, 0, 0, 0))
-            q.setPen(Qt.NoPen); q.setBrush(QBrush(g_)); q.drawPath(path)
+            if not (0 < self.v3["pitch"] < 180):
+                fy_ = None
+            if fy_ is not None:
+                sh = [proj((x_, fy_, z_))[0] for x_, z_ in ((-Wm * 0.62, -Dm * 0.72), (Wm * 0.62, -Dm * 0.72), (Wm * 0.62, Dm * 0.68), (-Wm * 0.62, Dm * 0.68))]
+                path = QPainterPath(); path.addPolygon(QPolygonF(sh)); path.closeSubpath()
+                c0 = path.boundingRect().center()
+                g_ = QRadialGradient(c0, max(path.boundingRect().width(), path.boundingRect().height()) / 2)
+                g_.setColorAt(0, QColor(0, 0, 0, 120)); g_.setColorAt(1, QColor(0, 0, 0, 0))
+                q.setPen(Qt.NoPen); q.setBrush(QBrush(g_)); q.drawPath(path)
             # видимые грани — от дальних к ближним
             draw = []
-            for pts, n, color, tex, layer, shell in faces:
+            gz = {}  # глубина центра каждого объекта: дальние объекты рисуем первыми (ноут, док, мышь…)
+            for f_ in faces:
+                for p_ in f_[0]:
+                    gz.setdefault(f_[6], []).append(rot((p_[0] - FIT["mx"], p_[1] - FIT["my"], p_[2] - FIT["mz"]))[2])
+            gz = {k: sum(v) / len(v) for k, v in gz.items()}
+            for pts, n, color, tex, layer, shell, group in faces:
                 pr = [proj(p_) for p_ in pts]
                 c3 = [sum(v[i] for v in pts) / len(pts) for i in range(3)]
                 nr = rot(n)
@@ -3351,9 +3385,9 @@ def qt_app(mode):
                 if nr[0] * (0 - cr[0]) + nr[1] * (0 - cr[1]) + nr[2] * (F - cr[2]) <= 0:
                     continue  # грань смотрит от нас
                 shade = 0.62 + 0.55 * max(0.0, sum(n[i] * light[i] for i in range(3)))
-                draw.append(((layer if self.v3["pitch"] > 0 else 1, sum(z for _, z in pr) / len(pr)), [p_ for p_, _ in pr], color, shade,
-                             tex, shell))
-            draw += extra_draw(proj)  # внутренности, вентилятор — со своими глубинами
+                draw.append(((gz.get(group, 0), layer, sum(z for _, z in pr) / len(pr)), [p_ for p_, _ in pr], color, shade, tex, shell))
+            for g_, sub_, dz_, fn_, c_, sh_, t_, s_ in extra_draw(proj):  # вентилятор — внутри ноутбука
+                draw.append(((gz.get(g_, 0), sub_, dz_), fn_, c_, sh_, t_, s_))
             draw.sort(key=lambda d: d[0])
             self.rects = {}
             for _, poly, color, shade, tex, shell in draw:
@@ -3401,19 +3435,29 @@ def qt_app(mode):
                 if spd <= 0:
                     continue
                 col = heat(tcpu)
-                n_ = int(10 + min(20, rpm / 200))
-                for i in range(n_):
-                    ph = (now * spd + i * 0.37) % 1.0
-                    lx = a_ + (b_ - a_) * ((i * 0.618) % 1.0)
+                n_ = int(5 + min(7, rpm / 500))
+                for i in range(n_):  # струи тёплого воздуха: плавные линии с бегущими штрихами
+                    lx = a_ + (b_ - a_) * (i + 0.5) / n_
                     bx_, bz_ = at(lx)
-                    d_ = 6 + ph * 75
-                    wob = math.sin(now * 3 + i) * 4
-                    pt3 = (bx_ + nrm[0] * d_ + (wob if nrm[0] == 0 else 0), Hb / 2 + ph * ph * 22, bz_ + nrm[2] * d_ + (wob if nrm[2] == 0 else 0))
-                    sp_ = proj(pt3)[0]
-                    c2 = QColor(col); c2.setAlphaF(max(0.0, 0.55 * (1 - ph)))
-                    q.setPen(Qt.NoPen); q.setBrush(c2)
-                    r_ = (2 + ph * 7) * FIT["sc"] / 1.4
-                    q.drawEllipse(sp_, r_ * 1.6, r_)
+                    pts_ = []
+                    for k in range(14):
+                        t_ = k / 13
+                        d_ = 4 + t_ * 85
+                        sway = math.sin(now * 2.2 * spd + i * 1.3 + t_ * 5) * 7 * t_
+                        rise = t_ * t_ * 30
+                        x3 = bx_ + nrm[0] * d_ + (sway if nrm[0] == 0 else 0)
+                        z3 = bz_ + nrm[2] * d_ + (sway if nrm[2] == 0 else 0)
+                        pts_.append(proj((x3, Hb / 2 + rise, z3))[0])
+                    g2 = QLinearGradient(pts_[0], pts_[-1])
+                    c0_ = QColor(col); c0_.setAlpha(170); g2.setColorAt(0, c0_)
+                    c1_ = QColor(col); c1_.setAlpha(0); g2.setColorAt(1, c1_)
+                    pen = QPen(QBrush(g2), max(1.5, 2.6 * FIT["sc"] / 1.6), Qt.CustomDashLine, Qt.RoundCap)
+                    pen.setDashPattern([3, 4]); pen.setDashOffset(-now * 14 * spd - i * 2)
+                    q.setPen(pen); q.setBrush(Qt.NoBrush)
+                    path_ = QPainterPath(pts_[0])
+                    for k in range(1, len(pts_) - 1, 2):
+                        path_.quadTo(pts_[k], pts_[k + 1])
+                    q.drawPath(path_)
                 bx_, bz_ = at((a_ + b_) / 2)
                 labels.append(((bx_ + nrm[0] * 95, Hb + 18, bz_ + nrm[2] * 95),
                                f"🌡 {tcpu:.0f}°C · 🌀 {rpm} {tr('rpm')}" if rpm else f"🌡 {tcpu:.0f}°C", col))
@@ -4034,7 +4078,7 @@ def qt_app(mode):
             if self.ask and e.key() == Qt.Key_Escape:
                 ask_dismiss()
                 return
-            if self.view3d and e.key() == Qt.Key_X and not e.isAutoRepeat():
+            if self.view3d and self.kb_code(e) == 45 and not e.isAutoRepeat():  # X на любой раскладке
                 self.xray = not self.xray; self.update()
             if (self.topview or self.view3d) and not self.cal:
                 c = self.kb_code(e)
@@ -4160,7 +4204,7 @@ def qt_app(mode):
                 self.v3["vel"] = (ny - self.v3["yaw"]) / max(0.016, time.monotonic() - self.v3.get("mt", t0))
                 self.v3["mt"] = time.monotonic()
                 self.v3["yaw"] = ny
-                self.v3["pitch"] = max(-10.0, min(85.0, p0_ + (pos.y() - p0.y()) * 0.35))
+                self.v3["pitch"] = (p0_ + (pos.y() - p0.y()) * 0.35 + 180) % 360 - 180  # крутится во все стороны
                 self.v3["input"] = time.monotonic()
                 self.update()
                 return
