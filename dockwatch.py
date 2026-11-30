@@ -880,6 +880,15 @@ def sys_stats():
     return out
 
 
+def internals_photo(lap):
+    """Фото внутренностей для рентгена: ~/.config/dockwatch/internals/<id профиля>.jpg|png (вид сверху, задняя часть сверху)."""
+    for ext in ("jpg", "jpeg", "png", "webp"):
+        f = os.path.join(CONFIG_DIR, "internals", f"{(lap or {}).get('id', '')}.{ext}")
+        if os.path.isfile(f):
+            return f
+    return ""
+
+
 _WP = {"t": -99.0, "path": ""}
 
 
@@ -3261,7 +3270,7 @@ def qt_app(mode):
 
             def heat(t):
                 return QColor(80, 160, 255) if t < 50 else QColor(255, 170, 60) if t < 70 else QColor(255, 70, 50)
-            fan_c = (W_(0.83), Z_(0.34), Wm * 0.11)  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
+            fan_c = (W_(0.815), Z_(0.33), Wm * 0.12)  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
             if self.xray:
                 # внутренности — одна плоская «рентген-карта» внутри корпуса (без мерцания пересекающихся коробок);
                 # раскладка с фото L14 Gen 1 снизу (отражено): плата сзади, батарея спереди слева, SSD спереди справа
@@ -3276,83 +3285,99 @@ def qt_app(mode):
                     slots.append(0)
                 slots.sort(key=lambda v_: v_ == 0)  # занятые — ближе к вентилятору, как на фото
 
+                photo = internals_photo(lap)
+
                 def xray_map(qq, w_, h_):
                     def R_(u0, v0, u1, v1):
                         return QRectF(w_ * u0, h_ * v0, w_ * (u1 - u0), h_ * (v1 - v0))
-                    qq.setPen(QPen(QColor(70, 150, 100, 160), 2)); qq.setBrush(QColor(25, 70, 45, 120))
-                    qq.drawRoundedRect(R_(0.03, 0.02, 0.97, 0.47), 14, 14)                      # плата
-                    qq.setPen(QPen(QColor(90, 90, 100), 2)); qq.setBrush(QColor(28, 28, 34, 220))
-                    qq.drawRoundedRect(R_(0.08, 0.48, 0.60, 0.96), 12, 12)                      # батарея
-                    fill = QColor(bc); fill.setAlpha(200); qq.setBrush(fill); qq.setPen(Qt.NoPen)
-                    qq.drawRoundedRect(R_(0.095, 0.50, 0.095 + 0.49 * pct / 100, 0.94), 10, 10)
-                    for k_, (u0, u1) in enumerate(((0.43, 0.64), (0.17, 0.40))):            # слоты памяти
+                    if photo:  # настоящее фото внутренностей + живые данные поверх
+                        img_ = QImage(photo)
+                        if not img_.isNull():
+                            qq.drawImage(QRectF(0, 0, w_, h_), img_)
+                        qq.setPen(Qt.NoPen)
+                        if slots and slots[0]:
+                            qq.setBrush(QColor(90, 235, 140, 95)); qq.drawRect(R_(0.42, 0.325, 0.42 + 0.22 * mfr, 0.45))
+                        qq.setBrush(QColor(90, 160, 255, 95)); qq.drawRect(R_(0.64, 0.64, 0.64 + 0.28 * dfr, 0.80))
+                        fb = QColor(bc); fb.setAlpha(80); qq.setBrush(fb); qq.drawRect(R_(0.08, 0.48, 0.08 + 0.52 * pct / 100, 0.95))
+                        g3 = QRadialGradient(R_(0.27, 0.17, 0.48, 0.30).center(), w_ * 0.12)
+                        c3 = QColor(cc); c3.setAlpha(150); g3.setColorAt(0, c3); c3.setAlpha(0); g3.setColorAt(1, c3)
+                        qq.setBrush(QBrush(g3)); qq.drawEllipse(R_(0.25, 0.12, 0.50, 0.35))       # тепло над процессором
+                        return
+                    # ---- рисованная карта (если фото нет), раскладка и вид — по фото L14 Gen 1 без крышки
+                    qq.setPen(QPen(QColor(70, 150, 100, 160), 2)); qq.setBrush(QColor(25, 70, 45, 130))
+                    qq.drawRoundedRect(R_(0.02, 0.02, 0.98, 0.50), 14, 14)                      # плата
+                    qq.setPen(QPen(QColor(70, 70, 76), 2)); qq.setBrush(QColor(20, 20, 23, 235))
+                    qq.drawRoundedRect(R_(0.08, 0.48, 0.60, 0.95), 10, 10)                      # батарея (чёрная, наклейка)
+                    qq.setBrush(QColor(235, 235, 240, 220)); qq.setPen(Qt.NoPen)
+                    qq.drawRect(R_(0.40, 0.50, 0.52, 0.55))
+                    fill = QColor(bc); fill.setAlpha(170); qq.setBrush(fill)
+                    qq.drawRoundedRect(R_(0.095, 0.88, 0.095 + 0.49 * pct / 100, 0.93), 6, 6)
+                    for k_, (u0, u1) in enumerate(((0.42, 0.64), (0.13, 0.36))):            # слоты памяти
                         qq.setPen(QPen(QColor(70, 70, 76), 2)); qq.setBrush(QColor(22, 22, 26))
-                        qq.drawRoundedRect(R_(u0, 0.31, u1, 0.48), 6, 6)
+                        qq.drawRoundedRect(R_(u0, 0.31, u1, 0.46), 6, 6)
                         if k_ < len(slots) and slots[k_]:
-                            qq.setPen(QPen(QColor(60, 160, 90), 2)); qq.setBrush(QColor(30, 110, 60))
-                            qq.drawRoundedRect(R_(u0 + 0.005, 0.32, u1 - 0.005, 0.47), 6, 6)
-                            qq.setPen(Qt.NoPen); qq.setBrush(QColor(90, 235, 140, 150))
-                            qq.drawRoundedRect(R_(u0 + 0.005, 0.32, u0 + 0.005 + (u1 - u0 - 0.01) * mfr, 0.47), 6, 6)
-                            qq.setBrush(QColor(15, 15, 17, 230))
+                            qq.setPen(QPen(QColor(60, 160, 90), 2)); qq.setBrush(QColor(34, 120, 64))
+                            qq.drawRect(R_(u0 + 0.005, 0.325, u1 - 0.005, 0.445))
+                            qq.setPen(Qt.NoPen); qq.setBrush(QColor(200, 160, 60))
+                            qq.drawRect(R_(u0 + 0.01, 0.43, u1 - 0.01, 0.445))                 # контакты
+                            qq.setBrush(QColor(15, 15, 17, 235))
                             for c_ in range(4):
-                                cu = u0 + 0.025 + c_ * (u1 - u0 - 0.05) / 4
-                                qq.drawRect(R_(cu, 0.355, cu + (u1 - u0) / 6, 0.435))
-                    qq.setPen(QPen(QColor(90, 120, 170), 2)); qq.setBrush(QColor(28, 30, 40, 230))
-                    qq.drawRoundedRect(R_(0.64, 0.67, 0.92, 0.78), 6, 6)                      # SSD
-                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(90, 160, 255, 210))
-                    qq.drawRoundedRect(R_(0.645, 0.68, 0.645 + 0.27 * dfr, 0.77), 5, 5)
-                    qq.setPen(QPen(QColor(80, 80, 90), 2)); qq.setBrush(QColor(50, 50, 60))
-                    qq.drawRoundedRect(R_(0.18, 0.16, 0.24, 0.28), 4, 4)                      # Wi-Fi
-                    # ---- система охлаждения как на фото L14 без крышки: кулер-«улитка» справа, радиатор у решётки,
-                    # одна плоская тепловая трубка поверх кулера к пластине на процессоре
-                    fcx, fcy, fr2 = w_ * 0.83, h_ * 0.34, w_ * 0.118
-                    hous = QPainterPath()                                                       # корпус «улитки» с выходом к радиатору
-                    hous.addEllipse(QPointF(fcx, fcy), fr2 * 1.12, fr2 * 1.12)
-                    hous.addRoundedRect(QRectF(fcx, fcy - fr2 * 1.05, w_ * 0.955 - fcx, fr2 * 1.75), 10, 10)
-                    hous.setFillRule(Qt.WindingFill)
-                    qq.setPen(QPen(QColor(75, 75, 82), 2)); qq.setBrush(QColor(16, 16, 19, 235)); qq.drawPath(hous.simplified())
-                    qq.setPen(QPen(QColor(110, 110, 118), 1.5)); qq.setBrush(QColor(170, 172, 180))     # радиатор: рёбра вдоль решётки
-                    rad = R_(0.955, 0.07, 0.99, 0.43); qq.drawRect(rad)
-                    qq.setPen(QPen(QColor(105, 105, 112), 1.2))
-                    for k_ in range(22):
-                        yy_ = rad.top() + (k_ + 0.5) * rad.height() / 22
-                        qq.drawLine(QPointF(rad.left(), yy_), QPointF(rad.right(), yy_))
-                    plate = R_(0.28, 0.16, 0.45, 0.31)                                          # прижимная пластина на CPU
-                    qq.setPen(QPen(QColor(120, 120, 128), 2)); qq.setBrush(QColor(58, 58, 64))
-                    qq.drawRoundedRect(plate, 8, 8)
-                    die = R_(0.325, 0.195, 0.405, 0.275)                                        # кристалл: цвет по температуре
-                    g3 = QRadialGradient(die.center(), die.width() * 0.8)
-                    c3 = QColor(cc); c3.setAlpha(255); g3.setColorAt(0, c3); c3.setAlpha(90); g3.setColorAt(1, c3)
-                    qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g3)); qq.drawRoundedRect(die, 4, 4)
-                    qq.setBrush(QColor(25, 25, 28))
-                    for sx, sy in ((plate.left() + 10, plate.top() + 10), (plate.right() - 10, plate.top() + 10),
-                                   (plate.left() + 10, plate.bottom() - 10), (plate.right() - 10, plate.bottom() - 10)):
-                        qq.drawEllipse(QPointF(sx, sy), 6, 6)                                    # винты
-                    pipe = QPainterPath(QPointF(w_ * 0.965, h_ * 0.10))                         # плоская трубка: от радиатора над кулером к пластине
-                    pipe.cubicTo(QPointF(w_ * 0.80, h_ * 0.075), QPointF(w_ * 0.62, h_ * 0.11), QPointF(w_ * 0.50, h_ * 0.17))
-                    pipe.cubicTo(QPointF(w_ * 0.45, h_ * 0.20), QPointF(w_ * 0.42, h_ * 0.225), QPointF(w_ * 0.37, h_ * 0.235))
+                                cu = u0 + 0.02 + c_ * (u1 - u0 - 0.04) / 4 + (0.02 if c_ > 1 else 0)
+                                qq.drawRect(R_(cu, 0.35, cu + (u1 - u0) / 8, 0.41))
+                            qq.setBrush(QColor(90, 235, 140, 110))
+                            qq.drawRect(R_(u0 + 0.005, 0.325, u0 + 0.005 + (u1 - u0 - 0.01) * mfr, 0.445))
+                    qq.setPen(QPen(QColor(40, 110, 60), 2)); qq.setBrush(QColor(30, 100, 55))
+                    qq.drawRect(R_(0.62, 0.63, 0.94, 0.80))                                     # SSD на зелёной плате
+                    qq.setBrush(QColor(230, 230, 235)); qq.setPen(Qt.NoPen); qq.drawRect(R_(0.66, 0.66, 0.86, 0.77))
+                    qq.setBrush(QColor(90, 160, 255, 170)); qq.drawRect(R_(0.66, 0.66, 0.66 + 0.20 * dfr, 0.77))
+                    qq.setPen(QPen(QColor(80, 80, 90), 2)); qq.setBrush(QColor(210, 210, 215))
+                    qq.drawRect(R_(0.13, 0.12, 0.20, 0.25))                                     # Wi-Fi
+                    # охлаждение: чёрная «улитка», тёмный радиатор у правого края, чёрная трубка, прижимная планка с винтами
+                    fcx, fcy, fr2 = w_ * 0.815, h_ * 0.33, w_ * 0.142
+                    hous = QPainterPath()
+                    hous.addEllipse(QPointF(fcx, fcy), fr2, fr2)
+                    hous.addRect(QRectF(fcx, fcy - fr2, w_ * 0.965 - fcx, fr2 * 2))
+                    qq.setPen(QPen(QColor(50, 50, 55), 2)); qq.setBrush(QColor(14, 14, 16, 245)); qq.drawPath(hous.simplified())
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(4, 4, 5, 230))
+                    qq.drawRect(QRectF(fcx + fr2 * 0.45, fcy - fr2 * 0.98, fr2 * 0.6, fr2 * 0.45))   # чёрная лента
+                    qq.drawRect(QRectF(fcx + fr2 * 0.55, fcy + fr2 * 0.5, fr2 * 0.55, fr2 * 0.45))
+                    rad = R_(0.962, 0.16, 0.995, 0.49)                                          # радиатор: тёмные рёбра
+                    qq.setBrush(QColor(30, 30, 33)); qq.setPen(QPen(QColor(60, 60, 65), 1)); qq.drawRect(rad)
+                    for k_ in range(30):
+                        yy_ = rad.top() + (k_ + 0.5) * rad.height() / 30
+                        qq.setPen(QPen(QColor(75, 75, 82), 1)); qq.drawLine(QPointF(rad.left(), yy_), QPointF(rad.right(), yy_))
+                    for yb in (0.174, 0.296):                                                   # прижимная планка над CPU
+                        qq.setPen(QPen(QColor(12, 12, 14), h_ * 0.02, Qt.SolidLine, Qt.RoundCap))
+                        qq.drawLine(QPointF(w_ * 0.28, h_ * yb), QPointF(w_ * 0.475, h_ * yb))
+                        qq.setPen(QPen(QColor(90, 90, 96), 2)); qq.setBrush(QColor(150, 150, 156))
+                        for xb in (0.28, 0.475):
+                            qq.drawEllipse(QPointF(w_ * xb, h_ * yb), h_ * 0.016, h_ * 0.016)
+                    g3 = QRadialGradient(R_(0.30, 0.21, 0.445, 0.27).center(), w_ * 0.09)
+                    c3 = QColor(cc); c3.setAlpha(170); g3.setColorAt(0, c3); c3.setAlpha(0); g3.setColorAt(1, c3)
+                    qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g3)); qq.drawEllipse(R_(0.25, 0.14, 0.50, 0.34))
+                    pipe = QPainterPath(QPointF(w_ * 0.955, h_ * 0.115))                        # трубка: над кулером к планке CPU
+                    pipe.cubicTo(QPointF(w_ * 0.85, h_ * 0.10), QPointF(w_ * 0.68, h_ * 0.105), QPointF(w_ * 0.60, h_ * 0.14))
+                    pipe.cubicTo(QPointF(w_ * 0.52, h_ * 0.18), QPointF(w_ * 0.47, h_ * 0.235), QPointF(w_ * 0.30, h_ * 0.24))
                     qq.setBrush(Qt.NoBrush)
-                    qq.setPen(QPen(QColor(40, 40, 44), h_ * 0.062, Qt.SolidLine, Qt.FlatCap)); qq.drawPath(pipe)
-                    qq.setPen(QPen(QColor(92, 92, 100), h_ * 0.045, Qt.SolidLine, Qt.FlatCap)); qq.drawPath(pipe)
-                    qq.setPen(QPen(QColor(150, 150, 160, 140), h_ * 0.008, Qt.SolidLine, Qt.FlatCap)); qq.drawPath(pipe.translated(0, -h_ * 0.012))
-                    qq.setPen(QPen(QColor(200, 125, 60), h_ * 0.02, Qt.SolidLine, Qt.RoundCap))  # медные концы
-                    qq.drawLine(QPointF(w_ * 0.95, h_ * 0.10), QPointF(w_ * 0.985, h_ * 0.10))
+                    qq.setPen(QPen(QColor(10, 10, 12), h_ * 0.05, Qt.SolidLine, Qt.FlatCap)); qq.drawPath(pipe)
+                    qq.setPen(QPen(QColor(38, 38, 42), h_ * 0.036, Qt.SolidLine, Qt.FlatCap)); qq.drawPath(pipe)
+                    qq.setPen(QPen(QColor(110, 110, 120, 120), h_ * 0.006)); qq.drawPath(pipe.translated(0, -h_ * 0.01))
 
                 def xray_map_below(qq, w_, h_):  # та же карта, если смотреть снизу
                     qq.translate(0, h_); qq.scale(1, -1); xray_map(qq, w_, h_)
-                xsig = ("xray", pct, round(mfr, 2), round(dfr, 2), tuple(slots), round(tcpu), bc.name())
+                xsig = ("xray", photo, pct, round(mfr, 2), round(dfr, 2), tuple(slots), round(tcpu), bc.name())
                 yp = 5.0
                 TW, TH = 900, 900 * Dm / Wm
                 faces.append(([(W_(0), yp, Z_(0)), (W_(1), yp, Z_(0)), (W_(1), yp, Z_(1)), (W_(0), yp, Z_(1))], (0, 1, 0), QColor(0, 0, 0, 0),
                               (TW, TH, xray_map, xsig, []), 0, False, "laptop"))
                 faces.append(([(W_(0), yp, Z_(1)), (W_(1), yp, Z_(1)), (W_(1), yp, Z_(0)), (W_(0), yp, Z_(0))], (0, -1, 0), QColor(0, 0, 0, 0),
                               (TW, TH, xray_map_below, xsig + ("below",), []), 0, False, "laptop"))
-                labels.append(((W_(0.365), yp, Z_(0.235)), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
+                labels.append(((W_(0.375), yp, Z_(0.235)), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
                 if sysd.get("mem_total"):
                     labels.append(((W_(0.53), yp, Z_(0.40)), f"{tr('x_ram')} {sysd['mem_used'] / 2**30:.1f} / {sysd['mem_total'] / 2**30:.1f} ГБ",
                                    QColor(120, 230, 150)))
                 if sysd.get("disk_total"):
-                    labels.append(((W_(0.78), yp, Z_(0.725)), f"{tr('x_ssd')} {sysd['disk_used'] / 2**30:.0f} / {sysd['disk_total'] / 2**30:.0f} ГБ",
+                    labels.append(((W_(0.78), yp, Z_(0.715)), f"{tr('x_ssd')} {sysd['disk_used'] / 2**30:.0f} / {sysd['disk_total'] / 2**30:.0f} ГБ",
                                    QColor(130, 180, 255)))
                 labels.append(((W_(0.34), yp, Z_(0.72)), f"{tr('x_bat')} {pct}%" + (" ⚡" if pw_.get("ac") else ""), bc))
                 labels.append(((fan_c[0], yp + 2, fan_c[1]), f"{tr('x_fan')} {rpm} {tr('rpm')}", QColor(200, 200, 210)))

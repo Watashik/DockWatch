@@ -63,6 +63,9 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 - Settings button (⚙) in the bottom-right corner of the window, and next to it the **top view** button: the whole laptop
   from above with its keyboard (keys light up when pressed, layout-independent), ports on their real sides and the dock
   behind it; in this view the connected devices and the events open in separate windows (buttons with counters).
+- **X-ray in 3D** (X): internals with live data — CPU temperature/load, RAM modules (from udev, no root) and usage, SSD usage,
+  battery charge, the real cooling layout with a spinning fan. Put a top-view photo of your laptop's internals (rear at the top)
+  at `~/.config/dockwatch/internals/<profile-id>.jpg` and the x-ray shows the photo with the live data on top.
 - **3D view** (cube button): the laptop in 3D with its real keyboard, ports on their real sides (busy ones glow), an opening lid
   with a live mini dashboard on the screen and the dock behind it. Drag to rotate (with inertia), wheel to zoom, Shift+wheel
   for the lid, double-click to reset, hover a port for its devices; keys light up as you press them. Pure QPainter — no OpenGL.
