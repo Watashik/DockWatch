@@ -367,6 +367,7 @@ TR = {
     "xray": {"uk": "Рентген (X)", "ru": "Рентген (X)", "en": "X-ray (X)"},
     "x_cpu": {"uk": "Процесор", "ru": "Процессор", "en": "CPU"}, "x_ram": {"uk": "Пам'ять", "ru": "Память", "en": "RAM"},
     "x_ssd": {"uk": "SSD", "ru": "SSD", "en": "SSD"}, "x_bat": {"uk": "Батарея", "ru": "Батарея", "en": "Battery"},
+    "x_photo": {"uk": "Фото", "ru": "Фото", "en": "Photo"},
     "x_fan": {"uk": "Вентилятор", "ru": "Вентилятор", "en": "Fan"},
     "v3d": {"uk": "3D-вигляд", "ru": "3D-вид", "en": "3D view"},
     "cal_bound": {"uk": "🎯 {p} — прив'язано", "ru": "🎯 {p} — привязан", "en": "🎯 {p} — bound"},
@@ -3127,8 +3128,13 @@ def qt_app(mode):
                 sel_ = [pt for pt in ports.values() if pt["owner"] == owner and pt["kind"] != "led"
                         and (owner != "laptop" or side_of.get(pt["g"]) == side)]
 
-                vents = [g_["vents"] for g_ in self.s["groups"] if g_.get("vents") and g_.get("owner") == owner
+                p3 = top.get("ports3d", {}) if owner == "laptop" else {}
+                v3 = top.get("vents3d", {}) if owner == "laptop" else {}
+                vents = [v3.get(side, g_["vents"]) for g_ in self.s["groups"] if g_.get("vents") and g_.get("owner") == owner
                          and side_of.get(g_["id"]) == side] if owner == "laptop" else []
+
+                def X3(pt):  # место разъёма на боку в 3D (по фото корпуса), иначе — как в схеме
+                    return p3.get(pt["id"], pt["x"])
 
                 def draw(qq, w2, h2):
                     for a_, b_ in vents:  # решётка как у настоящего L14: ~10 вертикальных прорезей, как в виде сбоку
@@ -3138,10 +3144,10 @@ def qt_app(mode):
                         for k in range(n_):
                             qq.drawRoundedRect(QRectF(w2 * a_ + k * step + step * 0.28, h2 * 0.3, step * 0.44, h2 * 0.42), 2.5, 2.5)
                     for pt in sel_:
-                        self.connector(qq, pt["kind"], QPointF(w2 * pt["x"], h2 / 2 + 1), pt["busy"],
+                        self.connector(qq, pt["kind"], QPointF(w2 * X3(pt), h2 / 2 + 1), pt["busy"],
                                        0.78 if owner == "laptop" else 0.85, pt["id"])
-                sig = (owner, side, THEME["name"], tuple(map(tuple, vents)), tuple((pt["id"], pt["busy"], pt["x"], pt["kind"]) for pt in sel_))
-                return (w_, h_, draw, sig, [(QPointF(w_ * pt["x"], h_ / 2 + 1), pt["id"]) for pt in sel_])
+                sig = (owner, side, THEME["name"], tuple(map(tuple, vents)), tuple((pt["id"], pt["busy"], X3(pt), pt["kind"]) for pt in sel_))
+                return (w_, h_, draw, sig, [(QPointF(w_ * X3(pt), h_ / 2 + 1), pt["id"]) for pt in sel_])
 
             def deck(qq, w_, h_):
                 self.draw_deck(qq, 0, 0, w_, h_, w_ / 420, top, body=False)
@@ -3270,7 +3276,7 @@ def qt_app(mode):
 
             def heat(t):
                 return QColor(80, 160, 255) if t < 50 else QColor(255, 170, 60) if t < 70 else QColor(255, 70, 50)
-            fan_c = (W_(0.815), Z_(0.33), Wm * 0.12)  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
+            fan_c = (W_(0.805), Z_(0.35), Wm * 0.108)  # по фото L14 без крышки  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
             if self.xray:
                 # внутренности — одна плоская «рентген-карта» внутри корпуса (без мерцания пересекающихся коробок);
                 # раскладка с фото L14 Gen 1 снизу (отражено): плата сзади, батарея спереди слева, SSD спереди справа
@@ -3285,16 +3291,17 @@ def qt_app(mode):
                     slots.append(0)
                 slots.sort(key=lambda v_: v_ == 0)  # занятые — ближе к вентилятору, как на фото
 
-                photo = internals_photo(lap)
+                photo = internals_photo(lap) if load_config().get("xray_photo", True) else ""
+                self.has_photo = bool(internals_photo(lap))
 
                 def xray_map(qq, w_, h_):
                     def R_(u0, v0, u1, v1):
                         return QRectF(w_ * u0, h_ * v0, w_ * (u1 - u0), h_ * (v1 - v0))
-                    if photo:  # настоящее фото внутренностей + живые данные поверх
+                    if photo:  # настоящее фото внутренностей (притемнённое) + живые данные поверх
                         img_ = QImage(photo)
                         if not img_.isNull():
                             qq.drawImage(QRectF(0, 0, w_, h_), img_)
-                        qq.setPen(Qt.NoPen)
+                        qq.setPen(Qt.NoPen); qq.setBrush(QColor(0, 0, 0, 105)); qq.drawRect(QRectF(0, 0, w_, h_))
                         if slots and slots[0]:
                             qq.setBrush(QColor(90, 235, 140, 95)); qq.drawRect(R_(0.42, 0.325, 0.42 + 0.22 * mfr, 0.45))
                         qq.setBrush(QColor(90, 160, 255, 95)); qq.drawRect(R_(0.64, 0.64, 0.64 + 0.28 * dfr, 0.80))
@@ -3552,7 +3559,7 @@ def qt_app(mode):
                 sd = side_of.get(g_["id"])
                 if not g_.get("vents") or g_.get("owner") != "laptop" or sd not in ("left", "right", "back", "front"):
                     continue
-                a_, b_ = g_["vents"]
+                a_, b_ = top.get("vents3d", {}).get(sd, g_["vents"])
                 nrm = {"left": (-1, 0, 0), "right": (1, 0, 0), "back": (0, 0, -1), "front": (0, 0, 1)}[sd]
                 nr_ = rot(nrm)
                 if nr_[2] < -0.2:
@@ -3891,6 +3898,13 @@ def qt_app(mode):
             if self.view3d:  # модель уже нарисована фоном — здесь только подписи поверх
                 q.setFont(font(13, italic=True)); q.setPen(DIM)
                 q.drawText(QPointF(28, y + 12), tr("v3d_title"))
+                self.photobtn = None
+                if self.xray and getattr(self, "has_photo", False):  # фото внутренностей вкл/выкл
+                    self.photobtn = QRectF(186, y + 24, 120, 26)
+                    on_ = load_config().get("xray_photo", True)
+                    q.setPen(QPen(LED_ON if on_ else EDGE, 1.2)); q.setBrush(KEYC); q.drawRoundedRect(self.photobtn, 13, 13)
+                    q.setFont(font(11, bold=on_)); q.setPen(TXT if on_ else DIM)
+                    q.drawText(self.photobtn, Qt.AlignCenter, "🖼 " + tr("x_photo"))
                 self.xraybtn = QRectF(26, y + 24, 150, 26)  # переключатель «рентгена»
                 q.setPen(QPen(LED_ON if self.xray else EDGE, 1.2)); q.setBrush(KEYC)
                 q.drawRoundedRect(self.xraybtn, 13, 13)
@@ -4279,6 +4293,9 @@ def qt_app(mode):
                     if not self.anim_on:
                         st.update(yaw=-28.0, pitch=24.0, lid=112.0)
                 self.update()
+                return
+            if self.view3d and e.button() == Qt.LeftButton and getattr(self, "photobtn", None) is not None and self.photobtn.contains(pos):
+                c_ = load_config(); c_["xray_photo"] = not c_.get("xray_photo", True); save_config(c_); self.update()
                 return
             if self.view3d and e.button() == Qt.LeftButton and getattr(self, "xraybtn", None) is not None and self.xraybtn.contains(pos):
                 self.xray = not self.xray; self.update()
