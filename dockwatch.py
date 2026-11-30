@@ -840,6 +840,22 @@ def perf_log(what, t0):
 
 
 _CPU = {"prev": None}
+_MEMSLOTS = {}
+
+
+def mem_slots():
+    """Слоты памяти из базы udev (без root): [размер в байтах или 0 для пустого слота]."""
+    if "v" not in _MEMSLOTS:
+        out = []
+        try:
+            txt = subprocess.run(["udevadm", "info", "-e"], capture_output=True, text=True, timeout=5).stdout
+            n = re.search(r"MEMORY_ARRAY_NUM_DEVICES=(\d+)", txt)
+            sizes = {int(i): int(v) for i, v in re.findall(r"MEMORY_DEVICE_(\d+)_SIZE=(\d+)", txt)}
+            out = [sizes.get(i, 0) for i in range(int(n.group(1)) if n else (max(sizes) + 1 if sizes else 0))]
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+        _MEMSLOTS["v"] = out
+    return _MEMSLOTS["v"]
 
 
 def sys_stats():
@@ -856,6 +872,7 @@ def sys_stats():
         _CPU["prev"] = (idle, total)
         mi = dict((l.split(":")[0], int(l.split()[1])) for l in open("/proc/meminfo") if l.split()[1].isdigit())
         out["mem_total"], out["mem_used"] = mi["MemTotal"] * 1024, (mi["MemTotal"] - mi.get("MemAvailable", 0)) * 1024
+        out["mem_slots"] = mem_slots()
         du = shutil.disk_usage("/")
         out["disk_total"], out["disk_used"] = du.total, du.used
     except (OSError, ValueError, KeyError, IndexError):
@@ -3105,11 +3122,12 @@ def qt_app(mode):
                          and side_of.get(g_["id"]) == side] if owner == "laptop" else []
 
                 def draw(qq, w2, h2):
-                    for a_, b_ in vents:  # решётка радиатора
-                        xx = w2 * a_
-                        qq.setPen(Qt.NoPen); qq.setBrush(QColor(8, 8, 9))
-                        while xx < w2 * b_ - 8:
-                            qq.drawRoundedRect(QRectF(xx, h2 * 0.25, 7, h2 * 0.5), 2, 2); xx += 13
+                    for a_, b_ in vents:  # решётка как у настоящего L14: ~10 вертикальных прорезей, как в виде сбоку
+                        n_ = max(4, round((b_ - a_) * 20))
+                        step = w2 * (b_ - a_) / n_
+                        qq.setPen(QPen(QColor(0, 0, 0, 160), 1)); qq.setBrush(QColor(6, 6, 7))
+                        for k in range(n_):
+                            qq.drawRoundedRect(QRectF(w2 * a_ + k * step + step * 0.28, h2 * 0.3, step * 0.44, h2 * 0.42), 2.5, 2.5)
                     for pt in sel_:
                         self.connector(qq, pt["kind"], QPointF(w2 * pt["x"], h2 / 2 + 1), pt["busy"],
                                        0.78 if owner == "laptop" else 0.85, pt["id"])
@@ -3166,7 +3184,18 @@ def qt_app(mode):
                         frozenset(k for k, t in self.kb_up.items() if now_ - t < 0.18))
             scr_sig = ("scr", wallpaper_path(), time.strftime("%H:%M"), self.s["busy"], self.s["total"], self.s["docked"],
                        tuple(pt["items"][0] for pt in ports.values() if pt["items"]))
-            box(-Wm / 2 + 3, Wm / 2 - 3, 0, 3, -Dm / 2 + 3, Dm / 2 - 3, body_c.darker(130), shell=True)  # скос снизу
+            def bottom_tex(qq, w_, h_):  # дно: резиновые ножки, решётка забора воздуха под вентилятором, наклейка
+                qq.setPen(Qt.NoPen); qq.setBrush(QColor(14, 14, 15))
+                for fx_, fy2 in ((0.06, 0.08), (0.94, 0.08), (0.06, 0.92), (0.94, 0.92)):
+                    qq.drawRoundedRect(QRectF(w_ * fx_ - 22, h_ * fy2 - 8, 44, 16), 8, 8)
+                cx_, cy2, r_ = w_ * 0.83, h_ * 0.67, w_ * 0.11
+                qq.setBrush(QColor(6, 6, 7))
+                for k in range(-5, 6):  # прорези над вентилятором
+                    hl = math.sqrt(max(0.0, 1 - (k / 5.5) ** 2)) * r_
+                    qq.drawRoundedRect(QRectF(cx_ - hl, cy2 + k * r_ / 5.5 - 3, 2 * hl, 6), 3, 3)
+                qq.setBrush(QColor(200, 200, 205, 40)); qq.drawRoundedRect(QRectF(w_ * 0.3, h_ * 0.62, w_ * 0.22, h_ * 0.16), 6, 6)
+            box(-Wm / 2 + 3, Wm / 2 - 3, 0, 3, -Dm / 2 + 3, Dm / 2 - 3, body_c.darker(130),
+                {"bottom": (Wm * 3, Dm * 3, bottom_tex, ("bottom", THEME["name"]), [])}, shell=True)  # скос и дно
             box(-Wm / 2, Wm / 2, 3, Hb, -Dm / 2, Dm / 2, body_c, {
                 "top": (840, 840 * Dm / Wm, deck, deck_sig, []),
                 "left": side_tex("laptop", "left", Dm * 3, Hb * 3), "right": side_tex("laptop", "right", Dm * 3, Hb * 3),
@@ -3245,9 +3274,21 @@ def qt_app(mode):
                 box(W_(0.18), W_(0.24), 4.5, 6, Z_(0.16), Z_(0.28), QColor(60, 60, 70, 200), layer=0)     # Wi-Fi
                 if sysd.get("mem_total"):
                     fr = sysd["mem_used"] / sysd["mem_total"]
-                    for (u0, u1) in ((0.43, 0.64), (0.17, 0.40)):  # два слота SO-DIMM
-                        box(W_(u0), W_(u1), 4.5, 6.5, Z_(0.32), Z_(0.47), QColor(20, 70, 40, 200), layer=0)
-                        box(W_(u0), W_(u0 + (u1 - u0) * fr), 6.5, 7.2, Z_(0.34), Z_(0.45), QColor(80, 220, 120, 230), layer=0)
+                    slots = sysd.get("mem_slots") or [sysd["mem_total"]]
+                    if len(slots) == 1:
+                        slots = slots + [0]
+                    # занятые слоты ставим первыми (ближе к вентилятору — как на фото), пустые — разъём без планки
+                    order = sorted(range(len(slots)), key=lambda i: slots[i] == 0)
+                    for pos_, i in enumerate(order[:2]):
+                        u0, u1 = ((0.43, 0.64), (0.17, 0.40))[pos_]
+                        box(W_(u0), W_(u1), 4.2, 5.0, Z_(0.31), Z_(0.48), QColor(25, 25, 28, 200), layer=0)  # разъём
+                        if slots[i]:
+                            box(W_(u0 + 0.005), W_(u1 - 0.005), 5.0, 6.2, Z_(0.32), Z_(0.47), QColor(30, 110, 60, 215), layer=0)
+                            for c_ in range(4):  # чипы памяти
+                                cu = u0 + 0.02 + c_ * (u1 - u0 - 0.04) / 4
+                                box(W_(cu), W_(cu + (u1 - u0) / 5.5), 6.2, 6.9, Z_(0.35), Z_(0.44), QColor(20, 20, 22, 230), layer=0)
+                            glow = QColor(90, 230, 130, 110)  # заполнение памяти — подсветка по длине планки
+                            box(W_(u0 + 0.005), W_(u0 + 0.005 + (u1 - u0 - 0.01) * fr), 6.9, 7.3, Z_(0.32), Z_(0.47), glow, layer=0)
                     labels.append(((W_(0.40), 8, Z_(0.40)), f"{tr('x_ram')} {sysd['mem_used'] / 2**30:.1f} / {sysd['mem_total'] / 2**30:.1f} ГБ",
                                    QColor(120, 230, 150)))
                 if sysd.get("disk_total"):
@@ -3328,6 +3369,7 @@ def qt_app(mode):
                             ln_ = math.sqrt(sum(x * x for x in nn)) or 1
                             faces.append(([a, b, c, d], tuple(x / ln_ for x in nn), QColor(38, 38, 44), None, 1, False, "mouse"))
                     faces.append((rings[-1], (0, 1, 0), QColor(52, 52, 60), None, 1, False, "mouse"))
+                    faces.append((list(reversed(rings[0])), (0, -1, 0), QColor(22, 22, 25), None, 1, False, "mouse"))  # дно мыши
                     box(mx_ - 2, mx_ + 2, 14, 19.5, mz_ - 40, mz_ - 26, QColor(90, 90, 98), group="mouse")  # колёсико
                     labels.append(((mx_, 34, mz_), "🖱 " + tag, QColor(200, 200, 210)))
                 elif kd == "keyboard":
@@ -3381,7 +3423,7 @@ def qt_app(mode):
                 pr = [proj(p_) for p_ in pts]
                 c3 = [sum(v[i] for v in pts) / len(pts) for i in range(3)]
                 nr = rot(n)
-                cr = rot((c3[0], c3[1] - yoff, c3[2]))
+                cr = rot((c3[0] - FIT["mx"], c3[1] - yoff - FIT["my"], c3[2] - FIT["mz"]))
                 if nr[0] * (0 - cr[0]) + nr[1] * (0 - cr[1]) + nr[2] * (F - cr[2]) <= 0:
                     continue  # грань смотрит от нас
                 shade = 0.62 + 0.55 * max(0.0, sum(n[i] * light[i] for i in range(3)))
@@ -3435,7 +3477,7 @@ def qt_app(mode):
                 if spd <= 0:
                     continue
                 col = heat(tcpu)
-                n_ = int(5 + min(7, rpm / 500))
+                n_ = max(4, round((b_ - a_) * 20))  # по струе из каждой прорези решётки
                 for i in range(n_):  # струи тёплого воздуха: плавные линии с бегущими штрихами
                     lx = a_ + (b_ - a_) * (i + 0.5) / n_
                     bx_, bz_ = at(lx)
