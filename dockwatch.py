@@ -3234,9 +3234,9 @@ def qt_app(mode):
                 tw = 50.0
                 xt0, xt1 = -Wm / 2 - tw - 3, -Wm / 2 - 3          # башня — слева от ноутбука
                 xl, xr = xt0, Wm / 2 + 4
-                zb, zm, zf = -Dm / 2 - 22, -Dm / 2 + Dm * 0.42, Dm / 2 - 10
-                hb, hf = 14.0, 3.0                                # высота задней части и передней плиты
-                tilt_a = math.atan2(hb - hf, Dm * 0.92)
+                zb, zm = -Dm / 2 - 22, -Dm / 2 + Dm * 0.5        # док — от задней кромки до середины ноутбука
+                hb = 14.0
+                tilt_a = math.atan2(hb, Dm)                       # перёд ноутбука лежит на столе
                 docked = self.s.get("docked")
                 zt = zb + 8 + Dm * 0.40                            # башня до ~40 % глубины
                 z1, z2 = zb + 8 + (zt - zb - 8) * 0.42, zb + 8 + (zt - zb - 8) * 0.68  # блок питания | слайдер | передний блок
@@ -3271,8 +3271,6 @@ def qt_app(mode):
                     qq.setPen(QPen(QColor(170, 170, 176), 5)); qq.drawLine(QPointF(c_.x(), c_.y() - h_ * 0.12), QPointF(c_.x(), c_.y() + h_ * 0.12))
 
                 box(xl, xr, -hb, 0, zb, zm, dc, {"back": side_tex("dock", None, (xr - xl) * 3, hb * 3)}, group="dock")
-                box(xl, xr, -hb, -hb + hf, zm, zf, dc, {"top": ((xr - xl) * 3, (zf - zm) * 3, dock_logo, ("dlogo", THEME["name"]), [])},
-                    group="dock")
                 box(xt0, xt1, 0, ht, zb + 8, z1, dc, {"top": (tw * 4, (z1 - zb - 8) * 4, power_top, ("ptop", docked), []),
                                                        "left": ((z1 - zb - 8) * 4, ht * 4, lock_side, ("lock",), [])}, group="tower")
                 box(xt0 + 4, xt1 - 4, 0, ht - 7, z1, z2, dc.darker(140), group="tower2")                      # канал слайдера
