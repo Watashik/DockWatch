@@ -3218,50 +3218,66 @@ def qt_app(mode):
             box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
                 "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
                 "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf, shell=True)
-            if dock:  # док как настоящий (ThinkPad Basic/Pro/Ultra 40AG/AH/AJ): плита под ноутом, башня слева сзади
-                dc = QColor(52, 52, 58)  # матовый чёрный пластик дока — заметно светлее фона
-                tw = 52.0                                  # ширина башни
-                xl, xr = -Wm / 2 - tw - 2, Wm / 2 + 6      # плита: от левого края башни до правого края ноута
-                zb, zm, zf = -Dm / 2 - 28, -Dm / 2 + Dm * 0.30, Dm / 2 - 14  # задняя часть с портами выступает за ноут
+            tilt_a = 0.0  # в доке ноутбук лежит с наклоном: зад поднят толстой частью дока, перёд — на тонкой плите
+
+            def tl(v, normal=False):
+                if not tilt_a:
+                    return v
+                x_, y_, z_ = v
+                ca_, sa_ = math.cos(tilt_a), math.sin(tilt_a)
+                if normal:
+                    return (x_, y_ * ca_ - z_ * sa_, y_ * sa_ + z_ * ca_)
+                dz = z_ - (-Dm / 2)
+                return (x_, y_ * ca_ - dz * sa_, -Dm / 2 + dz * ca_ + y_ * sa_)
+            if dock:  # док как на фото ThinkPad Ultra Dock 40AJ: толстая задняя часть, тонкая плита спереди, башня слева сзади
+                dc = QColor(48, 48, 54)
+                tw = 50.0
+                xt0, xt1 = -Wm / 2 - tw - 3, -Wm / 2 - 3          # башня — слева от ноутбука
+                xl, xr = xt0, Wm / 2 + 4
+                zb, zm, zf = -Dm / 2 - 22, -Dm / 2 + Dm * 0.42, Dm / 2 - 10
+                hb, hf = 14.0, 3.0                                # высота задней части и передней плиты
+                tilt_a = math.atan2(hb - hf, Dm * 0.92)
                 docked = self.s.get("docked")
+                zt = zb + 8 + Dm * 0.40                            # башня до ~40 % глубины
+                z1, z2 = zb + 8 + (zt - zb - 8) * 0.42, zb + 8 + (zt - zb - 8) * 0.68  # блок питания | слайдер | передний блок
+                ht = Hb - 1.0                                      # верх башни — почти вровень с ноутбуком
 
                 def dock_logo(qq, w_, h_):
                     qq.save(); qq.translate(w_ * 0.86, h_ * 0.72); qq.rotate(-37)
                     qq.setFont(font(30, True, True)); qq.setPen(QColor(200, 160, 60, 220))
                     qq.drawText(QRectF(-150, -26, 300, 52), Qt.AlignCenter, "ThinkPad"); qq.restore()
 
-                def dock_rail(qq, w_, h_):  # резиновая планка на задней части
-                    qq.setPen(QPen(QColor(0, 0, 0, 160), 2)); qq.setBrush(QColor(0, 0, 0, 70))
-                    qq.drawRoundedRect(QRectF(w_ * 0.28, h_ * 0.3, w_ * 0.62, h_ * 0.45), h_ * 0.2, h_ * 0.2)
+                def power_top(qq, w_, h_):  # кнопка питания (круглая, с точкой) и синий значок «в доке»
+                    c_ = QPointF(w_ * 0.5, h_ * 0.48)
+                    qq.setPen(QPen(QColor(70, 70, 76), 3)); qq.setBrush(QColor(14, 14, 16)); qq.drawEllipse(c_, w_ * 0.17, w_ * 0.17)
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(200, 210, 230)); qq.drawEllipse(c_, 6, 6)
+                    led = QRectF(w_ * 0.12, h_ * 0.80, 18, 14)
+                    if docked:
+                        g2 = QRadialGradient(led.center(), 26); cc_ = QColor(70, 140, 255, 180); g2.setColorAt(0, cc_); cc_.setAlpha(0)
+                        g2.setColorAt(1, cc_); qq.setBrush(QBrush(g2)); qq.drawEllipse(led.center(), 26, 26)
+                    qq.setPen(QPen(QColor(90, 160, 255) if docked else QColor(60, 60, 64), 2)); qq.setBrush(Qt.NoBrush); qq.drawRect(led)
 
-                def tower_top(qq, w_, h_):  # кнопка извлечения, кнопка питания, светодиоды «в доке» и «замок»
-                    qq.setPen(QPen(QColor(0, 0, 0, 180), 2)); qq.setBrush(QColor(20, 20, 22))
-                    qq.drawRoundedRect(QRectF(w_ * 0.12, h_ * 0.52, w_ * 0.76, h_ * 0.42), 10, 10)
-                    qq.setPen(QColor(150, 150, 155)); qq.setFont(font(26)); qq.drawText(QRectF(0, h_ * 0.55, w_, h_ * 0.2), Qt.AlignCenter, "⏏")
-                    qq.setBrush(QColor(12, 12, 14)); qq.setPen(QPen(QColor(60, 60, 64), 3))
-                    qq.drawEllipse(QPointF(w_ * 0.5, h_ * 0.3), w_ * 0.13, w_ * 0.13)
-                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(200, 200, 205)); qq.drawEllipse(QPointF(w_ * 0.5, h_ * 0.3), 5, 5)
-                    for i, (col, on) in enumerate(((QColor(90, 160, 255), docked), (QColor(255, 120, 30), docked))):
-                        c_ = QPointF(w_ * (0.3 + 0.4 * i), h_ * 0.1)
-                        if on:
-                            g2 = QRadialGradient(c_, 26); cc_ = QColor(col); cc_.setAlpha(170); g2.setColorAt(0, cc_); cc_.setAlpha(0)
-                            g2.setColorAt(1, cc_); qq.setBrush(QBrush(g2)); qq.drawEllipse(c_, 26, 26)
-                        qq.setBrush(col if on else QColor(50, 50, 52)); qq.drawRect(QRectF(c_.x() - 6, c_.y() - 7, 12, 14))
+                def front_top(qq, w_, h_):  # оранжевый значок замка
+                    led = QRectF(w_ * 0.70, h_ * 0.12, 16, 16)
+                    if docked:
+                        g2 = QRadialGradient(led.center(), 22); cc_ = QColor(255, 120, 30, 170); g2.setColorAt(0, cc_); cc_.setAlpha(0)
+                        g2.setColorAt(1, cc_); qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g2)); qq.drawEllipse(led.center(), 22, 22)
+                    qq.setPen(QPen(QColor(255, 130, 40) if docked else QColor(60, 60, 64), 2)); qq.setBrush(Qt.NoBrush)
+                    qq.drawRect(led.adjusted(2, 6, -2, 0)); qq.drawArc(led.adjusted(4, -2, -4, -6), 0, 180 * 16)
 
-                def tower_side(qq, w_, h_):  # замок с ключом
-                    qq.setPen(QPen(QColor(70, 70, 74), 4)); qq.setBrush(QColor(15, 15, 17))
-                    qq.drawEllipse(QPointF(w_ * 0.62, h_ * 0.62), h_ * 0.2, h_ * 0.2)
-                    qq.setPen(QPen(QColor(150, 150, 155), 5)); qq.drawLine(QPointF(w_ * 0.62, h_ * 0.5), QPointF(w_ * 0.62, h_ * 0.74))
+                def lock_side(qq, w_, h_):  # замок с ключом на внешней стороне башни
+                    c_ = QPointF(w_ * 0.45, h_ * 0.58)
+                    qq.setPen(QPen(QColor(80, 80, 86), 4)); qq.setBrush(QColor(12, 12, 14)); qq.drawEllipse(c_, h_ * 0.22, h_ * 0.22)
+                    qq.setPen(QPen(QColor(170, 170, 176), 5)); qq.drawLine(QPointF(c_.x(), c_.y() - h_ * 0.12), QPointF(c_.x(), c_.y() + h_ * 0.12))
 
-                box(xl + tw, xr, -14, 0, zb, zm, dc, {"back": side_tex("dock", None, (xr - xl - tw) * 3, 14 * 3),
-                                                      "top": ((xr - xl - tw) * 3, (zm - zb) * 3, dock_rail, ("rail", THEME["name"]), [])},
+                box(xl, xr, -hb, 0, zb, zm, dc, {"back": side_tex("dock", None, (xr - xl) * 3, hb * 3)}, group="dock")
+                box(xl, xr, -hb, -hb + hf, zm, zf, dc, {"top": ((xr - xl) * 3, (zf - zm) * 3, dock_logo, ("dlogo", THEME["name"]), [])},
                     group="dock")
-                box(xl, xr, -14, -6, zm, zf, dc, {"top": ((xr - xl) * 3, (zf - zm) * 3, dock_logo, ("dlogo", THEME["name"]), [])},
-                    group="dock")
-                zt = zb + 78  # башня — только у заднего левого угла
-                box(xl, xl + tw, -14, Hb + 6, zb, zt, dc, {
-                    "top": (tw * 4, (zt - zb) * 4, tower_top, ("ttop", THEME["name"], docked), []),
-                    "left": ((zt - zb) * 4, (Hb + 20) * 4, tower_side, ("tside", THEME["name"]), [])}, group="tower")
+                box(xt0, xt1, 0, ht, zb + 8, z1, dc, {"top": (tw * 4, (z1 - zb - 8) * 4, power_top, ("ptop", docked), []),
+                                                       "left": ((z1 - zb - 8) * 4, ht * 4, lock_side, ("lock",), [])}, group="tower")
+                box(xt0 + 4, xt1 - 4, 0, ht - 7, z1, z2, dc.darker(140), group="tower2")                      # канал слайдера
+                box(xt0 + 12, xt1 - 12, ht - 7, ht + 3, z1 + 4, z2 - 8, QColor(40, 40, 46), group="slider")      # слайдер извлечения
+                box(xt0, xt1, 0, ht - 2, z2, zt, dc, {"top": (tw * 4, (zt - z2) * 4, front_top, ("ftop", docked), [])}, group="tower3")
             n_core = len(faces)  # периферию в расчёт масштаба не берём
             labels = []          # (мировая точка, текст, цвет)
             sysd = self.s.get("sys") or {}
@@ -3397,6 +3413,11 @@ def qt_app(mode):
                     return []
                 fx, fz, fr_ = fan_c
 
+                pj0 = pj
+
+                def pj(v):  # noqa: F811 — вентилятор наклоняется вместе с ноутбуком
+                    return pj0(tl(v))
+
                 def paint_fan(qq):  # крыльчатка «улитки»: много изогнутых лопастей и ступица с наклейкой
                     ring = [pj((fx + fr_ * math.cos(a_), 6, fz + fr_ * math.sin(a_)))[0] for a_ in [i * math.pi / 16 for i in range(32)]]
                     qq.setPen(QPen(QColor(90, 90, 98, 220), 1.2)); qq.setBrush(QColor(12, 12, 14, 150)); qq.drawPolygon(QPolygonF(ring))
@@ -3414,6 +3435,9 @@ def qt_app(mode):
                     qq.setPen(Qt.NoPen); qq.setBrush(QColor(55, 55, 62)); qq.drawPolygon(QPolygonF(lab))
                 return [("laptop", 0.5, pj((fx, 6, fz))[1], paint_fan, None, 1, None, False)]
             # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
+            if tilt_a:  # наклон ноутбука в доке
+                faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True)) + tuple(f_[2:])) if f_[6] == "laptop" else f_ for f_ in faces]
+                labels[:] = [(tl(p3), t_, c_) for p3, t_, c_ in labels]
             allp = [p_ for f_ in faces[:n_core] if f_[4] != 0.5 for p_ in f_[0]]
             mx = sum(p_[0] for p_ in allp) / len(allp); my = sum(p_[1] for p_ in allp) / len(allp) - yoff
             mz = sum(p_[2] for p_ in allp) / len(allp)
@@ -3490,7 +3514,7 @@ def qt_app(mode):
                 self.__dict__["band3d"] = None
             q.save()
             # тень на «полу» (только когда смотрим сверху)
-            fy_ = (-yoff - 20.5) if dock else -0.5
+            fy_ = -14.5 if dock else -0.5
             if not (0 < self.v3["pitch"] < 180):
                 fy_ = None
             if fy_ is not None:
@@ -3586,7 +3610,7 @@ def qt_app(mode):
                         rise = t_ * t_ * 30
                         x3 = bx_ + nrm[0] * d_ + (sway if nrm[0] == 0 else 0)
                         z3 = bz_ + nrm[2] * d_ + (sway if nrm[2] == 0 else 0)
-                        pts_.append(proj((x3, Hb / 2 + rise, z3))[0])
+                        pts_.append(proj(tl((x3, Hb / 2 + rise, z3)))[0])
                     g2 = QLinearGradient(pts_[0], pts_[-1])
                     c0_ = QColor(col); c0_.setAlpha(170); g2.setColorAt(0, c0_)
                     c1_ = QColor(col); c1_.setAlpha(0); g2.setColorAt(1, c1_)
@@ -3598,7 +3622,7 @@ def qt_app(mode):
                         path_.quadTo(pts_[k], pts_[k + 1])
                     q.drawPath(path_)
                 bx_, bz_ = at((a_ + b_) / 2)
-                labels.append(((bx_ + nrm[0] * 95, Hb + 18, bz_ + nrm[2] * 95),
+                labels.append((tl((bx_ + nrm[0] * 95, Hb + 18, bz_ + nrm[2] * 95)),
                                f"🌡 {tcpu:.0f}°C · 🌀 {rpm} {tr('rpm')}" if rpm else f"🌡 {tcpu:.0f}°C", col))
             # ---- подписи (рентген, периферия, воздух)
             # выноски: подписи в две колонки по бокам модели, без наложений, с линией к детали
