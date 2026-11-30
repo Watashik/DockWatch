@@ -302,7 +302,9 @@ TR = {
                      "The main window shows the changes right away."},
     "b_device": {"uk": "Що описуємо", "ru": "Что описываем", "en": "Describing"},
     "b_side": {"uk": "Сторона", "ru": "Сторона", "en": "Side"},
-    "b_add": {"uk": "Додати роз'єм праворуч:", "ru": "Добавить разъём справа:", "en": "Add a connector on the right:"},
+    "b_add": {"uk": "Додати роз'єм (стане після вибраного в списку, або в кінець):",
+              "ru": "Добавить разъём (встанет после выбранного в списке, или в конец):",
+              "en": "Add a connector (goes after the one selected in the list, or at the end):"},
     "b_up": {"uk": "◀ Лівіше", "ru": "◀ Левее", "en": "◀ Left"},
     "b_down": {"uk": "Правіше ▶", "ru": "Правее ▶", "en": "Right ▶"},
     "b_rename": {"uk": "✎ Назва", "ru": "✎ Название", "en": "✎ Name"},
@@ -3728,24 +3730,27 @@ def qt_app(mode):
                 a, b = (vb + 0.04, 0.97) if va < 0.5 else (0.03, va - 0.04)
             return a, b
 
-        def relayout(gid):
-            """Новый разъём — справа от последнего; если места нет, раздвигаем всех поровну (точные места не трогаем зря)."""
+        def relayout(gid, after=None):
+            """Новый разъём (x > 1) встаёт после выбранного (или в конец) — в свободный промежуток;
+            если места нет, раздвигаем всех поровну, сохраняя порядок (точные места зря не трогаем)."""
             a, b = bounds(gid)
-            ps = ports_of(gid)
-            new = [p_ for p_ in ps if p_.get("x", 0) > 1]
-            old = [p_ for p_ in ps if p_.get("x", 0) <= 1]
-            last = max((p_["x"] for p_ in old), default=a - 0.06)
+            new = [p_ for p_ in ports_of(gid) if p_.get("x", 0) > 1]
+            old = [p_ for p_ in ports_of(gid) if p_.get("x", 0) <= 1]
             for p_ in new:
-                if b - last >= 0.07:
-                    last = round(min(b, last + max(0.07, (b - last) / 2)), 3); p_["x"] = last
+                i = old.index(after) + 1 if after in old else len(old)
+                lo = old[i - 1]["x"] if i > 0 else a - 0.06
+                hi = old[i]["x"] if i < len(old) else b + 0.06
+                if hi - lo >= 0.12:
+                    p_["x"] = round(min(b, max(a, (lo + hi) / 2)), 3)
                 else:
-                    for i, q_ in enumerate(ps):
-                        q_["x"] = round(a + (b - a) * (i + 0.5) / max(1, len(ps)), 3)
-                    break
+                    order = old[:i] + [p_] + old[i:]
+                    for j, q_ in enumerate(order):
+                        q_["x"] = round(a + (b - a) * (j + 0.5) / len(order), 3)
+                old.insert(i, p_)
 
-        def commit(gid=None, keep=None, layout=False):
+        def commit(gid=None, keep=None, layout=False, after=None):
             if gid and layout:
-                relayout(gid)
+                relayout(gid, after)
             view.edit_save(dev.currentData())
             state["prev"] = None
             tick()
@@ -3837,8 +3842,9 @@ def qt_app(mode):
                 np_["role"] = role
             if kind in ("hdmi", "dp", "minidp", "microhdmi", "vga"):
                 np_["video"] = True
+            _, i_sel, after, _ = sel()
             pr.setdefault("ports", []).append(np_)
-            commit(gid, len(ports_of(gid)) - 1, layout=True)
+            commit(gid, (i_sel + 1) if after is not None else len(ports_of(gid)) - 1, layout=True, after=after)
 
         kinds = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "rj45", "audio", "barrel", "dc", "card", "sdslot",
                  "sim", "smartcard", "dockport", "sidedock", "led", "lock"]
