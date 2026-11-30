@@ -3261,7 +3261,7 @@ def qt_app(mode):
 
             def heat(t):
                 return QColor(80, 160, 255) if t < 50 else QColor(255, 170, 60) if t < 70 else QColor(255, 70, 50)
-            fan_c = (W_(0.83), Z_(0.33), Wm * 0.115)  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
+            fan_c = (W_(0.83), Z_(0.34), Wm * 0.11)  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
             if self.xray:
                 # внутренности — одна плоская «рентген-карта» внутри корпуса (без мерцания пересекающихся коробок);
                 # раскладка с фото L14 Gen 1 снизу (отражено): плата сзади, батарея спереди слева, SSD спереди справа
@@ -3303,19 +3303,40 @@ def qt_app(mode):
                     qq.drawRoundedRect(R_(0.645, 0.68, 0.645 + 0.27 * dfr, 0.77), 5, 5)
                     qq.setPen(QPen(QColor(80, 80, 90), 2)); qq.setBrush(QColor(50, 50, 60))
                     qq.drawRoundedRect(R_(0.18, 0.16, 0.24, 0.28), 4, 4)                      # Wi-Fi
-                    pipe = QPainterPath(QPointF(w_ * 0.37, h_ * 0.235))                       # тепловая трубка
-                    pipe.cubicTo(QPointF(w_ * 0.45, h_ * 0.13), QPointF(w_ * 0.62, h_ * 0.12), QPointF(w_ * 0.80, h_ * 0.16))
-                    qq.setBrush(Qt.NoBrush); qq.setPen(QPen(QColor(200, 125, 60), h_ * 0.04, Qt.SolidLine, Qt.RoundCap)); qq.drawPath(pipe)
-                    qq.setPen(QPen(QColor(255, 255, 255, 80), 1)); qq.setBrush(cc)
-                    qq.drawRoundedRect(R_(0.30, 0.18, 0.43, 0.29), 6, 6)                      # процессор
-                    qq.setPen(QPen(QColor(120, 120, 128), 1.5)); qq.setBrush(QColor(170, 170, 178))
-                    qq.drawRect(R_(0.955, 0.07, 0.99, 0.39))                                  # радиатор
-                    qq.setPen(QPen(QColor(110, 110, 118), 1.5))
-                    for k_ in range(14):
-                        yy_ = h_ * (0.08 + k_ * 0.31 / 14)
-                        qq.drawLine(QPointF(w_ * 0.955, yy_), QPointF(w_ * 0.99, yy_))
-                    qq.setPen(QPen(QColor(140, 140, 150), 2)); qq.setBrush(QColor(20, 20, 24, 200))
-                    qq.drawEllipse(QPointF(w_ * 0.83, h_ * 0.33), w_ * 0.118, w_ * 0.118)          # корпус вентилятора
+                    # ---- система охлаждения как на фото L14 без крышки: кулер-«улитка» справа, радиатор у решётки,
+                    # одна плоская тепловая трубка поверх кулера к пластине на процессоре
+                    fcx, fcy, fr2 = w_ * 0.83, h_ * 0.34, w_ * 0.118
+                    hous = QPainterPath()                                                       # корпус «улитки» с выходом к радиатору
+                    hous.addEllipse(QPointF(fcx, fcy), fr2 * 1.12, fr2 * 1.12)
+                    hous.addRoundedRect(QRectF(fcx, fcy - fr2 * 1.05, w_ * 0.955 - fcx, fr2 * 1.75), 10, 10)
+                    hous.setFillRule(Qt.WindingFill)
+                    qq.setPen(QPen(QColor(75, 75, 82), 2)); qq.setBrush(QColor(16, 16, 19, 235)); qq.drawPath(hous.simplified())
+                    qq.setPen(QPen(QColor(110, 110, 118), 1.5)); qq.setBrush(QColor(170, 172, 180))     # радиатор: рёбра вдоль решётки
+                    rad = R_(0.955, 0.07, 0.99, 0.43); qq.drawRect(rad)
+                    qq.setPen(QPen(QColor(105, 105, 112), 1.2))
+                    for k_ in range(22):
+                        yy_ = rad.top() + (k_ + 0.5) * rad.height() / 22
+                        qq.drawLine(QPointF(rad.left(), yy_), QPointF(rad.right(), yy_))
+                    plate = R_(0.28, 0.16, 0.45, 0.31)                                          # прижимная пластина на CPU
+                    qq.setPen(QPen(QColor(120, 120, 128), 2)); qq.setBrush(QColor(58, 58, 64))
+                    qq.drawRoundedRect(plate, 8, 8)
+                    die = R_(0.325, 0.195, 0.405, 0.275)                                        # кристалл: цвет по температуре
+                    g3 = QRadialGradient(die.center(), die.width() * 0.8)
+                    c3 = QColor(cc); c3.setAlpha(255); g3.setColorAt(0, c3); c3.setAlpha(90); g3.setColorAt(1, c3)
+                    qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g3)); qq.drawRoundedRect(die, 4, 4)
+                    qq.setBrush(QColor(25, 25, 28))
+                    for sx, sy in ((plate.left() + 10, plate.top() + 10), (plate.right() - 10, plate.top() + 10),
+                                   (plate.left() + 10, plate.bottom() - 10), (plate.right() - 10, plate.bottom() - 10)):
+                        qq.drawEllipse(QPointF(sx, sy), 6, 6)                                    # винты
+                    pipe = QPainterPath(QPointF(w_ * 0.965, h_ * 0.10))                         # плоская трубка: от радиатора над кулером к пластине
+                    pipe.cubicTo(QPointF(w_ * 0.80, h_ * 0.075), QPointF(w_ * 0.62, h_ * 0.11), QPointF(w_ * 0.50, h_ * 0.17))
+                    pipe.cubicTo(QPointF(w_ * 0.45, h_ * 0.20), QPointF(w_ * 0.42, h_ * 0.225), QPointF(w_ * 0.37, h_ * 0.235))
+                    qq.setBrush(Qt.NoBrush)
+                    qq.setPen(QPen(QColor(40, 40, 44), h_ * 0.062, Qt.SolidLine, Qt.FlatCap)); qq.drawPath(pipe)
+                    qq.setPen(QPen(QColor(92, 92, 100), h_ * 0.045, Qt.SolidLine, Qt.FlatCap)); qq.drawPath(pipe)
+                    qq.setPen(QPen(QColor(150, 150, 160, 140), h_ * 0.008, Qt.SolidLine, Qt.FlatCap)); qq.drawPath(pipe.translated(0, -h_ * 0.012))
+                    qq.setPen(QPen(QColor(200, 125, 60), h_ * 0.02, Qt.SolidLine, Qt.RoundCap))  # медные концы
+                    qq.drawLine(QPointF(w_ * 0.95, h_ * 0.10), QPointF(w_ * 0.985, h_ * 0.10))
 
                 def xray_map_below(qq, w_, h_):  # та же карта, если смотреть снизу
                     qq.translate(0, h_); qq.scale(1, -1); xray_map(qq, w_, h_)
@@ -3343,17 +3364,21 @@ def qt_app(mode):
                     return []
                 fx, fz, fr_ = fan_c
 
-                def paint_fan(qq):
-                    ring = [pj((fx + fr_ * math.cos(a_), 6, fz + fr_ * math.sin(a_)))[0] for a_ in [i * math.pi / 12 for i in range(24)]]
-                    qq.setPen(QPen(QColor(150, 150, 160, 220), 1.5)); qq.setBrush(QColor(30, 30, 36, 170)); qq.drawPolygon(QPolygonF(ring))
+                def paint_fan(qq):  # крыльчатка «улитки»: много изогнутых лопастей и ступица с наклейкой
+                    ring = [pj((fx + fr_ * math.cos(a_), 6, fz + fr_ * math.sin(a_)))[0] for a_ in [i * math.pi / 16 for i in range(32)]]
+                    qq.setPen(QPen(QColor(90, 90, 98, 220), 1.2)); qq.setBrush(QColor(12, 12, 14, 150)); qq.drawPolygon(QPolygonF(ring))
                     ctr = pj((fx, 6, fz))[0]
-                    qq.setPen(QPen(QColor(200, 200, 210, 230), 2.2))
-                    for i in range(9):
-                        a_ = math.radians(self.fan_a + i * 40)
-                        tip = pj((fx + fr_ * 0.9 * math.cos(a_), 6, fz + fr_ * 0.9 * math.sin(a_)))[0]
-                        mid = pj((fx + fr_ * 0.55 * math.cos(a_ + 0.35), 6, fz + fr_ * 0.55 * math.sin(a_ + 0.35)))[0]
-                        path_ = QPainterPath(ctr); path_.quadTo(mid, tip); qq.drawPath(path_)
-                    qq.setBrush(QColor(60, 60, 66)); qq.drawEllipse(ctr, 4, 4)
+                    qq.setPen(QPen(QColor(170, 170, 180, 220), 1.6))
+                    for i in range(27):
+                        a_ = math.radians(self.fan_a + i * 360 / 27)
+                        p0_ = pj((fx + fr_ * 0.42 * math.cos(a_), 6, fz + fr_ * 0.42 * math.sin(a_)))[0]
+                        mid = pj((fx + fr_ * 0.72 * math.cos(a_ + 0.22), 6, fz + fr_ * 0.72 * math.sin(a_ + 0.22)))[0]
+                        tip = pj((fx + fr_ * 0.95 * math.cos(a_ + 0.42), 6, fz + fr_ * 0.95 * math.sin(a_ + 0.42)))[0]
+                        path_ = QPainterPath(p0_); path_.quadTo(mid, tip); qq.drawPath(path_)
+                    hub = [pj((fx + fr_ * 0.4 * math.cos(a_), 6.5, fz + fr_ * 0.4 * math.sin(a_)))[0] for a_ in [i * math.pi / 10 for i in range(20)]]
+                    qq.setPen(QPen(QColor(60, 60, 66), 1)); qq.setBrush(QColor(28, 28, 32)); qq.drawPolygon(QPolygonF(hub))
+                    lab = [pj((fx + fr_ * 0.22 * math.cos(a_), 6.6, fz + fr_ * 0.22 * math.sin(a_)))[0] for a_ in [i * math.pi / 8 for i in range(16)]]
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(55, 55, 62)); qq.drawPolygon(QPolygonF(lab))
                 return [("laptop", 0.5, pj((fx, 6, fz))[1], paint_fan, None, 1, None, False)]
             # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
             allp = [p_ for f_ in faces[:n_core] if f_[4] != 0.5 for p_ in f_[0]]
