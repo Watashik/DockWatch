@@ -70,6 +70,14 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 - **Plasma 6 panel widget**: dock icon with the number of busy ports, click for the list (installed by `install.sh`;
   right-click the panel → Add Widgets → DockWatch).
 - `dockwatch json` — machine-readable state for scripts and widgets.
+- **Waybar / Quickshell / other bars** (Hyprland, Sway, …): `dockwatch waybar` prints one JSON line on every change
+  (`text`, `tooltip` with the list of devices, `class` docked/busy, `percentage`). Waybar config: `data/waybar-dockwatch.jsonc`;
+  in Quickshell run it with a `Process` and parse each line.
+- **Unknown laptop**: DockWatch offers to download the laptop database once; if the model is not there, it suggests the Port
+  builder, and menu → *Send this laptop's layout to the database* uploads the (automatic or your) layout as a GitHub issue.
+- Right-click a drive: **Test speed** (real write/read MB/s, bypassing the cache). Menu → **Safely remove everything** before
+  undocking. Right-click a monitor port: **brightness** over DDC/CI (needs `ddcutil` and access to `/dev/i2c-*`).
+- Top view shows connected **Bluetooth devices** (headphones, mouse, keyboard, gamepad, phone) with their battery.
 
 ## Views
 | Command | What it does |

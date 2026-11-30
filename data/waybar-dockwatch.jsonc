@@ -1,0 +1,10 @@
+// DockWatch module for Waybar: add "custom/dockwatch" to modules-right and this block to the config.
+"custom/dockwatch": {
+    "exec": "dockwatch waybar",
+    "return-type": "json",
+    "format": "{}",
+    "on-click": "dockwatch",
+    "on-click-right": "dockwatch tui",
+    "tooltip": true
+}
+// CSS (style.css):  #custom-dockwatch.busy { color: #e2231a; }  #custom-dockwatch.docked { font-weight: bold; }

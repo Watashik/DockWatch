@@ -340,6 +340,26 @@ TR = {
     "kn_dockport": {"uk": "Роз'єм дока", "ru": "Разъём дока", "en": "Dock connector"},
     "kn_sidedock": {"uk": "Боковий док", "ru": "Боковой док", "en": "Side dock"},
     "kn_led": {"uk": "Світлодіод", "ru": "Светодиод", "en": "LED"}, "kn_lock": {"uk": "Замок", "ru": "Замок", "en": "Lock slot"},
+    "m_share_auto": {"uk": "📤 Надіслати шаблон цього ноутбука в базу", "ru": "📤 Отправить шаблон этого ноутбука в базу",
+                     "en": "📤 Send this laptop's layout to the database"},
+    "base_ask": {"uk": "Цей ноутбук DockWatch ще не знає — схему побудовано автоматично.\n\nЗавантажити базу ноутбуків з GitHub? Можливо, хтось уже описав таку модель.",
+                 "ru": "Этот ноутбук DockWatch ещё не знает — схема построена автоматически.\n\nЗагрузить базу ноутбуков с GitHub? Возможно, кто-то уже описал такую модель.",
+                 "en": "DockWatch does not know this laptop yet — the layout was built automatically.\n\nDownload the laptop database from GitHub? Someone may have described this model already."},
+    "base_none": {"uk": "У базі такого ноутбука поки немає. Опишіть порти в «Конструкторі портів» і надішліть у базу — це допоможе іншим власникам цієї моделі.",
+                  "ru": "В базе такого ноутбука пока нет. Опишите порты в «Конструкторе портов» и отправьте в базу — это поможет другим владельцам этой модели.",
+                  "en": "This laptop is not in the database yet. Describe its ports in the Port builder and share it — it helps other owners of this model."},
+    "base_found": {"uk": "Знайдено в базі: {x}", "ru": "Найдено в базе: {x}", "en": "Found in the database: {x}"},
+    "m_eject_all": {"uk": "⏏ Безпечно вилучити все", "ru": "⏏ Безопасно извлечь всё", "en": "⏏ Safely remove everything"},
+    "eject_all_done": {"uk": "Вилучено: {x}. Можна знімати з дока.", "ru": "Извлечено: {x}. Можно снимать с дока.",
+                       "en": "Removed: {x}. Safe to undock."},
+    "m_speed": {"uk": "⏱ Перевірити швидкість", "ru": "⏱ Проверить скорость", "en": "⏱ Test speed"},
+    "speed_run": {"uk": "⏱ {x}: перевіряю швидкість…", "ru": "⏱ {x}: проверяю скорость…", "en": "⏱ {x}: testing speed…"},
+    "speed_res": {"uk": "⏱ {x}: запис {w} МБ/с · читання {r} МБ/с", "ru": "⏱ {x}: запись {w} МБ/с · чтение {r} МБ/с",
+                  "en": "⏱ {x}: write {w} MB/s · read {r} MB/s"},
+    "speed_fail": {"uk": "⏱ {x}: не вдалося перевірити ({e})", "ru": "⏱ {x}: не удалось проверить ({e})", "en": "⏱ {x}: test failed ({e})"},
+    "m_bright": {"uk": "☀ Яскравість монітора", "ru": "☀ Яркость монитора", "en": "☀ Monitor brightness"},
+    "bright_na": {"uk": "☀ Яскравість: монітор не підтримує DDC/CI або немає ddcutil", "ru": "☀ Яркость: монитор не поддерживает DDC/CI или нет ddcutil",
+                  "en": "☀ Brightness: no DDC/CI support or ddcutil missing"},
     "cal_bound": {"uk": "🎯 {p} — прив'язано", "ru": "🎯 {p} — привязан", "en": "🎯 {p} — bound"},
     "cal_finished": {"uk": "🎯 Калібрування завершено: прив'язано {n}", "ru": "🎯 Калибровка завершена: привязано {n}",
                      "en": "🎯 Calibration finished: {n} bound"},
@@ -1027,7 +1047,8 @@ def net_info():
             if len(parts) == 3 and parts[0] == "Device":
                 info = subprocess.run(["bluetoothctl", "info", parts[1]], capture_output=True, text=True, timeout=2).stdout
                 m = re.search(r"Battery Percentage:.*\((\d+)\)", info)
-                out["bt"].append((parts[2], int(m.group(1)) if m else None))
+                ic = re.search(r"Icon: (\S+)", info)
+                out["bt"].append((parts[2], int(m.group(1)) if m else None, ic.group(1) if ic else ""))
     except (OSError, subprocess.SubprocessError):
         pass
     return out
@@ -1469,6 +1490,7 @@ def snapshot(cfg=None):
             (None if v["mst"] else cfg["video"].get(v["conn"])) or drm_default.get(v["conn"]) or vmap.get(v["conn"])
         if pid in ports:
             put(pid, item)
+            ports[pid].setdefault("conns", []).append(v["conn"])
         else:
             loose.append(f"{item}  [{v['conn']}]")
             loose_stats.append("")
@@ -1980,6 +2002,100 @@ def auto_usb(laptop, known):
                         out[k] = by_prof[k_][0]["id"]
     _AUTO.update(t=time.monotonic(), key=ck, map=out)
     return out
+
+
+_DDC = {"t": -999.0, "map": {}}
+
+
+def ddc_buses():
+    """{DRM-коннектор: I2C-шина} мониторов с DDC/CI (ddcutil detect); кэш на 60 с — команда медленная."""
+    import shutil
+    if not shutil.which("ddcutil"):
+        return {}
+    if time.monotonic() - _DDC["t"] < 60:
+        return _DDC["map"]
+    out, bus = {}, None
+    try:
+        txt = subprocess.run(["ddcutil", "detect", "--terse"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        txt = ""
+    for line in txt.splitlines():
+        m = re.search(r"I2C bus:\s*/dev/i2c-(\d+)", line)
+        if m:
+            bus = m.group(1)
+        m = re.search(r"DRM[_ ]connector:\s*card\d+-(\S+)", line)
+        if m and bus:
+            out[m.group(1)] = bus
+    _DDC.update(t=time.monotonic(), map=out)
+    return out
+
+
+def ddc_brightness(bus, value=None):
+    """Прочитать (value=None) или выставить яркость монитора (VCP 0x10). Возвращает текущее значение 0–100 или None."""
+    try:
+        if value is not None:
+            subprocess.run(["ddcutil", "--bus", bus, "setvcp", "10", str(int(value))], capture_output=True, timeout=10)
+            return int(value)
+        out = subprocess.run(["ddcutil", "--bus", bus, "getvcp", "10", "--terse"], capture_output=True, text=True, timeout=10).stdout
+        m = re.search(r"VCP 10 C (\d+) (\d+)", out)
+        return round(int(m.group(1)) * 100 / max(1, int(m.group(2)))) if m else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def speed_test(disk, size_mb=128):
+    """Реальная скорость накопителя: пишем и читаем временный файл мимо кэша (O_DIRECT). Возвращает (запись, чтение) МБ/с."""
+    import mmap
+    import shutil
+    mnt = next((m for m in mounted(disk) if os.access(m, os.W_OK)), None)
+    if not mnt:
+        raise RuntimeError("not mounted / read-only")
+    size_mb = max(16, min(size_mb, shutil.disk_usage(mnt).free // (4 << 20)))
+    path = os.path.join(mnt, ".dockwatch-speedtest.tmp")
+    chunk = 4 << 20
+    buf = mmap.mmap(-1, chunk)
+    buf.write(os.urandom(chunk))
+    flags = getattr(os, "O_DIRECT", 0)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | flags, 0o600)
+        t = time.monotonic()
+        for _ in range(size_mb // 4):
+            os.write(fd, buf)
+        os.fsync(fd); os.close(fd)
+        w = size_mb / max(1e-6, time.monotonic() - t)
+        fd = os.open(path, os.O_RDONLY | flags)
+        t = time.monotonic()
+        while os.readv(fd, [buf]) > 0:
+            pass
+        os.close(fd)
+        r = size_mb / max(1e-6, time.monotonic() - t)
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return round(w), round(r)
+
+
+def waybar():
+    """dockwatch waybar — модуль для Waybar/Quickshell: строка JSON при каждом изменении (return-type: json)."""
+    last = None
+    while True:
+        try:
+            s = snapshot()
+            lines = [f"{p['label']}: {it}" for p in s["ports"].values() for it in p["items"]] + list(s["loose"])
+            out = {"text": f"⊟ {s['busy']}", "alt": "docked" if s["docked"] else "undocked",
+                   "class": ["docked" if s["docked"] else "undocked"] + (["busy"] if s["busy"] else []),
+                   "tooltip": f"DockWatch · {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}"
+                              + ("\n" + "\n".join(lines) if lines else ""),
+                   "percentage": round(100 * s["busy"] / max(1, s["total"]))}
+            js = json.dumps(out, ensure_ascii=False)
+            if js != last:
+                print(js, flush=True)
+                last = js
+        except Exception as e:  # модуль панели не должен падать
+            print(json.dumps({"text": "⊟ ?", "tooltip": str(e)}), flush=True)
+        time.sleep(2)
 
 
 def update_community():
@@ -2720,6 +2836,26 @@ def qt_app(mode):
                     mark(x0 + lw * (1 - pt["x"]), y0, False, pt, "up")
                 elif sd == "front":
                     mark(x0 + lw * pt["x"], y0 + lh, False, pt, "down")
+            # Bluetooth-устройства рядом с ноутбуком: значок по типу и заряд
+            bts = (self.s.get("net") or {}).get("bt", [])
+            if bts:
+                icon = {"audio": "🎧", "mouse": "🖱", "keyboard": "⌨", "gaming": "🎮", "phone": "📱"}
+                q.setFont(font(11))
+                fm_ = QFontMetricsF(font(11))
+                chips = []
+                for name, bat, *rest in bts:
+                    ic = next((v for k, v in icon.items() if k in (rest[0] if rest else "")), "ᛒ")
+                    chips.append(f"{ic} {name}" + (f" · {bat}%" if bat is not None else ""))
+                widths = [fm_.horizontalAdvance(c) + 24 for c in chips]
+                cx = x0 + lw / 2 - (sum(widths) + 10 * (len(chips) - 1)) / 2
+                cy = y0 + lh + 14 * kz
+                for c, w_ in zip(chips, widths):
+                    r = QRectF(cx, cy, w_, 24)
+                    q.setPen(QPen(QColor(LED_ON.red(), LED_ON.green(), LED_ON.blue(), 90), 1)); q.setBrush(KEYC)
+                    q.drawRoundedRect(r, 12, 12)
+                    q.setPen(TXT); q.drawText(r, Qt.AlignCenter, c)
+                    cx += w_ + 10
+                return y0 + lh + 50 * kz
             return y0 + lh + 40 * kz
 
         def tower(self, q, r):
@@ -2928,7 +3064,7 @@ def qt_app(mode):
             line2 = []
             if n.get("wifi"):
                 line2.append(f"📶 {n['wifi'][0]} {n['wifi'][1]}%")
-            for name, bat in n.get("bt", []):
+            for name, bat, *_ in n.get("bt", []):
                 line2.append(f"ᛒ {name}" + (f" {bat}%" if bat is not None else ""))
             q.setFont(font(10)); q.setPen(DIM)
             if extra:
@@ -3201,6 +3337,17 @@ def qt_app(mode):
                 if disks:
                     m.addAction(tr("open_files"), lambda: [open_disk(d) for d in disks])
                     m.addAction(tr("eject"), lambda: do_eject(pt["label"], disks))
+                    m.addAction(tr("m_speed"), lambda: run_speed_test(pt["label"], disks[0]))
+                if pt.get("conns"):  # монитор: яркость по DDC/CI
+                    bus = next((ddc_buses().get(c) for c in pt["conns"] if ddc_buses().get(c)), None)
+                    if bus:
+                        sub = m.addMenu(tr("m_bright"))
+                        cur = ddc_brightness(bus)
+                        for v in (0, 25, 50, 75, 100):
+                            a = sub.addAction(f"{v}%" + ("  ◀" if cur is not None and abs(cur - v) < 13 else ""))
+                            a.triggered.connect(lambda _=False, b=bus, v_=v: ddc_brightness(b, v_))
+                    else:
+                        a = m.addAction(tr("bright_na")); a.setEnabled(False)
                 for dk in dict.fromkeys(pt.get("devkeys", [])):
                     m.addAction(tr("rename_dev") + f"  ({load_config()['seen'].get(dk, dk)})", lambda d=dk: rename("names", d))
                 m.addAction(tr("rename_port"), lambda p_=hit: rename("labels", p_))
@@ -3888,6 +4035,69 @@ def qt_app(mode):
         state["prev"] = None
         tick()
 
+    def run_speed_test(label, disk):
+        import threading
+        res = {}
+        view.log.insert(0, time.strftime("%H:%M:%S  ") + tr("speed_run", x=label)); view.refresh_events(); view.update()
+
+        def work():
+            try:
+                res["v"] = speed_test(disk)
+            except Exception as e:
+                res["e"] = str(e)
+        th = threading.Thread(target=work, daemon=True); th.start()
+
+        def poll():
+            if th.is_alive():
+                QTimer.singleShot(300, poll)
+                return
+            msg = tr("speed_res", x=label, w=res["v"][0], r=res["v"][1]) if "v" in res else tr("speed_fail", x=label, e=res.get("e"))
+            view.log.insert(0, time.strftime("%H:%M:%S  ") + msg); view.refresh_events(); view.update()
+            log_event(msg); notify(msg)
+        QTimer.singleShot(300, poll)
+
+    def eject_all():
+        done, errs = [], []
+        for pt in view.s["ports"].values():
+            disks = list(dict.fromkeys(pt.get("disks", [])))
+            if disks:
+                err = next((e for e in (eject_disk(d) for d in disks) if e), "")
+                (errs if err else done).append(pt["label"] + (f" ({err})" if err else ""))
+        if errs:
+            notify(tr("eject_fail", x=", ".join(errs), e=""))
+        if done:
+            notify(tr("eject_all_done", x=", ".join(done)))
+        log_event("eject all: " + ", ".join(done + errs))
+        state["prev"] = None
+        tick()
+
+    def suggest_base():
+        """Незнакомый ноутбук: один раз предложить скачать базу; не нашлось — предложить описать и поделиться."""
+        if QApplication.activeModalWidget():  # сначала пусть закончится мастер
+            QTimer.singleShot(5000, suggest_base)
+            return
+        cfg = load_config()
+        lap = view.s.get("laptop") or {}
+        if not lap.get("auto") or cfg.get("base_offered"):
+            return
+        cfg["base_offered"] = True
+        save_config(cfg)
+        if QMessageBox.question(view, "DockWatch", tr("base_ask")) != QMessageBox.Yes:
+            return
+        try:
+            update_community()
+        except Exception as e:
+            QMessageBox.warning(view, "DockWatch", tr("up_fail", e=e))
+            return
+        state["prev"] = None
+        tick()
+        lap = view.s.get("laptop") or {}
+        if lap.get("auto"):
+            if QMessageBox.question(view, "DockWatch", tr("base_none")) == QMessageBox.Yes:
+                port_builder()
+        else:
+            QMessageBox.information(view, "DockWatch", tr("base_found", x=lap.get("name", "")))
+
     def do_eject(label, disks):
         err = next((e for e in (eject_disk(d) for d in disks) if e), "")
         notify(tr("eject_fail", x=label, e=err) if err else tr("ejected", x=label))
@@ -3964,6 +4174,10 @@ def qt_app(mode):
         menu.addAction(tr("m_builder"), port_builder)
         menu.addAction(tr("m_cal"), cal_start)
         menu.addAction(tr("m_community"), community_ui)
+        if (view.s.get("laptop") or {}).get("auto") or (view.s.get("laptop") or {}).get("user"):
+            menu.addAction(tr("m_share_auto"), lambda: share_ui("laptop"))
+        if any(p_.get("disks") for p_ in view.s["ports"].values()):
+            menu.addAction(tr("m_eject_all"), eject_all)
         menu.addAction(tr("m_wizard"), wizard)
         menu.addAction(tr("m_update"), check_updates_ui)
         menu.addAction(tr("m_report"), make_report_ui)
@@ -4076,6 +4290,7 @@ def qt_app(mode):
                 cfg0["setup_done"] = True; save_config(cfg0)
             else:
                 QTimer.singleShot(600, wizard)
+        QTimer.singleShot(4000, suggest_base)
 
     def anim_tick():
         if view.isVisible() and view.animating():
@@ -4105,11 +4320,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     load_plugins()
     extra = {k: v for m in PLUGINS for k, v in getattr(m, "CLI", {}).items()}
-    ap.add_argument("mode", nargs="?", default="app", choices=["app", "tray", "gui", "tui", "calibrate", "dump", "json", "make-profile", "report", *extra])
+    ap.add_argument("mode", nargs="?", default="app", choices=["app", "tray", "gui", "tui", "calibrate", "dump", "json", "make-profile", "report", "waybar", *extra])
     ap.add_argument("--lang", choices=LANGS)
     a = ap.parse_args()
     LANG = detect_lang(load_config(), a.lang)
-    {"tui": tui, "calibrate": calibrate, "dump": dump, "json": dump_json, "make-profile": make_profile, "report": make_report, **extra}.get(a.mode, lambda: qt_app(a.mode))()
+    {"tui": tui, "calibrate": calibrate, "dump": dump, "json": dump_json, "make-profile": make_profile, "report": make_report, "waybar": waybar, **extra}.get(a.mode, lambda: qt_app(a.mode))()
 
 
 if __name__ == "__main__":
