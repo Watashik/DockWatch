@@ -361,9 +361,13 @@ TR = {
     "bright_na": {"uk": "☀ Яскравість: монітор не підтримує DDC/CI або немає ddcutil", "ru": "☀ Яркость: монитор не поддерживает DDC/CI или нет ddcutil",
                   "en": "☀ Brightness: no DDC/CI support or ddcutil missing"},
     "v3d_title": {"uk": "3D · крутіть мишею", "ru": "3D · крутите мышкой", "en": "3D · drag to rotate"},
-    "v3d_hint": {"uk": "Тягніть — обертати · колесо — масштаб · Shift+колесо — кришка · подвійний клік — скинути · наведіть на порт",
-                 "ru": "Тяните — вращать · колесо — масштаб · Shift+колесо — крышка · двойной клик — сброс · наведите на порт",
-                 "en": "Drag — rotate · wheel — zoom · Shift+wheel — lid · double-click — reset · hover a port"},
+    "v3d_hint": {"uk": "Тягніть — обертати · колесо — масштаб · Shift+колесо — кришка · X — рентген · подвійний клік — скинути",
+                 "ru": "Тяните — вращать · колесо — масштаб · Shift+колесо — крышка · X — рентген · двойной клик — сброс",
+                 "en": "Drag — rotate · wheel — zoom · Shift+wheel — lid · X — x-ray · double-click — reset"},
+    "xray": {"uk": "Рентген (X)", "ru": "Рентген (X)", "en": "X-ray (X)"},
+    "x_cpu": {"uk": "Процесор", "ru": "Процессор", "en": "CPU"}, "x_ram": {"uk": "Пам'ять", "ru": "Память", "en": "RAM"},
+    "x_ssd": {"uk": "SSD", "ru": "SSD", "en": "SSD"}, "x_bat": {"uk": "Батарея", "ru": "Батарея", "en": "Battery"},
+    "x_fan": {"uk": "Вентилятор", "ru": "Вентилятор", "en": "Fan"},
     "v3d": {"uk": "3D-вигляд", "ru": "3D-вид", "en": "3D view"},
     "cal_bound": {"uk": "🎯 {p} — прив'язано", "ru": "🎯 {p} — привязан", "en": "🎯 {p} — bound"},
     "cal_finished": {"uk": "🎯 Калібрування завершено: прив'язано {n}", "ru": "🎯 Калибровка завершена: привязано {n}",
@@ -833,6 +837,71 @@ def perf_log(what, t0):
     _PERF_LAST[what] = now
     with open("/tmp/dockwatch-perf.log", "a") as f:
         f.write(f"{time.time():.3f} {what} {1000 * (now - t0):.1f}ms gap={1000 * gap:.0f}ms\n")
+
+
+_CPU = {"prev": None}
+
+
+def sys_stats():
+    """Для «рентгена» в 3D: загрузка CPU, память, диск — без root."""
+    import shutil
+    out = {}
+    try:
+        f = open("/proc/stat").readline().split()[1:]
+        v = list(map(int, f))
+        idle, total = v[3] + (v[4] if len(v) > 4 else 0), sum(v)
+        if _CPU["prev"]:
+            di, dt_ = idle - _CPU["prev"][0], total - _CPU["prev"][1]
+            out["cpu"] = round(100 * (1 - di / dt_)) if dt_ > 0 else 0
+        _CPU["prev"] = (idle, total)
+        mi = dict((l.split(":")[0], int(l.split()[1])) for l in open("/proc/meminfo") if l.split()[1].isdigit())
+        out["mem_total"], out["mem_used"] = mi["MemTotal"] * 1024, (mi["MemTotal"] - mi.get("MemAvailable", 0)) * 1024
+        du = shutil.disk_usage("/")
+        out["disk_total"], out["disk_used"] = du.total, du.used
+    except (OSError, ValueError, KeyError, IndexError):
+        pass
+    return out
+
+
+_WP = {"t": -99.0, "path": ""}
+
+
+def wallpaper_path():
+    """Обои рабочего стола: KDE Plasma, Hyprland (hyprpaper / swww), GNOME. '' — не нашли."""
+    if time.monotonic() - _WP["t"] < 30:
+        return _WP["path"]
+    _WP["t"] = time.monotonic()
+    path = ""
+    try:
+        f = os.path.expanduser("~/.config/plasma-org.kde.plasma.desktop-appletsrc")
+        if os.path.exists(f):
+            m = re.findall(r"^Image=(?:file://)?(.+)$", open(f, errors="replace").read(), re.M)
+            if m:
+                path = m[-1].strip()
+        if not path:
+            f = os.path.expanduser("~/.config/hypr/hyprpaper.conf")
+            if os.path.exists(f):
+                m = re.findall(r"^\s*wallpaper\s*=\s*[^,]*,\s*(.+)$", open(f).read(), re.M)
+                path = m[-1].strip() if m else ""
+        if not path:
+            r = subprocess.run(["swww", "query"], capture_output=True, text=True, timeout=2).stdout
+            m = re.search(r"image: (.+)$", r, re.M)
+            path = m.group(1).strip() if m else ""
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if not path:
+        try:
+            r = subprocess.run(["gsettings", "get", "org.gnome.desktop.background", "picture-uri"], capture_output=True, text=True,
+                               timeout=2).stdout.strip().strip("'")
+            path = r.replace("file://", "")
+        except (OSError, subprocess.SubprocessError):
+            pass
+    path = os.path.expanduser(path)
+    if os.path.isdir(path):  # пакет обоев KDE: contents/images/<размер>.jpg — берём самый большой
+        imgs = sorted(glob.glob(os.path.join(path, "contents", "images", "*")), key=os.path.getsize)
+        path = imgs[-1] if imgs else ""
+    _WP["path"] = path if path and os.path.isfile(path) else ""
+    return _WP["path"]
 
 
 _DM = {"t": -99.0, "modes": {}}
@@ -1467,6 +1536,7 @@ def snapshot(cfg=None):
     seen_dirty = False
     slow = []
     unmapped = []
+    periph = []
     for d in usb:
         nm = d["product"] or d["maker"] or d["vid"] + ":" + d["pid"]
         if d["maker"] and d["product"] and d["maker"].split()[0].lower() not in d["product"].lower() and len(d["maker"]) < 16:
@@ -1485,6 +1555,14 @@ def snapshot(cfg=None):
         if usb_slow(d):
             item += " · " + tr("usb_slow")
             slow.append((k, nm))
+        protos = {(i[0], i[2]) for i in d.get("ifaces", [])}
+        low = nm.lower()
+        if ("03", "02") in protos or "mouse" in low:  # HID-мышь (в т.ч. приёмник)
+            periph.append({"kind": "mouse", "name": nm, "bat": None})
+        elif ("03", "01") in protos or "keyboard" in low:
+            periph.append({"kind": "keyboard", "name": nm, "bat": None})
+        elif any(i[0] == "01" for i in d.get("ifaces", [])) and not d["dock"]:
+            periph.append({"kind": "headset", "name": nm, "bat": None})
         stat, spd = usb_stats(d["name"])
         stat = stat if show else ""
         pid = cfg["usb"].get(d["key"])
@@ -1584,7 +1662,7 @@ def snapshot(cfg=None):
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
             "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow,
-            "unmapped": unmapped, "usb_known": {**known, **auto_map},
+            "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(),
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
             "battery": battery_info(), "net": net_info(), "lid_closed": lid_closed(), "os": OS_INFO, "ts": time.time()}
@@ -2466,6 +2544,8 @@ def qt_app(mode):
             self.port3d = []
             self.anim_on = True
             self.v3_hover = False
+            self.xray = False
+            self.fan_a = 0.0
             self.kb_down, self.kb_up, self.kb_keys = set(), {}, {}  # нажатые клавиши (коды evdev) для вида сверху
             self.flash = (None, 0.0)  # какая кнопка окна только что нажата (для отклика)
             self.plug_anim = False
@@ -2721,6 +2801,8 @@ def qt_app(mode):
             gap = 1.6 * kz
             self.kb_keys = {}
             now = time.monotonic()
+            m_ = self.s.get("media") or {}
+            glow = (m_.get("kbd") or 0) / max(1, m_.get("kbd_max") or 1)
 
             def key(xu, yy, wu, hh, lab="", code=None):
                 r = QRectF(kb.left() + xu * u + gap / 2, yy + gap / 2, wu * u - gap, hh - gap)
@@ -2730,10 +2812,13 @@ def qt_app(mode):
                     c_.setAlpha(0); g_.setColorAt(1, c_); q.setPen(Qt.NoPen); q.setBrush(QBrush(g_))
                     q.drawRoundedRect(r.adjusted(-5, -5, 5, 5), 6, 6)
                     r = r.translated(0, 1)
+                if glow > 0 and not down:  # подсветка клавиатуры: свет из-под клавиш
+                    q.setPen(Qt.NoPen); q.setBrush(QColor(235, 240, 255, int(55 * glow))); q.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), 3, 3)
                 q.setPen(QPen(RED if down else KEY_EDGE, 1)); q.setBrush(RED.darker(160) if down else KEYC)
                 q.drawRoundedRect(r, 2.5, 2.5)
                 if lab and r.width() > 9:
-                    q.setFont(font(max(6, int(7 * kz)))); q.setPen(TXT if down else DIM)
+                    q.setFont(font(max(6, int(7 * kz))))
+                    q.setPen(TXT if down else QColor(240, 244, 255, int(130 + 125 * glow)) if glow > 0 else DIM)
                     q.drawText(r.adjusted(2, 0, -1, 0), Qt.AlignLeft | Qt.AlignVCenter if len(lab) > 2 else Qt.AlignCenter, lab)
                 if code is not None:
                     self.kb_keys[code] = r
@@ -2962,7 +3047,7 @@ def qt_app(mode):
             ln = math.sqrt(sum(c * c for c in light)); light = tuple(c / ln for c in light)
             faces = []
 
-            def box(x0_, x1_, y0_, y1_, z0_, z1_, color, tex=None, xf=None, layer=1):
+            def box(x0_, x1_, y0_, y1_, z0_, z1_, color, tex=None, xf=None, layer=1, shell=False):
                 """Грани коробки; tex: {"top"/"front"/...: (ширина, высота, рисовалка)}; xf — доп. поворот (крышка)."""
                 P = {
                     "top": ([(x0_, y1_, z0_), (x1_, y1_, z0_), (x1_, y1_, z1_), (x0_, y1_, z1_)], (0, 1, 0)),
@@ -2975,7 +3060,7 @@ def qt_app(mode):
                 for name, (pts, n) in P.items():
                     if xf:
                         pts = [xf(p_) for p_ in pts]; n = xf(n, normal=True)
-                    faces.append((pts, n, color, (tex or {}).get(name), layer))
+                    faces.append((pts, n, color, (tex or {}).get(name), layer, shell))
 
             # крышка вращается вокруг оси петель (вдоль X, у заднего верхнего края)
             a = math.radians(st["lid"])
@@ -3001,11 +3086,19 @@ def qt_app(mode):
                 sel_ = [pt for pt in ports.values() if pt["owner"] == owner and pt["kind"] != "led"
                         and (owner != "laptop" or side_of.get(pt["g"]) == side)]
 
+                vents = [g_["vents"] for g_ in self.s["groups"] if g_.get("vents") and g_.get("owner") == owner
+                         and side_of.get(g_["id"]) == side] if owner == "laptop" else []
+
                 def draw(qq, w2, h2):
+                    for a_, b_ in vents:  # решётка радиатора
+                        xx = w2 * a_
+                        qq.setPen(Qt.NoPen); qq.setBrush(QColor(8, 8, 9))
+                        while xx < w2 * b_ - 8:
+                            qq.drawRoundedRect(QRectF(xx, h2 * 0.25, 7, h2 * 0.5), 2, 2); xx += 13
                     for pt in sel_:
                         self.connector(qq, pt["kind"], QPointF(w2 * pt["x"], h2 / 2 + 1), pt["busy"],
                                        0.78 if owner == "laptop" else 0.85, pt["id"])
-                sig = (owner, side, THEME["name"], tuple((pt["id"], pt["busy"], pt["x"], pt["kind"]) for pt in sel_))
+                sig = (owner, side, THEME["name"], tuple(map(tuple, vents)), tuple((pt["id"], pt["busy"], pt["x"], pt["kind"]) for pt in sel_))
                 return (w_, h_, draw, sig, [(QPointF(w_ * pt["x"], h_ / 2 + 1), pt["id"]) for pt in sel_])
 
             def deck(qq, w_, h_):
@@ -3017,6 +3110,10 @@ def qt_app(mode):
                 g_ = QLinearGradient(sr.topLeft(), sr.bottomRight())
                 g_.setColorAt(0, QColor(18, 22, 34)); g_.setColorAt(1, QColor(6, 7, 10))
                 qq.setBrush(QBrush(g_)); qq.drawRect(sr)
+                wp = self.wallpaper(int(sr.width()), int(sr.height()))
+                if wp is not None:  # обои рабочего стола, под ними — полупрозрачная панель с DockWatch
+                    qq.drawImage(sr.topLeft(), wp)
+                    qq.setBrush(QColor(0, 0, 0, 150)); qq.drawRoundedRect(QRectF(sr.left() + 10, sr.top() + 8, sr.width() * 0.62, 200), 10, 10)
                 qq.setPen(QColor(236, 236, 240)); qq.setFont(font(26, bold=True))
                 qq.drawText(QRectF(sr.left() + 20, sr.top() + 14, sr.width() - 40, 36), Qt.AlignLeft, "DockWatch")
                 qq.setFont(font(15)); qq.setPen(QColor(150, 150, 160))
@@ -3049,14 +3146,18 @@ def qt_app(mode):
 
             body_c = QColor(BODY).lighter(165) if BGC.lightness() < 100 else QColor(BODY)  # тёмный корпус на тёмном фоне — чуть светлее
             now_ = time.monotonic()
-            deck_sig = ("deck", THEME["name"], lap.get("id"), frozenset(self.kb_down),
+            mk_ = self.s.get("media") or {}
+            deck_sig = ("deck", THEME["name"], lap.get("id"), mk_.get("kbd"), frozenset(self.kb_down),
                         frozenset(k for k, t in self.kb_up.items() if now_ - t < 0.18))
-            scr_sig = ("scr", time.strftime("%H:%M"), self.s["busy"], self.s["total"], self.s["docked"],
+            scr_sig = ("scr", wallpaper_path(), time.strftime("%H:%M"), self.s["busy"], self.s["total"], self.s["docked"],
                        tuple(pt["items"][0] for pt in ports.values() if pt["items"]))
-            box(-Wm / 2, Wm / 2, 0, Hb, -Dm / 2, Dm / 2, body_c, {
+            box(-Wm / 2 + 3, Wm / 2 - 3, 0, 3, -Dm / 2 + 3, Dm / 2 - 3, body_c.darker(130), shell=True)  # скос снизу
+            for hx in top["hinges"]:  # петли
+                box(-Wm / 2 + Wm * hx - 9, -Wm / 2 + Wm * hx + 9, Hb - 2, Hb + 7, -Dm / 2 - 1, -Dm / 2 + 9, QColor(70, 70, 74))
+            box(-Wm / 2, Wm / 2, 3, Hb, -Dm / 2, Dm / 2, body_c, {
                 "top": (840, 840 * Dm / Wm, deck, deck_sig, []),
                 "left": side_tex("laptop", "left", Dm * 3, Hb * 3), "right": side_tex("laptop", "right", Dm * 3, Hb * 3),
-                "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hb * 3)})
+                "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hb * 3)}, shell=True)
             box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
                 "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
                 "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf)
@@ -3103,14 +3204,134 @@ def qt_app(mode):
                 box(xl, xl + tw, -14, Hb + 6, zb, zm + 30, dc, {
                     "top": (tw * 4, (zm + 30 - zb) * 4, tower_top, ("ttop", THEME["name"], docked), []),
                     "left": ((zm + 30 - zb) * 4, (Hb + 20) * 4, tower_side, ("tside", THEME["name"]), [])}, layer=1)
+            n_core = len(faces)  # периферию в расчёт масштаба не берём
+            labels = []          # (мировая точка, текст, цвет)
+            sysd = self.s.get("sys") or {}
+            sens = self.s.get("sensors") or {"temps": {}, "fans": []}
+            rpm = max(sens.get("fans") or [0])
+            tcpu = sens["temps"].get("CPU") or max(sens["temps"].values(), default=0)
+
+            def W_(u):
+                return -Wm / 2 + u * Wm
+
+            def Z_(v):
+                return -Dm / 2 + v * Dm
+
+            def heat(t):
+                return QColor(80, 160, 255) if t < 50 else QColor(255, 170, 60) if t < 70 else QColor(255, 70, 50)
+            fan_c = (W_(0.87), Z_(0.14), Wm * 0.062)  # по сервисному мануалу L14 Gen 1: вентилятор справа сзади
+            if self.xray:
+                # внутренности по мануалу Lenovo (вид снизу, отражён): плата сзади, батарея спереди
+                box(W_(0.06), W_(0.94), 3.5, 4.5, Z_(0.04), Z_(0.5), QColor(40, 120, 70, 110), layer=0.5)
+                cc = heat(tcpu); cc.setAlpha(220)
+                box(W_(0.56), W_(0.66), 4.5, 7.5, Z_(0.10), Z_(0.22), cc, layer=0.5)
+                labels.append(((W_(0.61), 9, Z_(0.16)), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
+                box(W_(0.62), W_(0.84), 7.5, 9.5, Z_(0.13), Z_(0.165), QColor(190, 120, 60, 220), layer=0.5)  # тепловая трубка
+                box(W_(0.945), W_(0.985), 4, 15, Z_(0.06), Z_(0.24), QColor(170, 170, 178, 200), layer=0.5)  # радиатор
+                if sysd.get("mem_total"):
+                    fr = sysd["mem_used"] / sysd["mem_total"]
+                    for v0 in (0.30, 0.345):
+                        box(W_(0.20), W_(0.70), 4.5, 6.5, Z_(v0), Z_(v0 + 0.035), QColor(20, 70, 40, 200), layer=0.5)
+                        box(W_(0.20), W_(0.20 + 0.5 * fr), 6.5, 7.2, Z_(v0 + 0.005), Z_(v0 + 0.03), QColor(80, 220, 120, 230), layer=0.5)
+                    labels.append(((W_(0.45), 8, Z_(0.34)), f"{tr('x_ram')} {sysd['mem_used'] / 2**30:.1f} / {sysd['mem_total'] / 2**30:.1f} ГБ",
+                                   QColor(120, 230, 150)))
+                if sysd.get("disk_total"):
+                    fr = sysd["disk_used"] / sysd["disk_total"]
+                    box(W_(0.20), W_(0.44), 4.5, 6.5, Z_(0.08), Z_(0.17), QColor(30, 30, 40, 210), layer=0.5)
+                    box(W_(0.20), W_(0.20 + 0.24 * fr), 6.5, 7.2, Z_(0.09), Z_(0.16), QColor(90, 160, 255, 230), layer=0.5)
+                    labels.append(((W_(0.32), 8, Z_(0.12)), f"{tr('x_ssd')} {sysd['disk_used'] / 2**30:.0f} / {sysd['disk_total'] / 2**30:.0f} ГБ",
+                                   QColor(130, 180, 255)))
+                pw_ = self.s.get("power") or {}
+                pct = int(pw_["pct"]) if str(pw_.get("pct", "")).isdigit() else 0
+                bc = QColor(80, 210, 110) if pct > 40 else QColor(240, 190, 60) if pct > 15 else QColor(240, 70, 60)
+                box(W_(0.10), W_(0.90), 3.5, 10, Z_(0.56), Z_(0.94), QColor(40, 40, 46, 170), layer=0.5)
+                bc2 = QColor(bc); bc2.setAlpha(170)
+                box(W_(0.10), W_(0.10 + 0.8 * pct / 100), 10, 10.6, Z_(0.58), Z_(0.92), bc2, layer=0.5)
+                labels.append(((W_(0.5), 12, Z_(0.75)), f"{tr('x_bat')} {pct}%" + (" ⚡" if pw_.get("ac") else ""), bc))
+                labels.append(((fan_c[0], 14, fan_c[1]), f"{tr('x_fan')} {rpm} {tr('rpm')}", QColor(200, 200, 210)))
+                self.fan_a = (self.fan_a + (rpm / 600.0) * 360 * dt) % 360  # видимая скорость, без стробоскопа
+
+            def extra_draw(pj):
+                """Вентилятор в рентгене: диск с лопастями, крутится со скоростью кулера."""
+                if not self.xray:
+                    return []
+                fx, fz, fr_ = fan_c
+
+                def paint_fan(qq):
+                    ring = [pj((fx + fr_ * math.cos(a_), 12, fz + fr_ * math.sin(a_)))[0] for a_ in [i * math.pi / 12 for i in range(24)]]
+                    qq.setPen(QPen(QColor(150, 150, 160, 220), 1.5)); qq.setBrush(QColor(30, 30, 36, 170)); qq.drawPolygon(QPolygonF(ring))
+                    ctr = pj((fx, 12, fz))[0]
+                    qq.setPen(QPen(QColor(200, 200, 210, 230), 2.2))
+                    for i in range(9):
+                        a_ = math.radians(self.fan_a + i * 40)
+                        tip = pj((fx + fr_ * 0.9 * math.cos(a_), 12, fz + fr_ * 0.9 * math.sin(a_)))[0]
+                        mid = pj((fx + fr_ * 0.55 * math.cos(a_ + 0.35), 12, fz + fr_ * 0.55 * math.sin(a_ + 0.35)))[0]
+                        path_ = QPainterPath(ctr); path_.quadTo(mid, tip); qq.drawPath(path_)
+                    qq.setBrush(QColor(60, 60, 66)); qq.drawEllipse(ctr, 4, 4)
+                return [((0.6, pj((fx, 12, fz))[1]), paint_fan, None, 1, None, False)]
             # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
-            allp = [p_ for f_ in faces for p_ in f_[0]]
+            allp = [p_ for f_ in faces[:n_core] if f_[4] != 0.5 for p_ in f_[0]]
             mx = sum(p_[0] for p_ in allp) / len(allp); my = sum(p_[1] for p_ in allp) / len(allp) - yoff
             mz = sum(p_[2] for p_ in allp) / len(allp)
             R = max(math.sqrt((p_[0] - mx) ** 2 + (p_[1] - yoff - my) ** 2 + (p_[2] - mz) ** 2) for p_ in allp)
             FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"],
                        cx=W / 2, cy=top_y + avail_h / 2)
             cy = FIT["cy"]
+            # ---- периферия рядом с ноутбуком: мышь справа, клавиатура спереди, наушники слева
+            per, seen_k = [], set()
+            for name_, bat_, *rest_ in (self.s.get("net") or {}).get("bt", []):
+                ic = rest_[0] if rest_ else ""
+                kd = "headset" if "audio" in ic else "mouse" if "mouse" in ic else "keyboard" if "keyboard" in ic else None
+                if kd:
+                    per.append((kd, name_, bat_))
+            for p_ in self.s.get("periph", []):
+                per.append((p_["kind"], p_["name"], None))
+            jack = next((pt for pt in ports.values() if pt.get("role") == "jack" and pt["items"]), None)
+            if jack:
+                per.append(("headset", tr("headphones").split(" ", 1)[-1], None))
+            for kd, name_, bat_ in per:
+                if kd in seen_k:
+                    continue
+                seen_k.add(kd)
+                tag = name_ + (f" · {bat_}%" if bat_ is not None else "")
+                if kd == "mouse":
+                    mx_, mz_, n_ = Wm / 2 + 75, Dm * 0.38, 18
+                    ring_ = [(mx_ + 30 * math.cos(2 * math.pi * i / n_), mz_ + 50 * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
+                    for i in range(n_):
+                        (ax, az), (bx, bz) = ring_[i], ring_[(i + 1) % n_]
+                        nx_, nz_ = (az - bz), (bx - ax); ln_ = math.hypot(nx_, nz_) or 1
+                        faces.append(([(ax, 14, az), (bx, 14, bz), (bx, 0, bz), (ax, 0, az)], (nx_ / ln_, 0, nz_ / ln_), QColor(36, 36, 40),
+                                      None, 1, False))
+                    faces.append(([(x_, 16, z_) for x_, z_ in ring_], (0, 1, 0), QColor(46, 46, 52), None, 1, False))
+                    labels.append(((mx_, 30, mz_), "🖱 " + tag, QColor(200, 200, 210)))
+                elif kd == "keyboard":
+                    kx0, kx1, kz0, kz1 = -Wm * 0.46, Wm * 0.46, Dm / 2 + 45, Dm / 2 + 150
+
+                    def ext_kb(qq, w_, h_):
+                        cols, rows_ = 18, 6
+                        for r_ in range(rows_):
+                            for c_ in range(cols):
+                                qq.setPen(QPen(KEY_EDGE, 1)); qq.setBrush(KEYC)
+                                qq.drawRoundedRect(QRectF(10 + c_ * (w_ - 20) / cols, 10 + r_ * (h_ - 20) / rows_,
+                                                          (w_ - 20) / cols - 4, (h_ - 20) / rows_ - 4), 3, 3)
+                    box(kx0, kx1, 0, 10, kz0, kz1, QColor(34, 34, 38), {"top": (900, 900 * (kz1 - kz0) / (kx1 - kx0), ext_kb,
+                                                                             ("extkb", THEME["name"]), [])})
+                    labels.append((((kx0 + kx1) / 2, 20, kz1), "⌨ " + tag, QColor(200, 200, 210)))
+                elif kd == "headset":
+                    hx, hz = -Wm / 2 - 75, 0.0
+                    for dz_ in (-38, 38):
+                        n_ = 14
+                        ring_ = [(hx + 22 * math.cos(2 * math.pi * i / n_), hz + dz_ + 22 * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
+                        for i in range(n_):
+                            (ax, az), (bx, bz) = ring_[i], ring_[(i + 1) % n_]
+                            nx_, nz_ = (az - bz), (bx - ax); ln_ = math.hypot(nx_, nz_) or 1
+                            faces.append(([(ax, 16, az), (bx, 16, bz), (bx, 0, bz), (ax, 0, az)], (nx_ / ln_, 0, nz_ / ln_),
+                                          QColor(36, 36, 42), None, 1, False))
+                        faces.append(([(x_, 16, z_) for x_, z_ in ring_], (0, 1, 0), QColor(50, 50, 58), None, 1, False))
+                    self.__dict__["band3d"] = (hx, hz)
+                    labels.append(((hx, 48, hz), "🎧 " + tag, QColor(200, 200, 210)))
+            if "headset" not in seen_k:
+                self.__dict__["band3d"] = None
             q.save()
             # тень на «полу»
             fy_ = (-yoff - 20.5) if dock else -0.5
@@ -3122,20 +3343,29 @@ def qt_app(mode):
             q.setPen(Qt.NoPen); q.setBrush(QBrush(g_)); q.drawPath(path)
             # видимые грани — от дальних к ближним
             draw = []
-            for pts, n, color, tex, layer in faces:
+            for pts, n, color, tex, layer, shell in faces:
                 pr = [proj(p_) for p_ in pts]
-                c3 = [sum(v[i] for v in pts) / 4 for i in range(3)]
+                c3 = [sum(v[i] for v in pts) / len(pts) for i in range(3)]
                 nr = rot(n)
                 cr = rot((c3[0], c3[1] - yoff, c3[2]))
                 if nr[0] * (0 - cr[0]) + nr[1] * (0 - cr[1]) + nr[2] * (F - cr[2]) <= 0:
                     continue  # грань смотрит от нас
                 shade = 0.62 + 0.55 * max(0.0, sum(n[i] * light[i] for i in range(3)))
-                draw.append(((layer if self.v3["pitch"] > 0 else 1, sum(z for _, z in pr) / 4), [p_ for p_, _ in pr], color, shade, tex))
+                draw.append(((layer if self.v3["pitch"] > 0 else 1, sum(z for _, z in pr) / len(pr)), [p_ for p_, _ in pr], color, shade,
+                             tex, shell))
+            draw += extra_draw(proj)  # внутренности, вентилятор — со своими глубинами
             draw.sort(key=lambda d: d[0])
             self.rects = {}
-            for _, poly, color, shade, tex in draw:
-                col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)))
-                q.setPen(QPen(EDGE, 1)); q.setBrush(col); q.drawPolygon(QPolygonF(poly))
+            for _, poly, color, shade, tex, shell in draw:
+                if callable(poly):  # особый объект (вентилятор)
+                    poly(q)
+                    continue
+                col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)),
+                             color.alpha())
+                if shell and self.xray:
+                    col.setAlpha(70)
+                q.setPen(QPen(EDGE if not (shell and self.xray) else QColor(EDGE.red(), EDGE.green(), EDGE.blue(), 120), 1))
+                q.setBrush(col); q.drawPolygon(QPolygonF(poly))
                 if tex:
                     w_, h_, fn, sig, centers = tex
                     t_ = QTransform()
@@ -3143,14 +3373,79 @@ def qt_app(mode):
                                              QPolygonF(poly), t_):
                         img = self.tex_image(sig, w_, h_, fn)  # текстура рисуется один раз и кэшируется
                         q.save(); q.setTransform(t_, True)
+                        if shell and self.xray:
+                            q.setOpacity(0.35)
                         q.setRenderHint(QPainter.SmoothPixmapTransform)
                         q.drawImage(QPointF(0, 0), img)
                         q.restore()
                         self.port3d += [(t_.map(c), pid) for c, pid in centers]
+            band = self.__dict__.get("band3d")
+            if band:  # оголовье наушников — дуга
+                hx, hz = band
+                pts_ = [proj((hx, 16 + 34 * math.sin(math.pi * i / 16), hz - 38 + 76 * i / 16))[0] for i in range(17)]
+                q.setPen(QPen(QColor(55, 55, 62), 6, Qt.SolidLine, Qt.RoundCap)); q.setBrush(Qt.NoBrush); q.drawPolyline(QPolygonF(pts_))
+            # ---- воздух из решётки: частицы летят наружу, быстрее и «горячее» вместе с кулером
+            for g_ in self.s["groups"]:
+                sd = side_of.get(g_["id"])
+                if not g_.get("vents") or g_.get("owner") != "laptop" or sd not in ("left", "right", "back", "front"):
+                    continue
+                a_, b_ = g_["vents"]
+                nrm = {"left": (-1, 0, 0), "right": (1, 0, 0), "back": (0, 0, -1), "front": (0, 0, 1)}[sd]
+                nr_ = rot(nrm)
+                if nr_[2] < -0.2:
+                    continue  # решётка на невидимой стороне
+                def at(lx):
+                    return {"left": (-Wm / 2, Z_(lx)), "right": (Wm / 2, Z_(1 - lx)), "back": (W_(1 - lx), -Dm / 2),
+                            "front": (W_(lx), Dm / 2)}[sd]
+                spd = 0.35 + min(1.5, rpm / 3000) if rpm else (0.25 if tcpu > 45 else 0)
+                if spd <= 0:
+                    continue
+                col = heat(tcpu)
+                n_ = int(10 + min(20, rpm / 200))
+                for i in range(n_):
+                    ph = (now * spd + i * 0.37) % 1.0
+                    lx = a_ + (b_ - a_) * ((i * 0.618) % 1.0)
+                    bx_, bz_ = at(lx)
+                    d_ = 6 + ph * 75
+                    wob = math.sin(now * 3 + i) * 4
+                    pt3 = (bx_ + nrm[0] * d_ + (wob if nrm[0] == 0 else 0), Hb / 2 + ph * ph * 22, bz_ + nrm[2] * d_ + (wob if nrm[2] == 0 else 0))
+                    sp_ = proj(pt3)[0]
+                    c2 = QColor(col); c2.setAlphaF(max(0.0, 0.55 * (1 - ph)))
+                    q.setPen(Qt.NoPen); q.setBrush(c2)
+                    r_ = (2 + ph * 7) * FIT["sc"] / 1.4
+                    q.drawEllipse(sp_, r_ * 1.6, r_)
+                bx_, bz_ = at((a_ + b_) / 2)
+                labels.append(((bx_ + nrm[0] * 95, Hb + 18, bz_ + nrm[2] * 95),
+                               f"🌡 {tcpu:.0f}°C · 🌀 {rpm} {tr('rpm')}" if rpm else f"🌡 {tcpu:.0f}°C", col))
+            # ---- подписи (рентген, периферия, воздух)
+            fm_ = QFontMetricsF(font(11))
+            for p3, txt, col in labels:
+                sp_ = proj(p3)[0]
+                tw_ = fm_.horizontalAdvance(txt) + 16
+                r_ = QRectF(sp_.x() - tw_ / 2, sp_.y() - 30, tw_, 20)
+                q.setPen(QPen(col, 1)); q.drawLine(sp_, QPointF(sp_.x(), r_.bottom()))
+                q.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 160), 1)); q.setBrush(QColor(10, 10, 12, 200))
+                q.drawRoundedRect(r_, 9, 9)
+                q.setFont(font(11)); q.setPen(QColor(235, 235, 240)); q.drawText(r_, Qt.AlignCenter, txt)
             q.restore()
             for c, pid in self.port3d:  # для «куда вставили?» и подсказок
                 self.rects[pid] = QRectF(c.x() - 12, c.y() - 12, 24, 24)
             return bot_y
+
+        def wallpaper(self, w_, h_):
+            path = wallpaper_path()
+            key = (path, w_, h_)
+            if not path:
+                return None
+            if self.__dict__.get("wp_key") != key:
+                img = QImage(path)
+                if img.isNull():
+                    self.__dict__["wp_key"], self.__dict__["wp_img"] = key, None
+                    return None
+                img = img.scaled(w_, h_, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+                img = img.copy((img.width() - w_) // 2, (img.height() - h_) // 2, w_, h_)
+                self.__dict__["wp_key"], self.__dict__["wp_img"] = key, img
+            return self.__dict__["wp_img"]
 
         def tex_image(self, sig, w_, h_, fn):
             cache = self.__dict__.setdefault("texcache", {})
@@ -3405,6 +3700,11 @@ def qt_app(mode):
             if self.view3d:  # модель уже нарисована фоном — здесь только подписи поверх
                 q.setFont(font(13, italic=True)); q.setPen(DIM)
                 q.drawText(QPointF(28, y + 12), tr("v3d_title"))
+                self.xraybtn = QRectF(26, y + 24, 150, 26)  # переключатель «рентгена»
+                q.setPen(QPen(LED_ON if self.xray else EDGE, 1.2)); q.setBrush(KEYC)
+                q.drawRoundedRect(self.xraybtn, 13, 13)
+                q.setFont(font(11, bold=self.xray)); q.setPen(TXT if self.xray else DIM)
+                q.drawText(self.xraybtn, Qt.AlignCenter, "◎ " + tr("xray"))
                 q.setFont(font(11))
                 q.drawText(QRectF(24, H - 104, W - 280, 18), Qt.AlignLeft, tr("v3d_hint"))
                 y = H - 80
@@ -3734,6 +4034,8 @@ def qt_app(mode):
             if self.ask and e.key() == Qt.Key_Escape:
                 ask_dismiss()
                 return
+            if self.view3d and e.key() == Qt.Key_X and not e.isAutoRepeat():
+                self.xray = not self.xray; self.update()
             if (self.topview or self.view3d) and not self.cal:
                 c = self.kb_code(e)
                 if c is not None and not e.isAutoRepeat():
@@ -3786,6 +4088,9 @@ def qt_app(mode):
                     if not self.anim_on:
                         st.update(yaw=-28.0, pitch=24.0, lid=112.0)
                 self.update()
+                return
+            if self.view3d and e.button() == Qt.LeftButton and getattr(self, "xraybtn", None) is not None and self.xraybtn.contains(pos):
+                self.xray = not self.xray; self.update()
                 return
             if self.view3d and e.button() == Qt.LeftButton:  # 3D: начинаем вращение
                 self.v3["drag"] = (pos, self.v3["yaw"], self.v3["pitch"], time.monotonic())
