@@ -1227,6 +1227,9 @@ def audio_jack():
     hp = mic = False
     for kind in ("sinks", "sources"):
         for x in _pactl_json("list", kind) or []:
+            bus = (x.get("properties") or {}).get("device.bus", "")
+            if x.get("name", "").startswith("bluez") or bus in ("bluetooth", "usb") or x.get("name", "").endswith(".monitor"):
+                continue  # Bluetooth- и USB-наушники — не гнездо 3.5 мм
             for pt in x.get("ports", []):
                 if pt.get("availability") == "available":
                     if "headphone" in pt["name"] or "headset" in pt["name"]:
