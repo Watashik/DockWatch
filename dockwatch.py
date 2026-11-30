@@ -3263,48 +3263,78 @@ def qt_app(mode):
                 return QColor(80, 160, 255) if t < 50 else QColor(255, 170, 60) if t < 70 else QColor(255, 70, 50)
             fan_c = (W_(0.83), Z_(0.33), Wm * 0.115)  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
             if self.xray:
+                # внутренности — одна плоская «рентген-карта» внутри корпуса (без мерцания пересекающихся коробок);
                 # раскладка с фото L14 Gen 1 снизу (отражено): плата сзади, батарея спереди слева, SSD спереди справа
-                box(W_(0.03), W_(0.97), 3.5, 4.5, Z_(0.02), Z_(0.47), QColor(30, 80, 50, 60), layer=0)
-                cc = heat(tcpu); cc.setAlpha(220)
-                box(W_(0.30), W_(0.43), 4.5, 7.5, Z_(0.18), Z_(0.29), cc, layer=0)
-                labels.append(((W_(0.365), 9, Z_(0.235)), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
-                for (u0, u1, v0, v1) in ((0.42, 0.78, 0.12, 0.16), (0.36, 0.44, 0.15, 0.26)):  # тепловая трубка: от CPU к вентилятору
-                    box(W_(u0), W_(u1), 7.5, 9.5, Z_(v0), Z_(v1), QColor(190, 120, 60, 220), layer=0)
-                box(W_(0.955), W_(0.99), 4, 15, Z_(0.07), Z_(0.39), QColor(170, 170, 178, 200), layer=0)  # радиатор у правой решётки
-                box(W_(0.18), W_(0.24), 4.5, 6, Z_(0.16), Z_(0.28), QColor(60, 60, 70, 200), layer=0)     # Wi-Fi
-                if sysd.get("mem_total"):
-                    fr = sysd["mem_used"] / sysd["mem_total"]
-                    slots = sysd.get("mem_slots") or [sysd["mem_total"]]
-                    if len(slots) == 1:
-                        slots = slots + [0]
-                    # занятые слоты ставим первыми (ближе к вентилятору — как на фото), пустые — разъём без планки
-                    order = sorted(range(len(slots)), key=lambda i: slots[i] == 0)
-                    for pos_, i in enumerate(order[:2]):
-                        u0, u1 = ((0.43, 0.64), (0.17, 0.40))[pos_]
-                        box(W_(u0), W_(u1), 4.2, 5.0, Z_(0.31), Z_(0.48), QColor(25, 25, 28, 200), layer=0)  # разъём
-                        if slots[i]:
-                            box(W_(u0 + 0.005), W_(u1 - 0.005), 5.0, 6.2, Z_(0.32), Z_(0.47), QColor(30, 110, 60, 215), layer=0)
-                            for c_ in range(4):  # чипы памяти
-                                cu = u0 + 0.02 + c_ * (u1 - u0 - 0.04) / 4
-                                box(W_(cu), W_(cu + (u1 - u0) / 5.5), 6.2, 6.9, Z_(0.35), Z_(0.44), QColor(20, 20, 22, 230), layer=0)
-                            glow = QColor(90, 230, 130, 110)  # заполнение памяти — подсветка по длине планки
-                            box(W_(u0 + 0.005), W_(u0 + 0.005 + (u1 - u0 - 0.01) * fr), 6.9, 7.3, Z_(0.32), Z_(0.47), glow, layer=0)
-                    labels.append(((W_(0.40), 8, Z_(0.40)), f"{tr('x_ram')} {sysd['mem_used'] / 2**30:.1f} / {sysd['mem_total'] / 2**30:.1f} ГБ",
-                                   QColor(120, 230, 150)))
-                if sysd.get("disk_total"):
-                    fr = sysd["disk_used"] / sysd["disk_total"]
-                    box(W_(0.64), W_(0.92), 4.5, 6.5, Z_(0.67), Z_(0.78), QColor(30, 30, 40, 210), layer=0)
-                    box(W_(0.64), W_(0.64 + 0.28 * fr), 6.5, 7.2, Z_(0.68), Z_(0.77), QColor(90, 160, 255, 230), layer=0)
-                    labels.append(((W_(0.78), 8, Z_(0.725)), f"{tr('x_ssd')} {sysd['disk_used'] / 2**30:.0f} / {sysd['disk_total'] / 2**30:.0f} ГБ",
-                                   QColor(130, 180, 255)))
                 pw_ = self.s.get("power") or {}
                 pct = int(pw_["pct"]) if str(pw_.get("pct", "")).isdigit() else 0
                 bc = QColor(80, 210, 110) if pct > 40 else QColor(240, 190, 60) if pct > 15 else QColor(240, 70, 60)
-                box(W_(0.08), W_(0.60), 3.5, 10, Z_(0.48), Z_(0.96), QColor(40, 40, 46, 170), layer=0)
-                bc2 = QColor(bc); bc2.setAlpha(170)
-                box(W_(0.08), W_(0.08 + 0.52 * pct / 100), 10, 10.6, Z_(0.50), Z_(0.94), bc2, layer=0)
-                labels.append(((W_(0.34), 12, Z_(0.72)), f"{tr('x_bat')} {pct}%" + (" ⚡" if pw_.get("ac") else ""), bc))
-                labels.append(((fan_c[0], 14, fan_c[1]), f"{tr('x_fan')} {rpm} {tr('rpm')}", QColor(200, 200, 210)))
+                cc = heat(tcpu)
+                mfr = sysd["mem_used"] / sysd["mem_total"] if sysd.get("mem_total") else 0
+                dfr = sysd["disk_used"] / sysd["disk_total"] if sysd.get("disk_total") else 0
+                slots = list(sysd.get("mem_slots") or ([sysd["mem_total"]] if sysd.get("mem_total") else []))
+                if len(slots) == 1:
+                    slots.append(0)
+                slots.sort(key=lambda v_: v_ == 0)  # занятые — ближе к вентилятору, как на фото
+
+                def xray_map(qq, w_, h_):
+                    def R_(u0, v0, u1, v1):
+                        return QRectF(w_ * u0, h_ * v0, w_ * (u1 - u0), h_ * (v1 - v0))
+                    qq.setPen(QPen(QColor(70, 150, 100, 160), 2)); qq.setBrush(QColor(25, 70, 45, 120))
+                    qq.drawRoundedRect(R_(0.03, 0.02, 0.97, 0.47), 14, 14)                      # плата
+                    qq.setPen(QPen(QColor(90, 90, 100), 2)); qq.setBrush(QColor(28, 28, 34, 220))
+                    qq.drawRoundedRect(R_(0.08, 0.48, 0.60, 0.96), 12, 12)                      # батарея
+                    fill = QColor(bc); fill.setAlpha(200); qq.setBrush(fill); qq.setPen(Qt.NoPen)
+                    qq.drawRoundedRect(R_(0.095, 0.50, 0.095 + 0.49 * pct / 100, 0.94), 10, 10)
+                    for k_, (u0, u1) in enumerate(((0.43, 0.64), (0.17, 0.40))):            # слоты памяти
+                        qq.setPen(QPen(QColor(70, 70, 76), 2)); qq.setBrush(QColor(22, 22, 26))
+                        qq.drawRoundedRect(R_(u0, 0.31, u1, 0.48), 6, 6)
+                        if k_ < len(slots) and slots[k_]:
+                            qq.setPen(QPen(QColor(60, 160, 90), 2)); qq.setBrush(QColor(30, 110, 60))
+                            qq.drawRoundedRect(R_(u0 + 0.005, 0.32, u1 - 0.005, 0.47), 6, 6)
+                            qq.setPen(Qt.NoPen); qq.setBrush(QColor(90, 235, 140, 150))
+                            qq.drawRoundedRect(R_(u0 + 0.005, 0.32, u0 + 0.005 + (u1 - u0 - 0.01) * mfr, 0.47), 6, 6)
+                            qq.setBrush(QColor(15, 15, 17, 230))
+                            for c_ in range(4):
+                                cu = u0 + 0.025 + c_ * (u1 - u0 - 0.05) / 4
+                                qq.drawRect(R_(cu, 0.355, cu + (u1 - u0) / 6, 0.435))
+                    qq.setPen(QPen(QColor(90, 120, 170), 2)); qq.setBrush(QColor(28, 30, 40, 230))
+                    qq.drawRoundedRect(R_(0.64, 0.67, 0.92, 0.78), 6, 6)                      # SSD
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(90, 160, 255, 210))
+                    qq.drawRoundedRect(R_(0.645, 0.68, 0.645 + 0.27 * dfr, 0.77), 5, 5)
+                    qq.setPen(QPen(QColor(80, 80, 90), 2)); qq.setBrush(QColor(50, 50, 60))
+                    qq.drawRoundedRect(R_(0.18, 0.16, 0.24, 0.28), 4, 4)                      # Wi-Fi
+                    pipe = QPainterPath(QPointF(w_ * 0.37, h_ * 0.235))                       # тепловая трубка
+                    pipe.cubicTo(QPointF(w_ * 0.45, h_ * 0.13), QPointF(w_ * 0.62, h_ * 0.12), QPointF(w_ * 0.80, h_ * 0.16))
+                    qq.setBrush(Qt.NoBrush); qq.setPen(QPen(QColor(200, 125, 60), h_ * 0.04, Qt.SolidLine, Qt.RoundCap)); qq.drawPath(pipe)
+                    qq.setPen(QPen(QColor(255, 255, 255, 80), 1)); qq.setBrush(cc)
+                    qq.drawRoundedRect(R_(0.30, 0.18, 0.43, 0.29), 6, 6)                      # процессор
+                    qq.setPen(QPen(QColor(120, 120, 128), 1.5)); qq.setBrush(QColor(170, 170, 178))
+                    qq.drawRect(R_(0.955, 0.07, 0.99, 0.39))                                  # радиатор
+                    qq.setPen(QPen(QColor(110, 110, 118), 1.5))
+                    for k_ in range(14):
+                        yy_ = h_ * (0.08 + k_ * 0.31 / 14)
+                        qq.drawLine(QPointF(w_ * 0.955, yy_), QPointF(w_ * 0.99, yy_))
+                    qq.setPen(QPen(QColor(140, 140, 150), 2)); qq.setBrush(QColor(20, 20, 24, 200))
+                    qq.drawEllipse(QPointF(w_ * 0.83, h_ * 0.33), w_ * 0.118, w_ * 0.118)          # корпус вентилятора
+
+                def xray_map_below(qq, w_, h_):  # та же карта, если смотреть снизу
+                    qq.translate(0, h_); qq.scale(1, -1); xray_map(qq, w_, h_)
+                xsig = ("xray", pct, round(mfr, 2), round(dfr, 2), tuple(slots), round(tcpu), bc.name())
+                yp = 5.0
+                TW, TH = 900, 900 * Dm / Wm
+                faces.append(([(W_(0), yp, Z_(0)), (W_(1), yp, Z_(0)), (W_(1), yp, Z_(1)), (W_(0), yp, Z_(1))], (0, 1, 0), QColor(0, 0, 0, 0),
+                              (TW, TH, xray_map, xsig, []), 0, False, "laptop"))
+                faces.append(([(W_(0), yp, Z_(1)), (W_(1), yp, Z_(1)), (W_(1), yp, Z_(0)), (W_(0), yp, Z_(0))], (0, -1, 0), QColor(0, 0, 0, 0),
+                              (TW, TH, xray_map_below, xsig + ("below",), []), 0, False, "laptop"))
+                labels.append(((W_(0.365), yp, Z_(0.235)), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
+                if sysd.get("mem_total"):
+                    labels.append(((W_(0.53), yp, Z_(0.40)), f"{tr('x_ram')} {sysd['mem_used'] / 2**30:.1f} / {sysd['mem_total'] / 2**30:.1f} ГБ",
+                                   QColor(120, 230, 150)))
+                if sysd.get("disk_total"):
+                    labels.append(((W_(0.78), yp, Z_(0.725)), f"{tr('x_ssd')} {sysd['disk_used'] / 2**30:.0f} / {sysd['disk_total'] / 2**30:.0f} ГБ",
+                                   QColor(130, 180, 255)))
+                labels.append(((W_(0.34), yp, Z_(0.72)), f"{tr('x_bat')} {pct}%" + (" ⚡" if pw_.get("ac") else ""), bc))
+                labels.append(((fan_c[0], yp + 2, fan_c[1]), f"{tr('x_fan')} {rpm} {tr('rpm')}", QColor(200, 200, 210)))
                 self.fan_a = (self.fan_a + (rpm / 600.0) * 360 * dt) % 360  # видимая скорость, без стробоскопа
 
             def extra_draw(pj):
@@ -3314,17 +3344,17 @@ def qt_app(mode):
                 fx, fz, fr_ = fan_c
 
                 def paint_fan(qq):
-                    ring = [pj((fx + fr_ * math.cos(a_), 12, fz + fr_ * math.sin(a_)))[0] for a_ in [i * math.pi / 12 for i in range(24)]]
+                    ring = [pj((fx + fr_ * math.cos(a_), 6, fz + fr_ * math.sin(a_)))[0] for a_ in [i * math.pi / 12 for i in range(24)]]
                     qq.setPen(QPen(QColor(150, 150, 160, 220), 1.5)); qq.setBrush(QColor(30, 30, 36, 170)); qq.drawPolygon(QPolygonF(ring))
-                    ctr = pj((fx, 12, fz))[0]
+                    ctr = pj((fx, 6, fz))[0]
                     qq.setPen(QPen(QColor(200, 200, 210, 230), 2.2))
                     for i in range(9):
                         a_ = math.radians(self.fan_a + i * 40)
-                        tip = pj((fx + fr_ * 0.9 * math.cos(a_), 12, fz + fr_ * 0.9 * math.sin(a_)))[0]
-                        mid = pj((fx + fr_ * 0.55 * math.cos(a_ + 0.35), 12, fz + fr_ * 0.55 * math.sin(a_ + 0.35)))[0]
+                        tip = pj((fx + fr_ * 0.9 * math.cos(a_), 6, fz + fr_ * 0.9 * math.sin(a_)))[0]
+                        mid = pj((fx + fr_ * 0.55 * math.cos(a_ + 0.35), 6, fz + fr_ * 0.55 * math.sin(a_ + 0.35)))[0]
                         path_ = QPainterPath(ctr); path_.quadTo(mid, tip); qq.drawPath(path_)
                     qq.setBrush(QColor(60, 60, 66)); qq.drawEllipse(ctr, 4, 4)
-                return [("laptop", 0, pj((fx, 12, fz))[1], paint_fan, None, 1, None, False)]
+                return [("laptop", 0.5, pj((fx, 6, fz))[1], paint_fan, None, 1, None, False)]
             # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
             allp = [p_ for f_ in faces[:n_core] if f_[4] != 0.5 for p_ in f_[0]]
             mx = sum(p_[0] for p_ in allp) / len(allp); my = sum(p_[1] for p_ in allp) / len(allp) - yoff
@@ -3438,17 +3468,24 @@ def qt_app(mode):
                     continue
                 col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)),
                              color.alpha())
-                if shell and self.xray:  # «стекло»: корпус почти прозрачный, видны только контуры
-                    col.setAlpha(28)
+                if shell and self.xray:  # «стекло»: только контуры корпуса
+                    col.setAlpha(0)
                 q.setPen(QPen(EDGE if not (shell and self.xray) else QColor(150, 170, 190, 150), 1 if not (shell and self.xray) else 1.2))
-                q.setBrush(col); q.drawPolygon(QPolygonF(poly))
-                if tex:
+                if col.alpha() > 0 or shell:  # рентген-карта — только текстура, без рамки
+                    q.setBrush(col); q.drawPolygon(QPolygonF(poly))
+                if tex and not (shell and self.xray):
                     w_, h_, fn, sig, centers = tex
                     t_ = QTransform()
                     if QTransform.quadToQuad(QPolygonF([QPointF(0, 0), QPointF(w_, 0), QPointF(w_, h_), QPointF(0, h_)]),
                                              QPolygonF(poly), t_):
-                        img = self.tex_image(sig, w_, h_, fn)  # текстура рисуется один раз и кэшируется
-                        q.save(); q.setTransform(t_, True)
+                        span = max(math.hypot(poly[1].x() - poly[0].x(), poly[1].y() - poly[0].y()),
+                                   math.hypot(poly[3].x() - poly[0].x(), poly[3].y() - poly[0].y())) * self.scale
+                        kq = next((k_ for k_ in (0.35, 0.5, 0.7, 1.0) if span <= max(w_, h_) * k_ * 1.15), 1.4)  # текстура под размер на экране
+
+                        def fnk(qq, w2, h2, fn=fn, kq=kq):
+                            qq.scale(kq, kq); fn(qq, w2 / kq, h2 / kq)
+                        img = self.tex_image(sig + (kq,), w_ * kq, h_ * kq, fnk)  # рисуется один раз и кэшируется
+                        q.save(); q.setTransform(t_, True); q.scale(1 / kq, 1 / kq)
                         if shell and self.xray:
                             q.setOpacity(0.08)  # клавиатура/экран еле видны — не мешают деталям
                         q.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -3558,7 +3595,7 @@ def qt_app(mode):
                 img = QImage(int(w_), int(h_), QImage.Format_ARGB32_Premultiplied)
                 img.fill(Qt.transparent)
                 p2 = QPainter(img); p2.setRenderHint(QPainter.Antialiasing); fn(p2, w_, h_); p2.end()
-                if len(cache) > 40:  # старые состояния (нажатые клавиши, прошлые минуты) выбрасываем
+                if len(cache) > 90:  # старые состояния (нажатые клавиши, прошлые минуты) выбрасываем
                     cache.clear()
                 cache[sig] = hit = img
             return hit
