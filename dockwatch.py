@@ -3239,7 +3239,7 @@ def qt_app(mode):
                 tilt_a = math.atan2(hb, Dm)                       # перёд ноутбука лежит на столе
                 docked = self.s.get("docked")
                 zt = zb + 8 + Dm * 0.40                            # башня до ~40 % глубины
-                z1, z2 = zb + 8 + (zt - zb - 8) * 0.42, zb + 8 + (zt - zb - 8) * 0.68  # блок питания | слайдер | передний блок
+                z1, z2 = zb + 8 + (zt - zb - 8) * 0.56, zb + 8 + (zt - zb - 8) * 0.86  # блок питания | слайдер | передний блок
                 ht = Hb - 1.0                                      # верх башни — почти вровень с ноутбуком
 
                 def dock_logo(qq, w_, h_):
@@ -3247,23 +3247,38 @@ def qt_app(mode):
                     qq.setFont(font(30, True, True)); qq.setPen(QColor(200, 160, 60, 220))
                     qq.drawText(QRectF(-150, -26, 300, 52), Qt.AlignCenter, "ThinkPad"); qq.restore()
 
-                def power_top(qq, w_, h_):  # кнопка питания (круглая, с точкой) и синий значок «в доке»
-                    c_ = QPointF(w_ * 0.5, h_ * 0.48)
-                    qq.setPen(QPen(QColor(70, 70, 76), 3)); qq.setBrush(QColor(14, 14, 16)); qq.drawEllipse(c_, w_ * 0.17, w_ * 0.17)
-                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(200, 210, 230)); qq.drawEllipse(c_, 6, 6)
-                    led = QRectF(w_ * 0.12, h_ * 0.80, 18, 14)
-                    if docked:
-                        g2 = QRadialGradient(led.center(), 26); cc_ = QColor(70, 140, 255, 180); g2.setColorAt(0, cc_); cc_.setAlpha(0)
-                        g2.setColorAt(1, cc_); qq.setBrush(QBrush(g2)); qq.drawEllipse(led.center(), 26, 26)
-                    qq.setPen(QPen(QColor(90, 160, 255) if docked else QColor(60, 60, 64), 2)); qq.setBrush(Qt.NoBrush); qq.drawRect(led)
+                def glow_icon(qq, c_, col, on):
+                    if on:
+                        g2 = QRadialGradient(c_, 24); cc_ = QColor(col); cc_.setAlpha(170); g2.setColorAt(0, cc_); cc_.setAlpha(0)
+                        g2.setColorAt(1, cc_); qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g2)); qq.drawEllipse(c_, 24, 24)
+                    return QPen(col if on else QColor(60, 60, 64), 2.2)
 
-                def front_top(qq, w_, h_):  # оранжевый значок замка
-                    led = QRectF(w_ * 0.70, h_ * 0.12, 16, 16)
-                    if docked:
-                        g2 = QRadialGradient(led.center(), 22); cc_ = QColor(255, 120, 30, 170); g2.setColorAt(0, cc_); cc_.setAlpha(0)
-                        g2.setColorAt(1, cc_); qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g2)); qq.drawEllipse(led.center(), 22, 22)
-                    qq.setPen(QPen(QColor(255, 130, 40) if docked else QColor(60, 60, 64), 2)); qq.setBrush(Qt.NoBrush)
-                    qq.drawRect(led.adjusted(2, 6, -2, 0)); qq.drawArc(led.adjusted(4, -2, -4, -6), 0, 180 * 16)
+                def power_top(qq, w_, h_):  # по фото: кнопка питания по центру, у внешнего края — замок (оранж.) и «в доке» (белый)
+                    c_ = QPointF(w_ * 0.52, h_ * 0.62)
+                    qq.setPen(QPen(QColor(70, 70, 76), 3)); qq.setBrush(QColor(14, 14, 16)); qq.drawEllipse(c_, w_ * 0.15, w_ * 0.15)
+                    qq.setPen(QPen(QColor(40, 40, 44), 2)); qq.drawEllipse(c_, w_ * 0.12, w_ * 0.12)
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(200, 200, 205)); qq.drawEllipse(c_, 5, 5)
+                    lc = QPointF(w_ * 0.10, h_ * 0.40)                                   # замок
+                    qq.setPen(glow_icon(qq, lc, QColor(255, 120, 30), docked)); qq.setBrush(Qt.NoBrush)
+                    qq.drawRect(QRectF(lc.x() - 7, lc.y() - 2, 14, 11)); qq.drawArc(QRectF(lc.x() - 5, lc.y() - 10, 10, 14), 0, 180 * 16)
+                    dc_ = QPointF(w_ * 0.09, h_ * 0.90)                                  # «ноутбук в доке»
+                    qq.setPen(glow_icon(qq, dc_, QColor(235, 238, 255), docked)); qq.setBrush(Qt.NoBrush)
+                    qq.drawRect(QRectF(dc_.x() - 8, dc_.y() - 7, 16, 12)); qq.drawLine(QPointF(dc_.x() - 10, dc_.y() + 7), QPointF(dc_.x() + 10, dc_.y() + 7))
+
+                def slider_top(qq, w_, h_):  # слайдер извлечения: плоская пластина с полукруглой выемкой под палец
+                    qq.setPen(QPen(QColor(25, 25, 28), 2)); qq.setBrush(QColor(44, 44, 50)); qq.drawRect(QRectF(0, 0, w_, h_))
+                    g4 = QRadialGradient(QPointF(w_ * 0.66, h_ * 0.55), h_ * 0.55)
+                    g4.setColorAt(0, QColor(30, 30, 34)); g4.setColorAt(1, QColor(46, 46, 52))
+                    qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g4))
+                    path_ = QPainterPath(); path_.moveTo(w_ * 0.95, h_ * 0.12)
+                    path_.lineTo(w_ * 0.66, h_ * 0.12); path_.arcTo(QRectF(w_ * 0.40, h_ * 0.12, w_ * 0.52, h_ * 0.80), 90, 180)
+                    path_.lineTo(w_ * 0.95, h_ * 0.92); path_.closeSubpath(); qq.drawPath(path_)
+
+                def channel_top(qq, w_, h_):  # стрелка «◀▮» у внешнего края канала
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(90, 90, 96))
+                    cy_ = h_ * 0.45
+                    qq.drawPolygon(QPolygonF([QPointF(w_ * 0.06, cy_), QPointF(w_ * 0.12, cy_ - 8), QPointF(w_ * 0.12, cy_ + 8)]))
+                    qq.drawRect(QRectF(w_ * 0.135, cy_ - 8, 4, 16))
 
                 def lock_side(qq, w_, h_):  # замок с ключом на внешней стороне башни
                     c_ = QPointF(w_ * 0.45, h_ * 0.58)
@@ -3298,11 +3313,13 @@ def qt_app(mode):
                 pl.append(([(xl, yb, zm), (xr, yb, zm), (xr, yb, zb), (xl, yb, zb)], (0, -1, 0), None))                      # низ
                 for pts_, n_, tex_ in pl:
                     faces.append((pts_, n_, dc, tex_, 1, False, "dock"))
-                box(xt0, xt1, -hb, ht, zb + 8, z1, dc, {"top": (tw * 4, (z1 - zb - 8) * 4, power_top, ("ptop", docked), []),
+                box(xt0, xt1, -hb, ht, zb + 8, z1, dc, {"top": (tw * 4, (z1 - zb - 8) * 4, power_top, ("ptop2", docked), []),
                                                        "left": ((z1 - zb - 8) * 4, (ht + hb) * 4, lock_side, ("lock",), [])}, group="tower")
-                box(xt0 + 4, xt1 - 4, -hb, ht - 7, z1, z2, dc.darker(140), group="tower2")                      # канал слайдера
-                box(xt0 + 12, xt1 - 12, ht - 7, ht + 3, z1 + 4, z2 - 8, QColor(40, 40, 46), group="slider")      # слайдер извлечения
-                box(xt0, xt1, -hb, ht - 2, z2, zt, dc, {"top": (tw * 4, (zt - z2) * 4, front_top, ("ftop", docked), [])}, group="tower3")
+                box(xt0, xt1, -hb, ht - 6, z1, z2, dc.darker(125),
+                    {"top": (tw * 4, (z2 - z1) * 4, channel_top, ("chan",), [])}, group="tower2")              # канал слайдера
+                box(xt0 + 7, xt1 - 3, ht - 6, ht - 3, z1 + 2, z2 - 2, QColor(44, 44, 50),
+                    {"top": ((tw - 10) * 4, (z2 - z1 - 4) * 4, slider_top, ("slider",), [])}, group="slider")  # слайдер
+                box(xt0 - 2, xt1 + 2, -hb, ht - 14, z2, zt, dc, group="tower3")                                 # передняя ступенька
             n_core = len(faces)  # периферию в расчёт масштаба не берём
             labels = []          # (мировая точка, текст, цвет)
             sysd = self.s.get("sys") or {}
