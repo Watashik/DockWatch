@@ -63,6 +63,9 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 - Settings button (⚙) in the bottom-right corner of the window, and next to it the **top view** button: the whole laptop
   from above with its keyboard (keys light up when pressed, layout-independent), ports on their real sides and the dock
   behind it; in this view the connected devices and the events open in separate windows (buttons with counters).
+- **3D view** (cube button): the laptop in 3D with its real keyboard, ports on their real sides (busy ones glow), an opening lid
+  with a live mini dashboard on the screen and the dock behind it. Drag to rotate (with inertia), wheel to zoom, Shift+wheel
+  for the lid, double-click to reset, hover a port for its devices; keys light up as you press them. Pure QPainter — no OpenGL.
 - Light/dark theme can follow the system (KDE, GNOME, Qt colour scheme).
 - Plug animation on connect (experimental, off by default): the metal goes into the connector, the plug body stays
   outside and fades; also in the top view.

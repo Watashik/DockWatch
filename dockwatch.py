@@ -360,6 +360,11 @@ TR = {
     "m_bright": {"uk": "☀ Яскравість монітора", "ru": "☀ Яркость монитора", "en": "☀ Monitor brightness"},
     "bright_na": {"uk": "☀ Яскравість: монітор не підтримує DDC/CI або немає ddcutil", "ru": "☀ Яркость: монитор не поддерживает DDC/CI или нет ddcutil",
                   "en": "☀ Brightness: no DDC/CI support or ddcutil missing"},
+    "v3d_title": {"uk": "3D · крутіть мишею", "ru": "3D · крутите мышкой", "en": "3D · drag to rotate"},
+    "v3d_hint": {"uk": "Тягніть — обертати · колесо — масштаб · Shift+колесо — кришка · подвійний клік — скинути · наведіть на порт",
+                 "ru": "Тяните — вращать · колесо — масштаб · Shift+колесо — крышка · двойной клик — сброс · наведите на порт",
+                 "en": "Drag — rotate · wheel — zoom · Shift+wheel — lid · double-click — reset · hover a port"},
+    "v3d": {"uk": "3D-вигляд", "ru": "3D-вид", "en": "3D view"},
     "cal_bound": {"uk": "🎯 {p} — прив'язано", "ru": "🎯 {p} — привязан", "en": "🎯 {p} — bound"},
     "cal_finished": {"uk": "🎯 Калібрування завершено: прив'язано {n}", "ru": "🎯 Калибровка завершена: привязано {n}",
                      "en": "🎯 Calibration finished: {n} bound"},
@@ -2310,7 +2315,7 @@ def qt_app(mode):
         from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
         from PySide6.QtNetwork import QLocalServer, QLocalSocket
         from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient,
-                                   QPainter, QPainterPath, QPen, QPixmap, QRadialGradient)
+                                   QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient, QTransform)
         from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                        QFormLayout, QHeaderView, QInputDialog, QLabel, QMenu, QMessageBox, QSpinBox, QSystemTrayIcon,
                                        QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
@@ -2434,6 +2439,12 @@ def qt_app(mode):
             self.hist = {}
             self.editing = False
             self.topview = False  # вид сверху (по кнопке)
+            self.view3d = False   # 3D-вид (по кнопке)
+            self.v3 = {"yaw": -28.0, "yaw0": -28.0, "pitch": 24.0, "zoom": 1.0, "lid": 112.0, "lid_t": 112.0, "vel": 0.0,
+                       "drag": None, "input": 0.0, "t": time.monotonic(), "intro": None}
+            self.port3d = []
+            self.anim_on = True
+            self.v3_hover = False
             self.kb_down, self.kb_up, self.kb_keys = set(), {}, {}  # нажатые клавиши (коды evdev) для вида сверху
             self.flash = (None, 0.0)  # какая кнопка окна только что нажата (для отклика)
             self.plug_anim = False
@@ -2457,7 +2468,9 @@ def qt_app(mode):
             if self.editing:
                 return
             self.s = s
-            self.plug_anim = bool(load_config().get("plug_anim"))
+            cfg_ = load_config()
+            self.plug_anim = bool(cfg_.get("plug_anim"))
+            self.anim_on = bool(cfg_.get("animations", True))
             from collections import deque
             for pid, pt in s["ports"].items():
                 if pt["busy"]:
@@ -2481,7 +2494,9 @@ def qt_app(mode):
             if not load_config().get("animations", True):
                 return False
             now = time.monotonic()
-            return bool(self.cal) or bool(self.ask) or any(now - t < 1.3 for t in self.lit.values()) or \
+            v3busy = self.view3d and (self.anim_on or self.v3["drag"] or abs(self.v3["vel"]) > 1 or self.v3["intro"] is not None
+                                      or abs(self.v3["lid"] - self.v3["lid_t"]) > 0.5)
+            return bool(self.cal) or bool(self.ask) or v3busy or any(now - t < 1.3 for t in self.lit.values()) or \
                 any(now - t < 0.2 for t in self.kb_up.values()) or now - self.flash[1] < 0.2
 
         def connector(self, q, kind, c, busy, k=1.0, pid=None):
@@ -2664,61 +2679,17 @@ def qt_app(mode):
                     q.save(); q.setPen(QPen(col, 1.2 * kz)); q.setBrush(Qt.NoBrush)
                     q.drawEllipse(c, (10 + 26 * r_) * kz, (8 + 18 * r_) * kz); q.restore()
 
-        def top_view(self, q, y, W, kz):
-            """Вид сверху: ноутбук с клавиатурой, порты по бокам (по своим местам), док — полосой сзади.
-            Раскладка корпуса — из раздела "top" профиля (как схема портов), иначе — шаблон по размеру/бренду."""
-            top = top_spec(self.s.get("laptop") or {})
-            mw, mh = top["size"]
-            lw = 420 * kz * min(1.12, mw / 331)
-            lh = lw * mh / mw
-            dock = self.s.get("dock") if not self.s.get("dock_hidden") else None
-            x0 = (W - lw) / 2
-            y0 = y + (112 if dock else 46) * kz
-            q.setFont(font(13, italic=True)); q.setPen(DIM)
-            q.drawText(QPointF(28, y + 12), tr("top_title"))
-
-            def mark(px, py, vertical, pt, label_side, lift=0):
-                busy = pt["busy"]
-                w, h = (8 * kz, 22 * kz) if vertical else (22 * kz, 8 * kz)
-                r = QRectF(px - w / 2, py - h / 2, w, h)
-                if busy:
-                    g = QRadialGradient(QPointF(px, py), 18 * kz); c = QColor(accent(pt["kind"])); c.setAlpha(150)
-                    g.setColorAt(0, c); c.setAlpha(0); g.setColorAt(1, c)
-                    q.setPen(Qt.NoPen); q.setBrush(QBrush(g)); q.drawEllipse(QPointF(px, py), 18 * kz, 18 * kz)
-                q.setPen(QPen(PORT_EDGE, 1)); q.setBrush(accent(pt["kind"]) if busy else HOLE); q.drawRoundedRect(r, 2, 2)
-                q.setFont(font(10, bold=busy)); q.setPen(accent(pt["kind"]) if busy else DIM)
-                lab = pt["label"]
-                if label_side == "left":
-                    q.drawText(QRectF(px - 170 * kz, py - 8, 158 * kz, 16), Qt.AlignRight | Qt.AlignVCenter, lab)
-                elif label_side == "right":
-                    q.drawText(QRectF(px + 12 * kz, py - 8, 158 * kz, 16), Qt.AlignLeft | Qt.AlignVCenter, lab)
-                elif label_side == "up":
-                    if lift:
-                        q.setPen(QPen(LINEC, 1)); q.drawLine(QPointF(px, py - 7 * kz), QPointF(px, py - 26 * kz))
-                        q.setPen(accent(pt["kind"]) if busy else DIM)
-                    q.drawText(QRectF(px - 40, py - (26 + lift) * kz, 80, 14), Qt.AlignCenter, lab)
-                else:
-                    q.drawText(QRectF(px - 40, py + 10 * kz, 80, 14), Qt.AlignCenter, lab)
-                self.rects[pt["id"]] = r.adjusted(-8, -8, 8, 8)
-                if busy and self.plug_anim and pt["id"] in self.lit:  # штекер приходит снаружи корпуса
-                    ang = {"left": 90, "right": -90, "up": 180, "down": 0}[label_side]
-                    self.plug(q, QPointF(px, py), kz * 0.7, time.monotonic() - self.lit[pt["id"]], pt["kind"], ang, 0)
-
-            # док сзади: задняя панель смотрит назад, поэтому сверху её порядок зеркальный
-            if dock:
-                dr = QRectF(x0 - 90 * kz, y0 - 50 * kz, lw + 180 * kz, 30 * kz)
-                q.setPen(QPen(EDGE, 1.2)); q.setBrush(BODY_LO); q.drawRoundedRect(dr, 6, 6)
-                dps = sorted((pt for pt in self.s["ports"].values() if pt["owner"] == "dock"), key=lambda p_: -p_["x"])
-                for i, pt in enumerate(dps):  # подписи вплотную стоящих разъёмов — в два яруса
-                    mark(dr.left() + dr.width() * (1 - pt["x"]), dr.top(), False, pt, "up", 16 if i % 2 else 0)
-            # корпус, петли, клавиатура, тачпад — по описанию "top" из профиля
-            body = QRectF(x0, y0, lw, lh)
-            grad = QLinearGradient(body.topLeft(), body.bottomLeft())
-            grad.setColorAt(0, BODY_HI); grad.setColorAt(0.08, BODY); grad.setColorAt(1, BODY_LO)
-            q.setPen(QPen(EDGE, 1.5)); q.setBrush(QBrush(grad)); q.drawRoundedRect(body, 14, 14)
-            q.setPen(QPen(EDGE, 1)); q.setBrush(QColor(150, 150, 155))
-            for hx in top["hinges"]:
-                q.drawRoundedRect(QRectF(x0 + lw * hx - 8 * kz, y0 - 3 * kz, 16 * kz, 7 * kz), 2, 2)
+        def draw_deck(self, q, x0, y0, lw, lh, kz, top, body=True):
+            """Верх корпуса: клавиатура (с подсветкой нажатых), тачпад, трекпойнт, питание, сканер, надпись.
+            Используется видом сверху и как текстура верхней грани в 3D (body=False — без самого корпуса и петель)."""
+            if body:
+                body = QRectF(x0, y0, lw, lh)
+                grad = QLinearGradient(body.topLeft(), body.bottomLeft())
+                grad.setColorAt(0, BODY_HI); grad.setColorAt(0.08, BODY); grad.setColorAt(1, BODY_LO)
+                q.setPen(QPen(EDGE, 1.5)); q.setBrush(QBrush(grad)); q.drawRoundedRect(body, 14, 14)
+                q.setPen(QPen(EDGE, 1)); q.setBrush(QColor(150, 150, 155))
+                for hx in top["hinges"]:
+                    q.drawRoundedRect(QRectF(x0 + lw * hx - 8 * kz, y0 - 3 * kz, 16 * kz, 7 * kz), 2, 2)
             lap = self.s.get("laptop") or {}
             k_ = top["keyboard"]
             kb = QRectF(x0 + lw * k_["x"], y0 + lh * k_["y"], lw * k_["w"], lh * k_["h"])
@@ -2818,6 +2789,55 @@ def qt_app(mode):
                 q.setFont(font(int(13 * kz), True, True)); q.setPen(DIM)
                 q.drawText(QRectF(-80 * kz, -12 * kz, 160 * kz, 24 * kz), Qt.AlignCenter, lg.get("text") or lap.get("brand", ""))
                 q.restore()
+
+        def top_view(self, q, y, W, kz):
+            """Вид сверху: ноутбук с клавиатурой, порты по бокам (по своим местам), док — полосой сзади.
+            Раскладка корпуса — из раздела "top" профиля (как схема портов), иначе — шаблон по размеру/бренду."""
+            top = top_spec(self.s.get("laptop") or {})
+            mw, mh = top["size"]
+            lw = 420 * kz * min(1.12, mw / 331)
+            lh = lw * mh / mw
+            dock = self.s.get("dock") if not self.s.get("dock_hidden") else None
+            x0 = (W - lw) / 2
+            y0 = y + (112 if dock else 46) * kz
+            q.setFont(font(13, italic=True)); q.setPen(DIM)
+            q.drawText(QPointF(28, y + 12), tr("top_title"))
+
+            def mark(px, py, vertical, pt, label_side, lift=0):
+                busy = pt["busy"]
+                w, h = (8 * kz, 22 * kz) if vertical else (22 * kz, 8 * kz)
+                r = QRectF(px - w / 2, py - h / 2, w, h)
+                if busy:
+                    g = QRadialGradient(QPointF(px, py), 18 * kz); c = QColor(accent(pt["kind"])); c.setAlpha(150)
+                    g.setColorAt(0, c); c.setAlpha(0); g.setColorAt(1, c)
+                    q.setPen(Qt.NoPen); q.setBrush(QBrush(g)); q.drawEllipse(QPointF(px, py), 18 * kz, 18 * kz)
+                q.setPen(QPen(PORT_EDGE, 1)); q.setBrush(accent(pt["kind"]) if busy else HOLE); q.drawRoundedRect(r, 2, 2)
+                q.setFont(font(10, bold=busy)); q.setPen(accent(pt["kind"]) if busy else DIM)
+                lab = pt["label"]
+                if label_side == "left":
+                    q.drawText(QRectF(px - 170 * kz, py - 8, 158 * kz, 16), Qt.AlignRight | Qt.AlignVCenter, lab)
+                elif label_side == "right":
+                    q.drawText(QRectF(px + 12 * kz, py - 8, 158 * kz, 16), Qt.AlignLeft | Qt.AlignVCenter, lab)
+                elif label_side == "up":
+                    if lift:
+                        q.setPen(QPen(LINEC, 1)); q.drawLine(QPointF(px, py - 7 * kz), QPointF(px, py - 26 * kz))
+                        q.setPen(accent(pt["kind"]) if busy else DIM)
+                    q.drawText(QRectF(px - 40, py - (26 + lift) * kz, 80, 14), Qt.AlignCenter, lab)
+                else:
+                    q.drawText(QRectF(px - 40, py + 10 * kz, 80, 14), Qt.AlignCenter, lab)
+                self.rects[pt["id"]] = r.adjusted(-8, -8, 8, 8)
+                if busy and self.plug_anim and pt["id"] in self.lit:  # штекер приходит снаружи корпуса
+                    ang = {"left": 90, "right": -90, "up": 180, "down": 0}[label_side]
+                    self.plug(q, QPointF(px, py), kz * 0.7, time.monotonic() - self.lit[pt["id"]], pt["kind"], ang, 0)
+
+            # док сзади: задняя панель смотрит назад, поэтому сверху её порядок зеркальный
+            if dock:
+                dr = QRectF(x0 - 90 * kz, y0 - 50 * kz, lw + 180 * kz, 30 * kz)
+                q.setPen(QPen(EDGE, 1.2)); q.setBrush(BODY_LO); q.drawRoundedRect(dr, 6, 6)
+                dps = sorted((pt for pt in self.s["ports"].values() if pt["owner"] == "dock"), key=lambda p_: -p_["x"])
+                for i, pt in enumerate(dps):  # подписи вплотную стоящих разъёмов — в два яруса
+                    mark(dr.left() + dr.width() * (1 - pt["x"]), dr.top(), False, pt, "up", 16 if i % 2 else 0)
+            self.draw_deck(q, x0, y0, lw, lh, kz, top)
             # порты ноутбука по бокам: левый бок — сзади наперёд сверху вниз, правый — наоборот (как смотреть с боку)
             side_of = {}
             for g in self.s["groups"]:
@@ -2857,6 +2877,193 @@ def qt_app(mode):
                     cx += w_ + 10
                 return y0 + lh + 50 * kz
             return y0 + lh + 40 * kz
+
+        # ---------- 3D-вид: свой маленький движок на QPainter (без OpenGL — работает и на слабых ноутах)
+        def view_3d(self, q, y, W, H):
+            """Ноутбук в 3D: крутить мышкой, колесо — масштаб, Shift+колесо — крышка, двойной клик — сброс.
+            Грани с текстурами (клавиатура, порты по бокам, экран, логотип) рисуются через проективное отображение."""
+            st = self.v3
+            now = time.monotonic()
+            dt = min(0.1, now - st["t"]); st["t"] = now
+            anim = self.anim_on
+            if st.get("intro") is not None:  # въезд камеры и открытие крышки при входе в 3D
+                k = min(1.0, (now - st["intro"]) / 1.6)
+                e = 1 - (1 - k) ** 3
+                st["yaw"] = -150 + (st["yaw0"] + 150) * e
+                st["pitch"] = 6 + (24 - 6) * e
+                st["lid"] = 112 * min(1.0, max(0.0, (k - 0.15) / 0.85)) ** 0.8
+                if k >= 1:
+                    st["intro"] = None; st["input"] = now
+            elif not st["drag"]:
+                if abs(st["vel"]) > 1:
+                    st["yaw"] += st["vel"] * dt; st["vel"] *= 0.9 ** (dt * 60)
+                elif anim and now - st["input"] > 5:
+                    st["yaw"] += 7 * dt  # плавное вращение, когда не трогают
+                st["lid"] += (st["lid_t"] - st["lid"]) * min(1.0, dt * 6)
+            q.setFont(font(13, italic=True)); q.setPen(DIM)
+            q.drawText(QPointF(28, y + 12), tr("v3d_title"))
+            lap = self.s.get("laptop") or {}
+            top = top_spec(lap)
+            Wm, Dm = top["size"]
+            Hb = 24.0 if Wm > 345 else 21.0  # чуть толще настоящего — чтобы порты на боках было видно
+            dock = self.s.get("dock") if not self.s.get("dock_hidden") else None
+            avail_h = max(160.0, H - y - 130)
+            sc = min((W * 0.62) / (Wm * 1.25), avail_h / (Dm * 0.95 + 180)) * st["zoom"]
+            cx, cy = W / 2, y + 40 + avail_h * 0.55
+            yaw, pitch = math.radians(st["yaw"]), math.radians(st["pitch"])
+            cyw, syw, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
+            F = 1100.0
+            yoff = 12.0 if dock else 0.0  # ноутбук стоит на доке
+
+            def rot(v):
+                x_, y_, z_ = v
+                x1 = x_ * cyw + z_ * syw
+                z1 = -x_ * syw + z_ * cyw
+                return (x1, y_ * cp - z1 * sp, y_ * sp + z1 * cp)
+
+            def proj(v):
+                x2, y2, z2 = rot((v[0], v[1] - yoff, v[2]))
+                k = F / max(60.0, F - z2)
+                return QPointF(cx + x2 * k * sc, cy - y2 * k * sc), z2
+
+            light = (-0.35, 0.85, 0.45)
+            ln = math.sqrt(sum(c * c for c in light)); light = tuple(c / ln for c in light)
+            faces = []
+
+            def box(x0_, x1_, y0_, y1_, z0_, z1_, color, tex=None, xf=None, layer=1):
+                """Грани коробки; tex: {"top"/"front"/...: (ширина, высота, рисовалка)}; xf — доп. поворот (крышка)."""
+                P = {
+                    "top": ([(x0_, y1_, z0_), (x1_, y1_, z0_), (x1_, y1_, z1_), (x0_, y1_, z1_)], (0, 1, 0)),
+                    "bottom": ([(x0_, y0_, z1_), (x1_, y0_, z1_), (x1_, y0_, z0_), (x0_, y0_, z0_)], (0, -1, 0)),
+                    "front": ([(x0_, y1_, z1_), (x1_, y1_, z1_), (x1_, y0_, z1_), (x0_, y0_, z1_)], (0, 0, 1)),
+                    "back": ([(x1_, y1_, z0_), (x0_, y1_, z0_), (x0_, y0_, z0_), (x1_, y0_, z0_)], (0, 0, -1)),
+                    "left": ([(x0_, y1_, z0_), (x0_, y1_, z1_), (x0_, y0_, z1_), (x0_, y0_, z0_)], (-1, 0, 0)),
+                    "right": ([(x1_, y1_, z1_), (x1_, y1_, z0_), (x1_, y0_, z0_), (x1_, y0_, z1_)], (1, 0, 0)),
+                }
+                for name, (pts, n) in P.items():
+                    if xf:
+                        pts = [xf(p_) for p_ in pts]; n = xf(n, normal=True)
+                    faces.append((pts, n, color, (tex or {}).get(name), layer))
+
+            # крышка вращается вокруг оси петель (вдоль X, у заднего верхнего края)
+            a = math.radians(st["lid"])
+            ca, sa = math.cos(a), math.sin(a)
+            pz, py_ = -Dm / 2 + 5, Hb
+
+            def lid_xf(v, normal=False):
+                x_, y_, z_ = v
+                if normal:
+                    return (x_, y_ * ca + z_ * sa, -y_ * sa + z_ * ca)
+                dy, dz = y_ - py_, z_ - pz
+                return (x_, py_ + dy * ca + dz * sa, pz - dy * sa + dz * ca)
+
+            ports = self.s["ports"]
+            side_of = {}
+            for g in self.s["groups"]:
+                gid = g["id"].lower()
+                side_of[g["id"]] = ("left" if "left" in gid else "right" if "right" in gid else
+                                    "back" if ("rear" in gid or "back" in gid) else "front" if "front" in gid else None)
+            self.port3d = []
+
+            def side_tex(owner, side):
+                def draw(qq, w_, h_):
+                    for pt in ports.values():
+                        if pt["owner"] != owner or pt["kind"] == "led":
+                            continue
+                        if owner == "laptop" and side_of.get(pt["g"]) != side:
+                            continue
+                        c = QPointF(w_ * pt["x"], h_ / 2 + 1)
+                        self.connector(qq, pt["kind"], c, pt["busy"], 0.78 if owner == "laptop" else 0.85, pt["id"])
+                        self.port3d.append((qq.transform().map(c), pt["id"]))
+                return draw
+
+            def deck(qq, w_, h_):
+                self.draw_deck(qq, 0, 0, w_, h_, w_ / 420, top, body=False)
+
+            def screen(qq, w_, h_):
+                qq.setPen(Qt.NoPen); qq.setBrush(QColor(8, 8, 9)); qq.drawRect(QRectF(0, 0, w_, h_))
+                sr = QRectF(w_ * 0.035, h_ * 0.05, w_ * 0.93, h_ * 0.86)
+                g_ = QLinearGradient(sr.topLeft(), sr.bottomRight())
+                g_.setColorAt(0, QColor(18, 22, 34)); g_.setColorAt(1, QColor(6, 7, 10))
+                qq.setBrush(QBrush(g_)); qq.drawRect(sr)
+                qq.setPen(QColor(236, 236, 240)); qq.setFont(font(26, bold=True))
+                qq.drawText(QRectF(sr.left() + 20, sr.top() + 14, sr.width() - 40, 36), Qt.AlignLeft, "DockWatch")
+                qq.setFont(font(15)); qq.setPen(QColor(150, 150, 160))
+                qq.drawText(QRectF(sr.left() + 20, sr.top() + 52, sr.width() - 40, 22), Qt.AlignLeft,
+                            f"{tr('docked') if self.s['docked'] else tr('undocked')} · {tr('busy', n=self.s['busy'], m=self.s['total'])}")
+                yy_ = sr.top() + 92
+                for pt in ports.values():
+                    for it in pt["items"][:1]:
+                        if yy_ > sr.bottom() - 30:
+                            break
+                        qq.setPen(accent(pt["kind"])); qq.drawText(QPointF(sr.left() + 20, yy_), "● " + pt["label"])
+                        qq.setPen(QColor(236, 236, 240)); qq.drawText(QPointF(sr.left() + 150, yy_),
+                                                    QFontMetricsF(font(15)).elidedText(it, Qt.ElideRight, sr.width() - 180))
+                        yy_ += 26
+                qq.setFont(font(40, bold=True)); qq.setPen(QColor(255, 255, 255, 30))
+                qq.drawText(sr.adjusted(0, 0, -20, -10), Qt.AlignRight | Qt.AlignBottom, time.strftime("%H:%M"))
+                hl = QLinearGradient(sr.topLeft(), QPointF(sr.center().x(), sr.bottom()))  # блик на стекле
+                hl.setColorAt(0, QColor(255, 255, 255, 22)); hl.setColorAt(0.5, QColor(255, 255, 255, 0))
+                qq.setBrush(QBrush(hl)); qq.setPen(Qt.NoPen); qq.drawRect(sr)
+                qq.setBrush(QColor(30, 30, 32)); qq.drawEllipse(QPointF(w_ / 2, h_ * 0.025), 3, 3)  # камера
+
+            def lid_logo(qq, w_, h_):
+                txt = lap.get("brand") or "ThinkPad"
+                qq.save(); qq.translate(w_ * 0.82, h_ * 0.86); qq.rotate(-37 if txt == "ThinkPad" else 0)
+                qq.setFont(font(34, True, True)); qq.setPen(QColor(170, 170, 175, 200))
+                qq.drawText(QRectF(-160, -30, 320, 60), Qt.AlignCenter, txt)
+                if txt == "ThinkPad":
+                    qq.setPen(Qt.NoPen); qq.setBrush(RED); qq.drawEllipse(QPointF(14, -20), 4.5, 4.5)
+                qq.restore()
+
+            body_c = QColor(BODY).lighter(165) if BGC.lightness() < 100 else QColor(BODY)  # тёмный корпус на тёмном фоне — чуть светлее
+            box(-Wm / 2, Wm / 2, 0, Hb, -Dm / 2, Dm / 2, body_c, {
+                "top": (840, 840 * Dm / Wm, deck),
+                "left": (Dm * 3, Hb * 3, side_tex("laptop", "left")), "right": (Dm * 3, Hb * 3, side_tex("laptop", "right")),
+                "back": (Wm * 3, Hb * 3, side_tex("laptop", "back")), "front": (Wm * 3, Hb * 3, side_tex("laptop", "front"))})
+            box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
+                "bottom": (900, 900 * Dm / Wm, screen), "top": (900, 900 * Dm / Wm, lid_logo)}, xf=lid_xf)
+            if dock:
+                box(-Wm / 2 - 22, Wm / 2 + 22, -yoff - 20, -yoff + 12, -Dm / 2 - 70, Dm / 2 - 60, QColor(BODY_LO).lighter(115),
+                    {"back": ((Wm + 44) * 3, 32 * 3, side_tex("dock", None))}, layer=0)  # док всегда под ноутбуком
+            # тень на «полу»
+            fy_ = (-yoff - 20.5) if dock else -0.5
+            sh = [proj((x_, fy_, z_))[0] for x_, z_ in ((-Wm * 0.62, -Dm * 0.72), (Wm * 0.62, -Dm * 0.72), (Wm * 0.62, Dm * 0.68), (-Wm * 0.62, Dm * 0.68))]
+            path = QPainterPath(); path.addPolygon(QPolygonF(sh)); path.closeSubpath()
+            c0 = path.boundingRect().center()
+            g_ = QRadialGradient(c0, max(path.boundingRect().width(), path.boundingRect().height()) / 2)
+            g_.setColorAt(0, QColor(0, 0, 0, 120)); g_.setColorAt(1, QColor(0, 0, 0, 0))
+            q.setPen(Qt.NoPen); q.setBrush(QBrush(g_)); q.drawPath(path)
+            # видимые грани — от дальних к ближним
+            draw = []
+            for pts, n, color, tex, layer in faces:
+                pr = [proj(p_) for p_ in pts]
+                c3 = [sum(v[i] for v in pts) / 4 for i in range(3)]
+                nr = rot(n)
+                cr = rot((c3[0], c3[1] - yoff, c3[2]))
+                if nr[0] * (0 - cr[0]) + nr[1] * (0 - cr[1]) + nr[2] * (F - cr[2]) <= 0:
+                    continue  # грань смотрит от нас
+                shade = 0.62 + 0.55 * max(0.0, sum(n[i] * light[i] for i in range(3)))
+                draw.append(((layer if self.v3["pitch"] > 0 else 1, sum(z for _, z in pr) / 4), [p_ for p_, _ in pr], color, shade, tex))
+            draw.sort(key=lambda d: d[0])
+            self.rects = {}
+            for _, poly, color, shade, tex in draw:
+                col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)))
+                q.setPen(QPen(EDGE, 1)); q.setBrush(col); q.drawPolygon(QPolygonF(poly))
+                if tex:
+                    w_, h_, fn = tex
+                    t_ = QTransform()
+                    if QTransform.quadToQuad(QPolygonF([QPointF(0, 0), QPointF(w_, 0), QPointF(w_, h_), QPointF(0, h_)]),
+                                             QPolygonF(poly), t_):
+                        q.save(); q.setTransform(t_, True)
+                        q.setClipRect(QRectF(0, 0, w_, h_))
+                        fn(q, w_, h_)
+                        q.restore()
+            for c, pid in self.port3d:  # для «куда вставили?» и подсказок
+                self.rects[pid] = QRectF(c.x() - 12, c.y() - 12, 24, 24)
+            q.setFont(font(11)); q.setPen(DIM)
+            q.drawText(QRectF(24, cy + avail_h * 0.45 + 6, W - 48, 18), Qt.AlignCenter, tr("v3d_hint"))
+            return cy + avail_h * 0.45 + 30
 
         def tower(self, q, r):
             q.setPen(QPen(EDGE, 1.5)); q.setBrush(BODY_LO); q.drawRoundedRect(r, 6, 6)
@@ -3085,10 +3292,12 @@ def qt_app(mode):
             # корпуса во всю ширину, но тонкие (по высоте — впритык к разъёмам); на широком окне разъёмы крупнее
             CW, off = W, 0.0
             kz = min(1.45, max(1.0, W / BASE_W))
-            if self.topview:
+            if self.view3d:
+                y = self.view_3d(q, y, W, H)
+            elif self.topview:
                 # вид сверху ужимается по высоте, чтобы под ним поместились списки и не залезть на подвал
                 y = self.top_view(q, y, W, max(0.6, min(1.5, (H - y - 96) / 470)))
-            for row in ([] if self.topview else rows_of([g for g in self.s["groups"] if not g.get("bezel")])):
+            for row in ([] if (self.topview or self.view3d) else rows_of([g for g in self.s["groups"] if not g.get("bezel")])):
                 h = 26 + 32 * kz
                 tower_w = 84 * (1 + (kz - 1) * 0.5) if any(g.get("tower") for g in row) else 0
                 gap = 14
@@ -3142,7 +3351,7 @@ def qt_app(mode):
                     rr = self.rects.get(pid)
                     if rr is not None:
                         q.setPen(QPen(c_, 3)); q.setBrush(Qt.NoBrush)
-                        q.drawRoundedRect(rr if self.topview else rr.adjusted(-3, -3, 3, -14), 8, 8)
+                        q.drawRoundedRect(rr if (self.topview or self.view3d) else rr.adjusted(-3, -3, 3, -14), 8, 8)
                 q.setFont(font(12, bold=True)); q.setPen(LED_ON)
                 q.drawText(QRectF(24, H - 66, W - 200, 18), Qt.AlignLeft, tr("ask_banner", x=self.ask["label"]))
                 q.setFont(font(11)); q.setPen(DIM)
@@ -3162,7 +3371,7 @@ def qt_app(mode):
                 hint = tr("cal_hint_wait") if time.monotonic() - self.cal.get("t0", time.monotonic()) > 12 else tr("cal_hint")
                 q.drawText(QRectF(24, H - 86, W - 110, 18), Qt.AlignLeft, hint)
             # connected / events — в той же центральной колонке, что и схема
-            if not self.topview:  # в виде сверху списки — во всплывающих окнах
+            if not (self.topview or self.view3d):  # в виде сверху и 3D списки — во всплывающих окнах
                 q.save(); q.translate(off, 0); W_full, W = W, CW
                 q.setFont(font(14, bold=True)); q.setPen(TXT); q.drawText(QPointF(28, y + 6), tr("connected"))
                 q.setFont(font(13))
@@ -3240,9 +3449,20 @@ def qt_app(mode):
             q.drawRect(QRectF(ic.left() + 3, ic.top() + 3, ic.width() - 6, ic.height() * 0.4))
             q.drawRect(QRectF(ic.center().x() - 3, ic.bottom() - 6, 6, 4))
             # кнопка «События»: значок — список, красная метка с числом новых
-            self.evbtn = QRectF(W - 142, fy - 60, 34, 34) if self.topview else None
-            self.devbtn = QRectF(W - 184, fy - 60, 34, 34) if self.topview else None
-            if self.topview:  # в виде сверху: кнопки «Подключено» и «События»
+            # кнопка «3D»: значок — куб
+            self.v3btn = QRectF(W - 142, fy - 60, 34, 34)
+            q.setPen(QPen(RED if fl == "3d" else LED_ON if self.view3d else EDGE, 1.2))
+            q.setBrush(KEYC.darker(140) if fl == "3d" else KEYC)
+            q.drawRoundedRect(self.v3btn.translated(0, 1) if fl == "3d" else self.v3btn, 7, 7)
+            q.setPen(QPen(TXT if (self.v3_hover or self.view3d) else DIM, 1.3)); q.setBrush(Qt.NoBrush)
+            cc = self.v3btn.center()
+            q.drawPolygon(QPolygonF([QPointF(cc.x(), cc.y() - 9), QPointF(cc.x() + 8, cc.y() - 4.5), QPointF(cc.x() + 8, cc.y() + 4.5),
+                                     QPointF(cc.x(), cc.y() + 9), QPointF(cc.x() - 8, cc.y() + 4.5), QPointF(cc.x() - 8, cc.y() - 4.5)]))
+            q.drawLine(QPointF(cc.x() - 8, cc.y() - 4.5), cc); q.drawLine(QPointF(cc.x() + 8, cc.y() - 4.5), cc); q.drawLine(cc, QPointF(cc.x(), cc.y() + 9))
+            compact = self.topview or self.view3d
+            self.evbtn = QRectF(W - 184, fy - 60, 34, 34) if compact else None
+            self.devbtn = QRectF(W - 226, fy - 60, 34, 34) if compact else None
+            if compact:  # в виде сверху и 3D: кнопки «Подключено» и «События»
                 q.setPen(QPen(RED if fl == "ev" else EDGE, 1.2)); q.setBrush(KEYC.darker(140) if fl == "ev" else KEYC)
                 q.drawRoundedRect(self.evbtn.translated(0, 1) if fl == "ev" else self.evbtn, 7, 7)
                 q.setPen(QPen(TXT if self.ev_hover else DIM, 1.6, Qt.SolidLine, Qt.RoundCap))
@@ -3390,7 +3610,7 @@ def qt_app(mode):
             return sc - 8 if sc > 8 else None  # xkb-код = evdev + 8
 
         def keyReleaseEvent(self, e):
-            if self.topview and not e.isAutoRepeat():
+            if (self.topview or self.view3d) and not e.isAutoRepeat():
                 c = self.kb_code(e)
                 if c is not None:
                     self.kb_down.discard(c); self.kb_up[c] = time.monotonic(); self.update()
@@ -3400,7 +3620,7 @@ def qt_app(mode):
             if self.ask and e.key() == Qt.Key_Escape:
                 ask_dismiss()
                 return
-            if self.topview and not self.cal:
+            if (self.topview or self.view3d) and not self.cal:
                 c = self.kb_code(e)
                 if c is not None and not e.isAutoRepeat():
                     self.kb_down.add(c); self.update()
@@ -3440,8 +3660,27 @@ def qt_app(mode):
                 if hit is not None:
                     self.kb_up[hit] = time.monotonic(); self.update()
                     return
+            if e.button() == Qt.LeftButton and getattr(self, "v3btn", None) is not None and self.v3btn.contains(pos):
+                self.flash = ("3d", time.monotonic())
+                self.view3d = not self.view3d
+                self.topview = False
+                if self.view3d:
+                    if self.editing:
+                        toggle_edit(False)
+                    st = self.v3; now = time.monotonic()
+                    st.update(yaw0=-28.0, zoom=1.0, lid_t=112.0, vel=0.0, t=now, intro=now if self.anim_on else None)
+                    if not self.anim_on:
+                        st.update(yaw=-28.0, pitch=24.0, lid=112.0)
+                self.update()
+                return
+            if self.view3d and e.button() == Qt.LeftButton:  # 3D: начинаем вращение
+                self.v3["drag"] = (pos, self.v3["yaw"], self.v3["pitch"], time.monotonic())
+                self.v3["intro"] = None; self.v3["input"] = time.monotonic(); self.v3["vel"] = 0.0
+                self.setCursor(Qt.ClosedHandCursor)
+                return
             if e.button() == Qt.LeftButton and getattr(self, "topbtn", None) is not None and self.topbtn.contains(pos):
                 self.flash = ("top", time.monotonic())
+                self.view3d = False
                 self.topview = not self.topview
                 self.kb_down.clear()
                 if self.topview and self.editing:
@@ -3453,6 +3692,13 @@ def qt_app(mode):
             self.drag = next((k for k, r in self.rects.items() if r.contains(pos)), None)
 
         def mouseReleaseEvent(self, e):
+            if self.view3d and self.v3["drag"]:
+                self.v3["drag"] = None
+                if time.monotonic() - self.v3.get("mt", 0) > 0.08:
+                    self.v3["vel"] = 0.0  # отпустили без рывка — без инерции
+                self.v3["vel"] = max(-400.0, min(400.0, self.v3["vel"]))
+                self.setCursor(Qt.OpenHandCursor)
+                return
             if self.editing and getattr(self, "drag", None):
                 owner = self.s["ports"][self.drag]["owner"]
                 self.drag = None
@@ -3468,19 +3714,57 @@ def qt_app(mode):
             self.edit_save(pt["owner"])
             self.update()
 
+        def mouseDoubleClickEvent(self, e):
+            if self.view3d:
+                self.v3.update(yaw=-28.0, pitch=24.0, zoom=1.0, lid_t=112.0, vel=0.0, input=time.monotonic())
+                self.update()
+                return
+            super().mouseDoubleClickEvent(e)
+
+        def wheelEvent(self, e):
+            if self.view3d:
+                d = e.angleDelta().y() / 120.0
+                if e.modifiers() & Qt.ShiftModifier or e.modifiers() & Qt.ControlModifier:
+                    self.v3["lid_t"] = max(0.0, min(135.0, self.v3["lid_t"] + d * 10))
+                else:
+                    self.v3["zoom"] = max(0.5, min(2.4, self.v3["zoom"] * (1.1 ** d)))
+                self.v3["input"] = time.monotonic(); self.v3["intro"] = None
+                self.update()
+                return
+            super().wheelEvent(e)
+
         def mouseMoveEvent(self, e):
             pos = e.position() / self.scale
+            if self.view3d and self.v3["drag"]:
+                p0, y0_, p0_, t0 = self.v3["drag"]
+                ny = y0_ + (pos.x() - p0.x()) * 0.45
+                self.v3["vel"] = (ny - self.v3["yaw"]) / max(0.016, time.monotonic() - self.v3.get("mt", t0))
+                self.v3["mt"] = time.monotonic()
+                self.v3["yaw"] = ny
+                self.v3["pitch"] = max(-10.0, min(85.0, p0_ + (pos.y() - p0.y()) * 0.35))
+                self.v3["input"] = time.monotonic()
+                self.update()
+                return
+            if self.view3d:  # подсказка по порту под курсором
+                near = min(((abs(c.x() - pos.x()) + abs(c.y() - pos.y()), pid) for c, pid in self.port3d), default=(99, None))
+                if near[0] < 18:
+                    pt = self.s["ports"][near[1]]
+                    self.setToolTip(pt["label"] + ("\n" + "\n".join(pt["items"]) if pt["items"] else ""))
+                else:
+                    self.setToolTip("")
             hov = getattr(self, "gear", None) is not None and self.gear.contains(pos)
             thov = getattr(self, "topbtn", None) is not None and self.topbtn.contains(pos)
             ehov = getattr(self, "evbtn", None) is not None and self.evbtn.contains(pos)
             dhov = getattr(self, "devbtn", None) is not None and self.devbtn.contains(pos)
-            if (hov, thov, ehov, dhov) != (self.gear_hover, self.top_hover, self.ev_hover, self.dev_hover):
-                self.gear_hover, self.top_hover, self.ev_hover, self.dev_hover = hov, thov, ehov, dhov
-                self.setCursor(Qt.PointingHandCursor if (hov or thov or ehov or dhov) else Qt.ArrowCursor)
+            vhov = getattr(self, "v3btn", None) is not None and self.v3btn.contains(pos)
+            if (hov, thov, ehov, dhov, vhov) != (self.gear_hover, self.top_hover, self.ev_hover, self.dev_hover, self.v3_hover):
+                self.gear_hover, self.top_hover, self.ev_hover, self.dev_hover, self.v3_hover = hov, thov, ehov, dhov, vhov
+                self.setCursor(Qt.PointingHandCursor if (hov or thov or ehov or dhov or vhov) else
+                               Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor)
                 self.update()
-            if hov or thov or ehov or dhov:
+            if hov or thov or ehov or dhov or vhov:
                 self.setToolTip(tr("m_settings").rstrip("…") if hov else tr("top_view") if thov else
-                                tr("events") if ehov else tr("connected"))
+                                tr("events") if ehov else tr("v3d") if vhov else tr("connected"))
                 return
             if self.editing and getattr(self, "drag", None):
                 pt = self.s["ports"][self.drag]
