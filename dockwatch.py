@@ -3235,7 +3235,7 @@ def qt_app(mode):
                 xt0, xt1 = -Wm / 2 - tw - 3, -Wm / 2 - 3          # башня — слева от ноутбука
                 xl, xr = xt0, Wm / 2 + 4
                 zb, zm = -Dm / 2 - 22, -Dm / 2 + Dm * 0.5        # док — от задней кромки до середины ноутбука
-                hb = 14.0
+                hb = 18.0
                 tilt_a = math.atan2(hb, Dm)                       # перёд ноутбука лежит на столе
                 docked = self.s.get("docked")
                 zt = zb + 8 + Dm * 0.40                            # башня до ~40 % глубины
@@ -3270,12 +3270,39 @@ def qt_app(mode):
                     qq.setPen(QPen(QColor(80, 80, 86), 4)); qq.setBrush(QColor(12, 12, 14)); qq.drawEllipse(c_, h_ * 0.22, h_ * 0.22)
                     qq.setPen(QPen(QColor(170, 170, 176), 5)); qq.drawLine(QPointF(c_.x(), c_.y() - h_ * 0.12), QPointF(c_.x(), c_.y() + h_ * 0.12))
 
-                box(xl, xr, -hb, 0, zb, zm, dc, {"back": side_tex("dock", None, (xr - xl) * 3, hb * 3)}, group="dock")
-                box(xt0, xt1, 0, ht, zb + 8, z1, dc, {"top": (tw * 4, (z1 - zb - 8) * 4, power_top, ("ptop", docked), []),
-                                                       "left": ((z1 - zb - 8) * 4, ht * 4, lock_side, ("lock",), [])}, group="tower")
-                box(xt0 + 4, xt1 - 4, 0, ht - 7, z1, z2, dc.darker(140), group="tower2")                      # канал слайдера
+                # плита-клин (по фото дока): сзади высокая, к середине ноутбука сходит на нет; ноутбук лежит на её скате
+                def plate_top(qq, w_, h_):
+                    qq.setPen(QPen(QColor(0, 0, 0, 170), 3)); qq.setBrush(QColor(0, 0, 0, 80))
+                    qq.drawRoundedRect(QRectF(w_ * 0.18, h_ * 0.18, w_ * 0.62, h_ * 0.30), h_ * 0.12, h_ * 0.12)   # желоб
+                    qq.drawEllipse(QRectF(w_ * 0.70, h_ * 0.22, w_ * 0.07, h_ * 0.20))
+                    qq.setBrush(QColor(20, 20, 22)); qq.setPen(QPen(QColor(70, 70, 76), 2))
+                    for px_, py_ in ((0.45, 0.62), (0.80, 0.66), (0.83, 0.55)):                              # штыри разъёма
+                        qq.drawRect(QRectF(w_ * px_, h_ * py_, w_ * 0.025, h_ * 0.08))
+                    qq.save(); qq.translate(w_ * 0.88, h_ * 0.82); qq.rotate(-30)
+                    qq.setFont(font(28, True, True)); qq.setPen(QColor(215, 215, 220, 220))
+                    qq.drawText(QRectF(-140, -24, 280, 48), Qt.AlignCenter, "ThinkPad"); qq.restore()
+                hfz = hb * (1 - (zm + Dm / 2) / Dm)          # высота ската у переднего края дока
+                yb, ytb, ytf = -hb, 0.0, -hb + hfz
+                zr = -Dm / 2                                 # до задней кромки ноутбука верх плоский
+                pl = []
+                xa = xl + tw
+                pl.append(([(xa, ytb, zb), (xr, ytb, zb), (xr, ytb, zr), (xa, ytb, zr)], (0, 1, 0), None))                    # верх сзади
+                sl = math.atan2(hb - hfz, zm - zr)
+                pl.append(([(xl, ytb, zr), (xr, ytb, zr), (xr, ytf, zm), (xl, ytf, zm)], (0, math.cos(sl), math.sin(sl)),
+                           ((xr - xl) * 3, (zm - zr) * 3, plate_top, ("ptop2", THEME["name"]), [])))                         # скат
+                pl.append(([(xr, ytb, zb), (xa, ytb, zb), (xa, yb, zb), (xr, yb, zb)], (0, 0, -1),
+                           side_tex("dock", None, (xr - xa) * 3, hb * 3)))                                                   # зад с портами
+                pl.append(([(xl, ytf, zm), (xr, ytf, zm), (xr, yb, zm), (xl, yb, zm)], (0, 0, 1), None))                     # перёд
+                pl.append(([(xr, ytb, zr), (xr, ytb, zb), (xr, yb, zb), (xr, yb, zm), (xr, ytf, zm)], (1, 0, 0), None))       # правый бок
+                pl.append(([(xl, ytf, zm), (xl, yb, zm), (xl, yb, zb), (xl, ytb, zb), (xl, ytb, zr)], (-1, 0, 0), None))      # левый бок
+                pl.append(([(xl, yb, zm), (xr, yb, zm), (xr, yb, zb), (xl, yb, zb)], (0, -1, 0), None))                      # низ
+                for pts_, n_, tex_ in pl:
+                    faces.append((pts_, n_, dc, tex_, 1, False, "dock"))
+                box(xt0, xt1, -hb, ht, zb + 8, z1, dc, {"top": (tw * 4, (z1 - zb - 8) * 4, power_top, ("ptop", docked), []),
+                                                       "left": ((z1 - zb - 8) * 4, (ht + hb) * 4, lock_side, ("lock",), [])}, group="tower")
+                box(xt0 + 4, xt1 - 4, -hb, ht - 7, z1, z2, dc.darker(140), group="tower2")                      # канал слайдера
                 box(xt0 + 12, xt1 - 12, ht - 7, ht + 3, z1 + 4, z2 - 8, QColor(40, 40, 46), group="slider")      # слайдер извлечения
-                box(xt0, xt1, 0, ht - 2, z2, zt, dc, {"top": (tw * 4, (zt - z2) * 4, front_top, ("ftop", docked), [])}, group="tower3")
+                box(xt0, xt1, -hb, ht - 2, z2, zt, dc, {"top": (tw * 4, (zt - z2) * 4, front_top, ("ftop", docked), [])}, group="tower3")
             n_core = len(faces)  # периферию в расчёт масштаба не берём
             labels = []          # (мировая точка, текст, цвет)
             sysd = self.s.get("sys") or {}
@@ -3512,7 +3539,7 @@ def qt_app(mode):
                 self.__dict__["band3d"] = None
             q.save()
             # тень на «полу» (только когда смотрим сверху)
-            fy_ = -14.5 if dock else -0.5
+            fy_ = -18.5 if dock else -0.5
             if not (0 < self.v3["pitch"] < 180):
                 fy_ = None
             if fy_ is not None:
