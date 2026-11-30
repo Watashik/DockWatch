@@ -446,8 +446,14 @@ def load_config():
 
 def save_config(cfg):
     os.makedirs(CONFIG_DIR, exist_ok=True)
-    with open(CONFIG, "w") as f:
+    tmp = CONFIG + ".tmp"
+    with open(tmp, "w") as f:  # атомарно: читатель в другом потоке не увидит полупустой файл
         json.dump(cfg, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, CONFIG)
+
+
+import threading  # noqa: E402
+CONFIG_LOCK = threading.RLock()
 
 
 USER_PROFILES = os.path.join(CONFIG_DIR, "profiles")
@@ -815,6 +821,18 @@ def drm_mst_path(card, connector_id):
     finally:
         os.close(fd)
     return ""
+
+
+PERF = bool(os.environ.get("DOCKWATCH_PERF"))  # замер: время кадра и опроса → /tmp/dockwatch-perf.log
+_PERF_LAST = {}
+
+
+def perf_log(what, t0):
+    now = time.perf_counter()
+    gap = now - _PERF_LAST.get(what, now)
+    _PERF_LAST[what] = now
+    with open("/tmp/dockwatch-perf.log", "a") as f:
+        f.write(f"{time.time():.3f} {what} {1000 * (now - t0):.1f}ms gap={1000 * gap:.0f}ms\n")
 
 
 _DM = {"t": -99.0, "modes": {}}
@@ -1520,7 +1538,10 @@ def snapshot(cfg=None):
             loose.append(item); loose_stats.append(stat if show else "")
     if seen_dirty:
         try:
-            save_config(cfg)
+            with CONFIG_LOCK:  # опрос идёт в фоне — дописываем только «seen», не затирая свежие настройки
+                fresh = load_config()
+                fresh["seen"].update(cfg["seen"])
+                save_config(fresh)
         except OSError:
             pass
     card = by_role("card", "laptop")
@@ -2913,14 +2934,12 @@ def qt_app(mode):
                 elif anim and now - st["input"] > 5:
                     st["yaw"] += 7 * dt  # плавное вращение, когда не трогают
                 st["lid"] += (st["lid_t"] - st["lid"]) * min(1.0, dt * 6)
-            q.setFont(font(13, italic=True)); q.setPen(DIM)
-            q.drawText(QPointF(28, y + 12), tr("v3d_title"))
             lap = self.s.get("laptop") or {}
             top = top_spec(lap)
             Wm, Dm = top["size"]
             Hb = 24.0 if Wm > 345 else 21.0  # чуть толще настоящего — чтобы порты на боках было видно
             dock = self.s.get("dock") if (self.s.get("docked") and not self.s.get("dock_hidden")) else None  # в 3D док — только когда ноут в нём
-            top_y, bot_y = y + 22, H - 112          # область 3D: между заголовком и строкой кнопок
+            top_y, bot_y = 70.0, H - 40.0           # 3D на всё окно (интерфейс поверх); центр чуть ниже шапки
             avail_h = max(160.0, bot_y - top_y)
             FIT = {"sc": 1.0, "cx": 0.0, "cy": 0.0}
             yaw, pitch = math.radians(st["yaw"]), math.radians(st["pitch"])
@@ -3092,7 +3111,7 @@ def qt_app(mode):
             FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"],
                        cx=W / 2, cy=top_y + avail_h / 2)
             cy = FIT["cy"]
-            q.save(); q.setClipRect(QRectF(0, top_y, W, avail_h))
+            q.save()
             # тень на «полу»
             fy_ = (-yoff - 20.5) if dock else -0.5
             sh = [proj((x_, fy_, z_))[0] for x_, z_ in ((-Wm * 0.62, -Dm * 0.72), (Wm * 0.62, -Dm * 0.72), (Wm * 0.62, Dm * 0.68), (-Wm * 0.62, Dm * 0.68))]
@@ -3131,9 +3150,7 @@ def qt_app(mode):
             q.restore()
             for c, pid in self.port3d:  # для «куда вставили?» и подсказок
                 self.rects[pid] = QRectF(c.x() - 12, c.y() - 12, 24, 24)
-            q.setFont(font(11)); q.setPen(DIM)
-            q.drawText(QRectF(24, bot_y + 4, W - 280, 18), Qt.AlignLeft, tr("v3d_hint"))
-            return bot_y + 26
+            return bot_y
 
         def tex_image(self, sig, w_, h_, fn):
             cache = self.__dict__.setdefault("texcache", {})
@@ -3310,6 +3327,14 @@ def qt_app(mode):
                        QFontMetricsF(f).elidedText(line, Qt.ElideRight, maxw))
 
         def paintEvent(self, ev):
+            if PERF:
+                t0 = time.perf_counter()
+                self._paint(ev)
+                perf_log("paint", t0)
+                return
+            self._paint(ev)
+
+        def _paint(self, ev):
             q = QPainter(self)
             q.setRenderHint(QPainter.Antialiasing)
             q.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -3321,6 +3346,8 @@ def qt_app(mode):
             self.scale = s = min(1.3, max(1.0, 1 + (self.width() / BASE_W - 1) * 0.4)) * ui
             q.scale(s, s)
             W, H = self.width() / s, self.height() / s
+            if self.view3d:  # 3D — на всё окно, интерфейс рисуется поверх
+                self.view_3d(q, 0, W, H)
             # header
             x_after = self.logo(q, 24, 52, 32)
             q.setFont(font(12, italic=True)); q.setPen(DIM)
@@ -3365,7 +3392,8 @@ def qt_app(mode):
                 left = max(x_after + 28, 190)
                 self.header_media(q, left, W / 2, 38, min(W - 2 * (left + 130), 2 * (W - 300 - W / 2)))
             # bodies, row by row
-            self.rects = {}
+            if not self.view3d:  # в 3D места портов уже посчитаны при отрисовке модели
+                self.rects = {}
             self.grects = {}
             vg = [g["id"] for g in self.s["groups"] if g.get("vents")]
             self.sensor_group = vg[-1] if vg else None
@@ -3374,8 +3402,12 @@ def qt_app(mode):
             # корпуса во всю ширину, но тонкие (по высоте — впритык к разъёмам); на широком окне разъёмы крупнее
             CW, off = W, 0.0
             kz = min(1.45, max(1.0, W / BASE_W))
-            if self.view3d:
-                y = self.view_3d(q, y, W, H)
+            if self.view3d:  # модель уже нарисована фоном — здесь только подписи поверх
+                q.setFont(font(13, italic=True)); q.setPen(DIM)
+                q.drawText(QPointF(28, y + 12), tr("v3d_title"))
+                q.setFont(font(11))
+                q.drawText(QRectF(24, H - 104, W - 280, 18), Qt.AlignLeft, tr("v3d_hint"))
+                y = H - 80
             elif self.topview:
                 # вид сверху ужимается по высоте, чтобы под ним поместились списки и не залезть на подвал
                 y = self.top_view(q, y, W, max(0.6, min(1.5, (H - y - 96) / 470)))
@@ -4470,7 +4502,13 @@ def qt_app(mode):
         log_event(("eject failed " if err else "ejected ") + label)
 
     def tick():
-        s = snapshot()
+        if PERF:
+            t0 = time.perf_counter(); _tick(); perf_log("tick", t0)
+        else:
+            _tick()
+
+    def _tick(s=None):
+        s = s or snapshot()
         prev = state["prev"]
         ev = diff(prev, s)
         state["prev"] = s
@@ -4508,9 +4546,8 @@ def qt_app(mode):
         if s["ts"] - state.get("theme_ts", 0) > 10:
             state["theme_ts"] = s["ts"]
             theme_sync()
-        if s["ts"] - state.get("prof_ts", 0) > 10:
-            view.profile = power_profile()
-            state["prof_ts"] = s["ts"]
+        if s.get("power_profile") is not None:  # профиль питания читает фоновый поток (powerprofilesctl ~0.2 с)
+            view.profile = s["power_profile"]
 
     def apply(**kw):
         global LANG
@@ -4670,9 +4707,41 @@ def qt_app(mode):
     anim = QTimer()
     anim.timeout.connect(anim_tick)
     anim.start(50)
+    # опрос железа (sysfs, pactl, bluetoothctl…) занимает ~0.3 с — в фоновом потоке, чтобы окно и 3D не подлагивали
+    import queue
+    snapq = queue.Queue(maxsize=1)
+
+    def snap_worker():
+        prof_t, prof = -99.0, None
+        while True:
+            t0 = time.monotonic()
+            try:
+                s_ = snapshot()
+                if t0 - prof_t > 10:
+                    prof_t, prof = t0, power_profile()
+                s_["power_profile"] = prof
+                try:
+                    snapq.get_nowait()  # старый снимок, если GUI не успел забрать, выбрасываем
+                except queue.Empty:
+                    pass
+                snapq.put_nowait(s_)
+            except Exception as e:  # опрос не должен ронять программу
+                print("snapshot:", e, file=sys.stderr)
+            time.sleep(max(0.2, 1.0 - (time.monotonic() - t0)))
+    threading.Thread(target=snap_worker, daemon=True, name="dockwatch-snapshot").start()
+
+    def poll_snap():
+        try:
+            s_ = snapq.get_nowait()
+        except queue.Empty:
+            return
+        if PERF:
+            t0 = time.perf_counter(); _tick(s_); perf_log("tick", t0)
+        else:
+            _tick(s_)
     timer = QTimer()
-    timer.timeout.connect(tick)
-    timer.start(1000)
+    timer.timeout.connect(poll_snap)
+    timer.start(100)
     if os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
