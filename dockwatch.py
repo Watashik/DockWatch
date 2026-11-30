@@ -3219,10 +3219,10 @@ def qt_app(mode):
                 "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
                 "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf, shell=True)
             if dock:  # док как настоящий (ThinkPad Basic/Pro/Ultra 40AG/AH/AJ): плита под ноутом, башня слева сзади
-                dc = QColor(BODY_LO).lighter(125) if BGC.lightness() < 100 else QColor(BODY).darker(110)
+                dc = QColor(52, 52, 58)  # матовый чёрный пластик дока — заметно светлее фона
                 tw = 52.0                                  # ширина башни
                 xl, xr = -Wm / 2 - tw - 2, Wm / 2 + 6      # плита: от левого края башни до правого края ноута
-                zb, zm, zf = -Dm / 2 - 10, -Dm / 2 + Dm * 0.36, Dm / 2 - 18
+                zb, zm, zf = -Dm / 2 - 28, -Dm / 2 + Dm * 0.30, Dm / 2 - 14  # задняя часть с портами выступает за ноут
                 docked = self.s.get("docked")
 
                 def dock_logo(qq, w_, h_):
@@ -3258,9 +3258,10 @@ def qt_app(mode):
                     group="dock")
                 box(xl, xr, -14, -6, zm, zf, dc, {"top": ((xr - xl) * 3, (zf - zm) * 3, dock_logo, ("dlogo", THEME["name"]), [])},
                     group="dock")
-                box(xl, xl + tw, -14, Hb + 6, zb, zm + 30, dc, {
-                    "top": (tw * 4, (zm + 30 - zb) * 4, tower_top, ("ttop", THEME["name"], docked), []),
-                    "left": ((zm + 30 - zb) * 4, (Hb + 20) * 4, tower_side, ("tside", THEME["name"]), [])}, group="tower")
+                zt = zb + 78  # башня — только у заднего левого угла
+                box(xl, xl + tw, -14, Hb + 6, zb, zt, dc, {
+                    "top": (tw * 4, (zt - zb) * 4, tower_top, ("ttop", THEME["name"], docked), []),
+                    "left": ((zt - zb) * 4, (Hb + 20) * 4, tower_side, ("tside", THEME["name"]), [])}, group="tower")
             n_core = len(faces)  # периферию в расчёт масштаба не берём
             labels = []          # (мировая точка, текст, цвет)
             sysd = self.s.get("sys") or {}
