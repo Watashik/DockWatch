@@ -3506,6 +3506,8 @@ def qt_app(mode):
                 for p_ in f_[0]:
                     gz.setdefault(f_[6], []).append(rot((p_[0] - FIT["mx"], p_[1] - FIT["my"], p_[2] - FIT["mz"]))[2])
             gz = {k: sum(v) / len(v) for k, v in gz.items()}
+            if "dock" in gz:  # плита дока лежит ПОД ноутбуком: сверху — рисуем её первой, снизу — последней
+                gz["dock"] = -1e9 if 0 < self.v3["pitch"] < 180 else 1e9
             for pts, n, color, tex, layer, shell, group in faces:
                 pr = [proj(p_) for p_ in pts]
                 c3 = [sum(v[i] for v in pts) / len(pts) for i in range(3)]
