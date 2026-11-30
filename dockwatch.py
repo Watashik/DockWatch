@@ -3202,7 +3202,7 @@ def qt_app(mode):
                 "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hb * 3)}, shell=True)
             box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
                 "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
-                "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf)
+                "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf, shell=True)
             if dock:  # док как настоящий (ThinkPad Basic/Pro/Ultra 40AG/AH/AJ): плита под ноутом, башня слева сзади
                 dc = QColor(BODY_LO).lighter(125) if BGC.lightness() < 100 else QColor(BODY).darker(110)
                 tw = 52.0                                  # ширина башни
@@ -3264,7 +3264,7 @@ def qt_app(mode):
             fan_c = (W_(0.83), Z_(0.33), Wm * 0.115)  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
             if self.xray:
                 # раскладка с фото L14 Gen 1 снизу (отражено): плата сзади, батарея спереди слева, SSD спереди справа
-                box(W_(0.03), W_(0.97), 3.5, 4.5, Z_(0.02), Z_(0.47), QColor(40, 120, 70, 110), layer=0)
+                box(W_(0.03), W_(0.97), 3.5, 4.5, Z_(0.02), Z_(0.47), QColor(30, 80, 50, 60), layer=0)
                 cc = heat(tcpu); cc.setAlpha(220)
                 box(W_(0.30), W_(0.43), 4.5, 7.5, Z_(0.18), Z_(0.29), cc, layer=0)
                 labels.append(((W_(0.365), 9, Z_(0.235)), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
@@ -3438,9 +3438,9 @@ def qt_app(mode):
                     continue
                 col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)),
                              color.alpha())
-                if shell and self.xray:
-                    col.setAlpha(70)
-                q.setPen(QPen(EDGE if not (shell and self.xray) else QColor(EDGE.red(), EDGE.green(), EDGE.blue(), 120), 1))
+                if shell and self.xray:  # «стекло»: корпус почти прозрачный, видны только контуры
+                    col.setAlpha(28)
+                q.setPen(QPen(EDGE if not (shell and self.xray) else QColor(150, 170, 190, 150), 1 if not (shell and self.xray) else 1.2))
                 q.setBrush(col); q.drawPolygon(QPolygonF(poly))
                 if tex:
                     w_, h_, fn, sig, centers = tex
@@ -3450,7 +3450,7 @@ def qt_app(mode):
                         img = self.tex_image(sig, w_, h_, fn)  # текстура рисуется один раз и кэшируется
                         q.save(); q.setTransform(t_, True)
                         if shell and self.xray:
-                            q.setOpacity(0.35)
+                            q.setOpacity(0.08)  # клавиатура/экран еле видны — не мешают деталям
                         q.setRenderHint(QPainter.SmoothPixmapTransform)
                         q.drawImage(QPointF(0, 0), img)
                         q.restore()
@@ -3504,15 +3504,33 @@ def qt_app(mode):
                 labels.append(((bx_ + nrm[0] * 95, Hb + 18, bz_ + nrm[2] * 95),
                                f"🌡 {tcpu:.0f}°C · 🌀 {rpm} {tr('rpm')}" if rpm else f"🌡 {tcpu:.0f}°C", col))
             # ---- подписи (рентген, периферия, воздух)
+            # выноски: подписи в две колонки по бокам модели, без наложений, с линией к детали
             fm_ = QFontMetricsF(font(11))
+            ext = 0.95 * FIT["sc"] * R
+            cols_ = {"l": [], "r": []}
             for p3, txt, col in labels:
                 sp_ = proj(p3)[0]
-                tw_ = fm_.horizontalAdvance(txt) + 16
-                r_ = QRectF(sp_.x() - tw_ / 2, sp_.y() - 30, tw_, 20)
-                q.setPen(QPen(col, 1)); q.drawLine(sp_, QPointF(sp_.x(), r_.bottom()))
-                q.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 160), 1)); q.setBrush(QColor(10, 10, 12, 200))
-                q.drawRoundedRect(r_, 9, 9)
-                q.setFont(font(11)); q.setPen(QColor(235, 235, 240)); q.drawText(r_, Qt.AlignCenter, txt)
+                cols_["l" if sp_.x() < FIT["cx"] else "r"].append((sp_, txt, col))
+            for side_, items_ in cols_.items():
+                items_.sort(key=lambda it: it[0].y())
+                ys, last = [], -1e9
+                for sp_, _, _ in items_:
+                    yy_ = max(sp_.y(), last + 28)
+                    ys.append(yy_); last = yy_
+                over = (ys[-1] + 14 - (H - 132)) if ys else 0
+                if over > 0:
+                    ys = [y_ - over for y_ in ys]
+                for (sp_, txt, col), yy_ in zip(items_, ys):
+                    tw_ = fm_.horizontalAdvance(txt) + 18
+                    x_ = max(16.0, FIT["cx"] - ext - tw_) if side_ == "l" else min(W - tw_ - 16, FIT["cx"] + ext)
+                    r_ = QRectF(x_, yy_ - 11, tw_, 22)
+                    anchor = QPointF(r_.right() if side_ == "l" else r_.left(), yy_)
+                    q.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 200), 1.2)); q.setBrush(Qt.NoBrush)
+                    q.drawPolyline(QPolygonF([sp_, QPointF(anchor.x() + (14 if side_ == "l" else -14), yy_), anchor]))
+                    q.setPen(Qt.NoPen); q.setBrush(col); q.drawEllipse(sp_, 3, 3)
+                    q.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 170), 1)); q.setBrush(QColor(10, 10, 12, 215))
+                    q.drawRoundedRect(r_, 11, 11)
+                    q.setFont(font(11)); q.setPen(QColor(238, 238, 242)); q.drawText(r_, Qt.AlignCenter, txt)
             q.restore()
             for c, pid in self.port3d:  # для «куда вставили?» и подсказок
                 self.rects[pid] = QRectF(c.x() - 12, c.y() - 12, 24, 24)
