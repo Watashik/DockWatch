@@ -283,6 +283,61 @@ TR = {
                       "en": "Nothing detected? Use a device with data (drive, mouse, phone) and a data cable — charger cables often carry power only."},
     "cal_auto": {"uk": "🎯 {p} — прив'язано автоматично (останній вільний порт)", "ru": "🎯 {p} — привязан автоматически (последний свободный порт)",
                  "en": "🎯 {p} — bound automatically (the last free port)"},
+    "ask_banner": {"uk": "Куди ви вставили «{x}»? Натисніть на порт, що світиться · Esc — не зараз",
+                   "ru": "Куда вы вставили «{x}»? Нажмите на светящийся порт · Esc — не сейчас",
+                   "en": "Where did you plug in “{x}”? Click the glowing port · Esc — not now"},
+    "ask_hint": {"uk": "Один раз — і програма запам'ятає цей порт назавжди.", "ru": "Один раз — и программа запомнит этот порт навсегда.",
+                 "en": "Just once — the port is remembered for good."},
+    "ask_notify": {"uk": "Новий порт: куди ви вставили «{x}»? Натисніть, щоб показати", "ru": "Новый порт: куда вы вставили «{x}»? Нажмите, чтобы показать",
+                   "en": "New port: where did you plug in “{x}”? Click to show"},
+    "ask_bound": {"uk": "🎯 {p} — запам'ятовано", "ru": "🎯 {p} — запомнен", "en": "🎯 {p} — remembered"},
+    "n_ask": {"uk": "Питати, куди вставили, якщо порт ще невідомий", "ru": "Спрашивать, куда вставили, если порт ещё неизвестен",
+              "en": "Ask where a device was plugged in if the port is not known yet"},
+    "m_builder": {"uk": "🧩 Конструктор портів", "ru": "🧩 Конструктор портов", "en": "🧩 Port builder"},
+    "b_hint": {"uk": "Додавайте роз'єми так, як бачите їх, дивлячись прямо на бік ноутбука (або на задню панель дока): зліва направо. "
+                     "Головне вікно одразу показує зміни.",
+               "ru": "Добавляйте разъёмы так, как видите их, глядя прямо на бок ноутбука (или на заднюю панель дока): слева направо. "
+                     "Главное окно сразу показывает изменения.",
+               "en": "Add connectors as you see them looking straight at the side of the laptop (or the dock's rear panel): left to right. "
+                     "The main window shows the changes right away."},
+    "b_device": {"uk": "Що описуємо", "ru": "Что описываем", "en": "Describing"},
+    "b_side": {"uk": "Сторона", "ru": "Сторона", "en": "Side"},
+    "b_add": {"uk": "Додати роз'єм праворуч:", "ru": "Добавить разъём справа:", "en": "Add a connector on the right:"},
+    "b_up": {"uk": "◀ Лівіше", "ru": "◀ Левее", "en": "◀ Left"},
+    "b_down": {"uk": "Правіше ▶", "ru": "Правее ▶", "en": "Right ▶"},
+    "b_rename": {"uk": "✎ Назва", "ru": "✎ Название", "en": "✎ Name"},
+    "b_del": {"uk": "✕ Видалити", "ru": "✕ Удалить", "en": "✕ Delete"},
+    "b_newside": {"uk": "➕ Додати сторону: {x}", "ru": "➕ Добавить сторону: {x}", "en": "➕ Add side: {x}"},
+    "b_left": {"uk": "лівий бік", "ru": "левый бок", "en": "left side"},
+    "b_right": {"uk": "правий бік", "ru": "правый бок", "en": "right side"},
+    "b_back": {"uk": "задня сторона", "ru": "задняя сторона", "en": "back"},
+    "b_front": {"uk": "передня сторона", "ru": "передняя сторона", "en": "front"},
+    "b_share": {"uk": "📤 Поділитися в базі", "ru": "📤 Поделиться в базу", "en": "📤 Share to the database"},
+    "b_share_info": {"uk": "Відкриється сторінка GitHub із готовим описом вашого ноутбука — лишиться натиснути «Submit». "
+                           "Після перевірки схема з'явиться в базі, і власникам такого ж ноутбука нічого налаштовувати не доведеться.",
+                     "ru": "Откроется страница GitHub с готовым описанием вашего ноутбука — останется нажать «Submit». "
+                           "После проверки схема появится в базе, и владельцам такого же ноутбука ничего настраивать не придётся.",
+                     "en": "A GitHub page opens with your laptop's description filled in — just press “Submit”. "
+                           "Once reviewed it joins the database and owners of the same laptop need no setup."},
+    "b_clip": {"uk": "Опис задовгий для посилання — його скопійовано в буфер, вставте на сторінці.",
+               "ru": "Описание слишком длинное для ссылки — оно скопировано в буфер, вставьте на странице.",
+               "en": "The description is too long for a link — it was copied to the clipboard, paste it on the page."},
+    "b_done": {"uk": "Готово", "ru": "Готово", "en": "Done"},
+    "m_community": {"uk": "⬇ Оновити базу ноутбуків і доків", "ru": "⬇ Обновить базу ноутбуков и доков", "en": "⬇ Update laptop & dock database"},
+    "comm_done": {"uk": "База оновлена: {n} нових, {u} оновлено.", "ru": "База обновлена: {n} новых, {u} обновлено.",
+                  "en": "Database updated: {n} new, {u} updated."},
+    "kn_usb": {"uk": "USB-A", "ru": "USB-A", "en": "USB-A"}, "kn_usbc": {"uk": "USB-C", "ru": "USB-C", "en": "USB-C"},
+    "kn_hdmi": {"uk": "HDMI", "ru": "HDMI", "en": "HDMI"}, "kn_dp": {"uk": "DisplayPort", "ru": "DisplayPort", "en": "DisplayPort"},
+    "kn_minidp": {"uk": "mini DP", "ru": "mini DP", "en": "mini DP"}, "kn_microhdmi": {"uk": "micro HDMI", "ru": "micro HDMI", "en": "micro HDMI"},
+    "kn_vga": {"uk": "VGA", "ru": "VGA", "en": "VGA"}, "kn_rj45": {"uk": "LAN", "ru": "LAN", "en": "LAN"},
+    "kn_audio": {"uk": "Навушники", "ru": "Наушники", "en": "Headphones"},
+    "kn_barrel": {"uk": "Живлення кругле", "ru": "Питание круглое", "en": "Power (round)"},
+    "kn_dc": {"uk": "Живлення прямокутне", "ru": "Питание прямоугольное", "en": "Power (rectangular)"},
+    "kn_card": {"uk": "SD-карта", "ru": "SD-карта", "en": "SD card"}, "kn_sdslot": {"uk": "microSD", "ru": "microSD", "en": "microSD"},
+    "kn_sim": {"uk": "SIM", "ru": "SIM", "en": "SIM"}, "kn_smartcard": {"uk": "Смарт-карта", "ru": "Смарт-карта", "en": "Smart card"},
+    "kn_dockport": {"uk": "Роз'єм дока", "ru": "Разъём дока", "en": "Dock connector"},
+    "kn_sidedock": {"uk": "Боковий док", "ru": "Боковой док", "en": "Side dock"},
+    "kn_led": {"uk": "Світлодіод", "ru": "Светодиод", "en": "LED"}, "kn_lock": {"uk": "Замок", "ru": "Замок", "en": "Lock slot"},
     "cal_bound": {"uk": "🎯 {p} — прив'язано", "ru": "🎯 {p} — привязан", "en": "🎯 {p} — bound"},
     "cal_finished": {"uk": "🎯 Калібрування завершено: прив'язано {n}", "ru": "🎯 Калибровка завершена: привязано {n}",
                      "en": "🎯 Calibration finished: {n} bound"},
@@ -369,18 +424,22 @@ def save_config(cfg):
 
 
 USER_PROFILES = os.path.join(CONFIG_DIR, "profiles")
+COMMUNITY_PROFILES = os.path.join(CONFIG_DIR, "community")  # база профилей с GitHub (обновляется из меню)
 
 
 def load_profiles(kind):
     """Встроенные профили + свои из ~/.config/dockwatch/profiles (правки схемы); свой с тем же id важнее."""
     byid = {}
-    for d in (os.path.join(PROFILES, kind), os.path.join(USER_PROFILES, kind)):
+    for d in (os.path.join(PROFILES, kind), os.path.join(COMMUNITY_PROFILES, kind), os.path.join(USER_PROFILES, kind)):
         for f in sorted(glob.glob(os.path.join(d, "*.json"))):
             try:
                 with open(f) as fh:
                     p = json.load(fh)
                 if d.startswith(USER_PROFILES):
                     p["user"] = True
+                elif d.startswith(COMMUNITY_PROFILES) and p.get("id") in byid and \
+                        p.get("rev", 0) <= byid[p["id"]].get("rev", 0):
+                    continue  # во встроенных уже такой же или новее
                 byid[p.get("id", f)] = p
             except (OSError, ValueError) as e:
                 print(f"profile {f}: {e}", file=sys.stderr)
@@ -1353,8 +1412,12 @@ def snapshot(cfg=None):
 
     # привязка портов: встроенная в профиль (у одной модели топология одинаковая) + своя калибровка поверх
     usb_map = {**(laptop or {}).get("usb", {}), **(dock or {}).get("usb", {}), **cfg["usb"]}
+    lap_ids = {p["id"] for p in (laptop or {}).get("ports", [])}
+    known = {k: v for k, v in usb_map.items() if k.startswith("lap:") and v in lap_ids}
+    auto_map = auto_usb(laptop, known)  # без калибровки: USB-C по ядру, остальное методом исключения
     seen_dirty = False
     slow = []
+    unmapped = []
     for d in usb:
         nm = d["product"] or d["maker"] or d["vid"] + ":" + d["pid"]
         if d["maker"] and d["product"] and d["maker"].split()[0].lower() not in d["product"].lower() and len(d["maker"]) < 16:
@@ -1378,6 +1441,8 @@ def snapshot(cfg=None):
         pid = cfg["usb"].get(d["key"])
         if pid not in ports:  # своя калибровка от другого профиля — берём встроенную привязку
             pid = {**(laptop or {}).get("usb", {}), **(dock or {}).get("usb", {})}.get(d["key"])
+        if pid not in ports:
+            pid = auto_map.get(d["key"])
         if pid in ports:
             put(pid, item, stat)
             ports[pid]["disks"] += usb_disks(d["name"])
@@ -1385,6 +1450,8 @@ def snapshot(cfg=None):
             ports[pid]["rate"] += spd
         else:
             loose.append(f"{item}  [{tr('on_dock') if d['dock'] else tr('on_laptop')} · {d['key']}]")
+            if not d["dock"] and d["key"].startswith("lap:"):
+                unmapped.append({"name": d["name"], "key": d["key"], "label": nm})
             loose_stats.append(stat)
     drm_default = {c: pid for pid, p in ports.items() for c in p.get("drm", [])}
     for v in video_outputs().values():
@@ -1464,6 +1531,7 @@ def snapshot(cfg=None):
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
             "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow,
+            "unmapped": unmapped, "usb_known": {**known, **auto_map},
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
             "battery": battery_info(), "net": net_info(), "lid_closed": lid_closed(), "os": OS_INFO, "ts": time.time()}
@@ -1545,7 +1613,7 @@ def maker_of(laptop):
     return next((m for k, m in MAKERS if k in words), "")
 
 
-NOTIFY_CATS = ("plug", "temp", "charge", "battery", "slow_usb", "dock", "forgot", "calibration")
+NOTIFY_CATS = ("plug", "ask", "temp", "charge", "battery", "slow_usb", "dock", "forgot", "calibration")
 
 
 def system_dark():
@@ -1735,6 +1803,11 @@ def make_report(quiet=False):
         "sensors: " + json.dumps(sensors()),
     ])
     files["dump.txt"] = run(sys.executable, os.path.abspath(__file__), "dump")
+    cfg_ = load_config()  # привязки портов этой машины — чтобы добавить их в профиль модели (без серийных номеров)
+    files["mappings.json"] = json.dumps({"laptop_choice": cfg_.get("laptop_choice"), "dock_choice": cfg_.get("dock_choice"),
+                                         "usb": cfg_.get("usb", {}), "video": cfg_.get("video", {}),
+                                         "root_ports": [dict(r, keys=sorted(r["keys"])) for r in root_ports()]},
+                                        ensure_ascii=False, indent=2)
     slug = re.sub(r"[^a-z0-9]+", "-", (dmi["product_version"] or dmi["product_name"] or "laptop").lower()).strip("-")
     out = os.path.join(os.path.expanduser("~"), f"dockwatch-report-{slug}.tar.gz")
     with tarfile.open(out, "w:gz") as tf:
@@ -1825,6 +1898,121 @@ def cal_keys(new, dock):
         if peer:
             keys.add(port_key(peer, devs, roots, dock)[0])
     return keys
+
+
+_AUTO = {"t": -99.0, "key": None, "map": {}}
+
+
+def root_ports():
+    """Системные USB-порты ноутбука с разъёмом наружу: [{keys, typec, panel}] (пара USB 2/USB 3 — один разъём)."""
+    def key(path):
+        n = os.path.basename(path)  # usb3-port2 → lap:3-2
+        return f"lap:{n[3:n.index('-')]}-{n.rsplit('port', 1)[1]}"
+    out, seen = [], set()
+    for p in sorted(glob.glob("/sys/bus/usb/devices/usb*/*-0:1.0/usb*-port*")):
+        if rd(p + "/connect_type") != "hotplug":
+            continue
+        k = key(p)
+        if k in seen:
+            continue
+        g = {k}
+        peer = os.path.realpath(p + "/peer") if os.path.exists(p + "/peer") else ""
+        if peer:
+            g.add(key(peer))
+        conn = ""
+        for q_ in (p, peer):
+            c = os.path.realpath(q_ + "/connector") if q_ and os.path.exists(q_ + "/connector") else ""
+            if c and "/typec/" in c:
+                conn = os.path.basename(c)
+        seen |= g
+        out.append({"keys": g, "typec": conn, "panel": rd(p + "/physical_location/panel")})
+    return out
+
+
+def auto_usb(laptop, known):
+    """Привязка портов без калибровки: USB-C — по связи с разъёмом Type-C в ядре; остальные — методом
+    исключения и по стороне из прошивки (только если она согласуется со схемой). known — уже привязанные ключи."""
+    if not laptop:
+        return {}
+    ck = (laptop.get("id"), tuple(sorted(known.items())))
+    if _AUTO["key"] == ck and time.monotonic() - _AUTO["t"] < 10:
+        return _AUTO["map"]
+    ports = [p for p in laptop.get("ports", []) if p.get("kind") in ("usb", "usbc") and p.get("role") != "dock"]
+    side = {g["id"]: g["id"].lower() for g in laptop.get("groups", [])}
+    taken = set(known.values())
+    out = {}
+    rps = [r for r in root_ports() if not (r["keys"] & set(known))]
+    # 1) USB-C: разъём Type-C с номером — к порту схемы с тем же "typec", остальные по порядку
+    tc = sorted([r for r in rps if r["typec"]], key=lambda r: r["typec"])
+    c_ports = [p for p in ports if p["kind"] == "usbc" and p["id"] not in taken]
+    for r in list(tc):
+        pid = next((p["id"] for p in c_ports if p.get("typec") == r["typec"]), None) or \
+            next((p["id"] for p in c_ports if not p.get("typec")), None)
+        if pid:
+            for k in r["keys"]:
+                out[k] = pid
+            c_ports = [p for p in c_ports if p["id"] != pid]
+            taken.add(pid); rps.remove(r)
+    # 2) остальные: один свободный разъём и один свободный порт — это он
+    free = [p for p in ports if p["id"] not in taken]
+    if len(free) == 1 and len(rps) == 1:
+        for k in rps[0]["keys"]:
+            out[k] = free[0]["id"]
+    elif free and len(free) == len(rps):
+        # 3) сторона из прошивки — только если число портов на каждой стороне совпадает со схемой
+        def sd(name):
+            return "left" if "left" in name else "right" if "right" in name else "back" if ("rear" in name or "back" in name) else \
+                "front" if "front" in name else "?"
+        by_fw, by_prof = {}, {}
+        for r in rps:
+            by_fw.setdefault(r["panel"] or "?", []).append(r)
+        for p in free:
+            by_prof.setdefault(sd(side.get(p["g"], "")), []).append(p)
+        if "?" not in by_fw and {k: len(v) for k, v in by_fw.items()} == {k: len(v) for k, v in by_prof.items()}:
+            for k_, rs in by_fw.items():
+                if len(rs) == 1:
+                    for k in rs[0]["keys"]:
+                        out[k] = by_prof[k_][0]["id"]
+    _AUTO.update(t=time.monotonic(), key=ck, map=out)
+    return out
+
+
+def update_community():
+    """Скачать базу профилей с GitHub в ~/.config/dockwatch/community. Возвращает (новых, обновлено)."""
+    import urllib.request
+    new = upd = 0
+    for kind in ("laptops", "docks"):
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/contents/profiles/{kind}", headers={"User-Agent": "dockwatch"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            items = json.load(r)
+        os.makedirs(os.path.join(COMMUNITY_PROFILES, kind), exist_ok=True)
+        for it in items:
+            if not it.get("name", "").endswith(".json") or not it.get("download_url"):
+                continue
+            with urllib.request.urlopen(urllib.request.Request(it["download_url"], headers={"User-Agent": "dockwatch"}), timeout=15) as r:
+                data = r.read()
+            json.loads(data)  # битый файл не сохраняем
+            dst = os.path.join(COMMUNITY_PROFILES, kind, it["name"])
+            old = open(dst, "rb").read() if os.path.exists(dst) else None
+            if old != data:
+                with open(dst, "wb") as f:
+                    f.write(data)
+                new, upd = (new + 1, upd) if old is None else (new, upd + 1)
+    return new, upd
+
+
+def share_text(prof, kind, cfg):
+    """Текст для GitHub issue: профиль + привязки портов этой машины (без серийных номеров и имён)."""
+    p = {k: v for k, v in prof.items() if k not in ("user", "auto", "community")}
+    ids = {x["id"] for x in p.get("ports", [])}
+    usb = {k: v for k, v in cfg.get("usb", {}).items() if v in ids}
+    if usb:
+        p["usb"] = {**p.get("usb", {}), **usb}
+    dmi = rd("/sys/class/dmi/id/product_version") or rd("/sys/class/dmi/id/product_name")
+    title = f"Profile: {p.get('name', dmi)} ({'dock' if kind == 'docks' else 'laptop'})"
+    body = (f"Made with the DockWatch port builder (v{VERSION}).\n\nModel (DMI): `{dmi}`\n\n```json\n"
+            + json.dumps(p, ensure_ascii=False, indent=1) + "\n```\n")
+    return title, body
 
 
 def cal_autofill(cfg, s):
@@ -2132,6 +2320,7 @@ def qt_app(mode):
             self.ev_hover = False
             self.dev_hover = False
             self.devwin = None
+            self.ask = None      # «куда вставили?»: {"dev":…, "label":…, "cands":[pid…]}
             self.cal = None      # калибровка в окне: {"queue": [pid…], "i": n, "before": {usb names}, "bound": n}
             self.gear_hover = False
             self.drag = None
@@ -2171,7 +2360,7 @@ def qt_app(mode):
             if not load_config().get("animations", True):
                 return False
             now = time.monotonic()
-            return bool(self.cal) or any(now - t < 1.3 for t in self.lit.values()) or \
+            return bool(self.cal) or bool(self.ask) or any(now - t < 1.3 for t in self.lit.values()) or \
                 any(now - t < 0.2 for t in self.kb_up.values()) or now - self.flash[1] < 0.2
 
         def connector(self, q, kind, c, busy, k=1.0, pid=None):
@@ -2805,6 +2994,18 @@ def qt_app(mode):
                     q.drawRoundedRect(r.adjusted(-4, -4, 4, 4), 9, 9)
                 q.setFont(font(12, italic=True)); q.setPen(RED)
                 q.drawText(QRectF(24, y - 30, W - 48, 18), Qt.AlignLeft, tr("edit_hint"))
+            if self.ask and not self.cal:  # «куда вставили?» — светятся все возможные порты
+                a_ = 0.5 + 0.5 * math.sin(time.monotonic() * 5)
+                c_ = QColor(LED_ON); c_.setAlphaF(0.3 + 0.5 * a_)
+                for pid in self.ask["cands"]:
+                    rr = self.rects.get(pid)
+                    if rr is not None:
+                        q.setPen(QPen(c_, 3)); q.setBrush(Qt.NoBrush)
+                        q.drawRoundedRect(rr if self.topview else rr.adjusted(-3, -3, 3, -14), 8, 8)
+                q.setFont(font(12, bold=True)); q.setPen(LED_ON)
+                q.drawText(QRectF(24, H - 66, W - 200, 18), Qt.AlignLeft, tr("ask_banner", x=self.ask["label"]))
+                q.setFont(font(11)); q.setPen(DIM)
+                q.drawText(QRectF(24, H - 86, W - 200, 18), Qt.AlignLeft, tr("ask_hint"))
             if self.cal and self.cal["i"] < len(self.cal["queue"]):  # калибровка: подсветить порт и подсказка
                 pid = self.cal["queue"][self.cal["i"]]
                 rr = self.rects.get(pid)
@@ -3044,6 +3245,9 @@ def qt_app(mode):
             super().keyReleaseEvent(e)
 
         def keyPressEvent(self, e):
+            if self.ask and e.key() == Qt.Key_Escape:
+                ask_dismiss()
+                return
             if self.topview and not self.cal:
                 c = self.kb_code(e)
                 if c is not None and not e.isAutoRepeat():
@@ -3062,6 +3266,11 @@ def qt_app(mode):
             if self.cal and e.button() == Qt.LeftButton:
                 cal_next()
                 return
+            if self.ask and e.button() == Qt.LeftButton:
+                hit = next((pid for pid in self.ask["cands"] if self.rects.get(pid) is not None and self.rects[pid].contains(pos)), None)
+                if hit:
+                    ask_answer(hit)
+                    return
             if e.button() == Qt.LeftButton and getattr(self, "gear", None) is not None and self.gear.contains(pos):
                 self.flash = ("gear", time.monotonic()); self.repaint()
                 settings()
@@ -3322,6 +3531,44 @@ def qt_app(mode):
         state["prev"] = None
         tick()
 
+    # ---- «куда вставили?»: вместо калибровки — один клик при первом подключении в неизвестный порт
+    def ask_check(s):
+        if view.ask and view.ask["dev"]["key"] not in {u["key"] for u in s.get("unmapped", [])}:
+            view.ask = None  # вынули или порт уже узнан — вопрос снимаем
+            view.update()
+        cfg = load_config()
+        if view.ask or view.cal or view.editing or not cfg.get("notify", {}).get("ask", True):
+            return
+        dismissed = state.setdefault("ask_dismissed", set())
+        lap = s.get("laptop") or {}
+        bound = set(s.get("usb_known", {}).values())
+        cands = [p["id"] for p in lap.get("ports", []) if p.get("kind") in ("usb", "usbc") and p.get("role") != "dock"
+                 and p["id"] not in bound]
+        dev = next((u for u in s.get("unmapped", []) if u["key"] not in dismissed), None)
+        if not dev or not cands:
+            return
+        view.ask = {"dev": dev, "label": dev["label"], "cands": cands}
+        if view.isVisible():
+            view.raise_(); view.update()
+        elif cfg.get("notifications", True):
+            notify(tr("ask_notify", x=dev["label"]), "ask")
+
+    def ask_answer(pid):
+        a, view.ask = view.ask, None
+        cfg = load_config()
+        for k in cal_keys([{"name": a["dev"]["name"], "key": a["dev"]["key"]}], view.s["dock"]) | {a["dev"]["key"]}:
+            cfg["usb"][k] = pid
+        mark_calibrated(cfg, view.s, "laptop")
+        save_config(cfg)
+        view.log.insert(0, time.strftime("%H:%M:%S  ") + tr("ask_bound", p=view.s["ports"][pid]["label"]))
+        state["prev"] = None
+        tick()
+
+    def ask_dismiss():
+        state.setdefault("ask_dismissed", set()).add(view.ask["dev"]["key"])
+        view.ask = None
+        view.update()
+
     def cal_step(s):
         c = view.cal
         now = scan_usb(s["dock"])[0]
@@ -3411,6 +3658,199 @@ def qt_app(mode):
         elif QMessageBox.question(view, "DockWatch", tr("up_rel", v=val, c=VERSION)) == QMessageBox.Yes:
             subprocess.Popen(["xdg-open", f"https://github.com/{REPO}/releases/latest"], stderr=subprocess.DEVNULL)
 
+    def community_ui():
+        try:
+            n, u = update_community()
+        except Exception as e:  # сеть/GitHub — показываем как есть
+            QMessageBox.warning(view, "DockWatch", tr("up_fail", e=e))
+            return
+        QMessageBox.information(view, "DockWatch", tr("comm_done", n=n, u=u))
+        state["prev"] = None
+        tick()
+
+    def share_ui(owner):
+        import urllib.parse
+        prof = view.edit_prof(owner)
+        if not prof:
+            return
+        title, body = share_text(prof, "laptops" if owner == "laptop" else "docks", load_config())
+        url = f"https://github.com/{REPO}/issues/new?" + urllib.parse.urlencode({"title": title, "body": body, "labels": "profile"})
+        if len(url) > 7000:
+            QApplication.clipboard().setText(body)
+            url = f"https://github.com/{REPO}/issues/new?" + urllib.parse.urlencode({"title": title, "body": tr("b_clip")})
+            QMessageBox.information(view, "DockWatch", tr("b_clip"))
+        else:
+            QMessageBox.information(view, "DockWatch", tr("b_share_info"))
+        subprocess.Popen(["xdg-open", url], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+
+    def port_builder():
+        """Понятный конструктор: выбрать сторону, добавлять разъёмы кнопками слева направо, двигать, переименовывать."""
+        from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QListWidget, QPushButton
+        if view.editing:
+            toggle_edit(False)
+        dlg = QDialog(view); dlg.setWindowTitle("DockWatch · " + tr("m_builder")); dlg.resize(760, 560)
+        lay = QVBoxLayout(dlg)
+        hint = QLabel(tr("b_hint")); hint.setWordWrap(True); lay.addWidget(hint)
+        top = QHBoxLayout(); lay.addLayout(top)
+        dev = QComboBox(); dev.addItem(tr("laptop"), "laptop")
+        if view.s.get("dock") and not view.s.get("dock_hidden"):
+            dev.addItem(tr("dock"), "dock")
+        side = QComboBox()
+        top.addWidget(QLabel(tr("b_device"))); top.addWidget(dev, 1); top.addWidget(QLabel(tr("b_side"))); top.addWidget(side, 2)
+        mid = QHBoxLayout(); lay.addLayout(mid, 1)
+        lst = QListWidget(); lst.setStyleSheet("font-size: 15px;"); mid.addWidget(lst, 1)
+        col = QVBoxLayout(); mid.addLayout(col)
+        btn = {k: QPushButton(tr(k)) for k in ("b_up", "b_down", "b_rename", "b_del")}
+        for b in btn.values():
+            col.addWidget(b)
+        col.addStretch(1)
+        lay.addWidget(QLabel(tr("b_add")))
+        grid = QGridLayout(); lay.addLayout(grid)
+        bottom = QHBoxLayout(); lay.addLayout(bottom)
+        share = QPushButton(tr("b_share")); done = QPushButton(tr("b_done")); done.setDefault(True)
+        bottom.addWidget(share); bottom.addStretch(1); bottom.addWidget(done)
+        SIDES = [("left", "b_left"), ("right", "b_right"), ("back", "b_back"), ("front", "b_front")]
+
+        def prof():
+            return view.edit_prof(dev.currentData())
+
+        def groups():
+            return [g for g in (prof() or {}).get("groups", []) if not g.get("bezel")]
+
+        def ports_of(gid):
+            return sorted([p_ for p_ in prof().get("ports", []) if p_.get("g") == gid], key=lambda p_: p_.get("x", 0))
+
+        def bounds(gid):
+            g = next(g for g in prof()["groups"] if g["id"] == gid)
+            a, b = 0.04, 0.96
+            if g.get("vents"):  # не ставить разъёмы на решётку
+                va, vb = g["vents"]
+                a, b = (vb + 0.04, 0.97) if va < 0.5 else (0.03, va - 0.04)
+            return a, b
+
+        def relayout(gid):
+            """Новый разъём — справа от последнего; если места нет, раздвигаем всех поровну (точные места не трогаем зря)."""
+            a, b = bounds(gid)
+            ps = ports_of(gid)
+            new = [p_ for p_ in ps if p_.get("x", 0) > 1]
+            old = [p_ for p_ in ps if p_.get("x", 0) <= 1]
+            last = max((p_["x"] for p_ in old), default=a - 0.06)
+            for p_ in new:
+                if b - last >= 0.07:
+                    last = round(min(b, last + max(0.07, (b - last) / 2)), 3); p_["x"] = last
+                else:
+                    for i, q_ in enumerate(ps):
+                        q_["x"] = round(a + (b - a) * (i + 0.5) / max(1, len(ps)), 3)
+                    break
+
+        def commit(gid=None, keep=None, layout=False):
+            if gid and layout:
+                relayout(gid)
+            view.edit_save(dev.currentData())
+            state["prev"] = None
+            tick()
+            fill_sides(keep_gid=gid)
+            if keep is not None:
+                lst.setCurrentRow(min(keep, lst.count() - 1))
+
+        def fill_sides(keep_gid=None):
+            cur = keep_gid or side.currentData()
+            side.blockSignals(True); side.clear()
+            have = set()
+            for g in groups():
+                side.addItem(pick(g.get("title", g["id"])) if not isinstance(g.get("title"), str) else g["title"], g["id"])
+                have.add(g["id"])
+            for sid, key in SIDES:
+                if dev.currentData() == "laptop" and not any(sid in h for h in have):
+                    side.addItem(tr("b_newside", x=tr(key)), "new:" + sid)
+            i = side.findData(cur)
+            side.setCurrentIndex(i if i >= 0 else 0)
+            side.blockSignals(False)
+            fill_list()
+
+        def fill_list():
+            lst.clear()
+            gid = side.currentData()
+            if not gid or gid.startswith("new:"):
+                return
+            for p_ in ports_of(gid):
+                lst.addItem(f"{p_.get('mark') or '•'}   {pick(p_.get('label', p_['id']))}   ·   {tr('kn_' + p_['kind'])}")
+
+        def side_changed():
+            gid = side.currentData()
+            if gid and gid.startswith("new:"):  # новая сторона
+                sid = gid[4:]
+                pr = prof()
+                row = {"left": 1, "right": 1, "back": 0, "front": 2}[sid]
+                pr.setdefault("groups", []).append({"id": sid, "row": row, "w": 0.5 if sid in ("left", "right") else 1.0, "height": 62,
+                                                    "title": {L: TR[dict(SIDES)[sid]][L] for L in LANGS}})
+                commit(sid)
+                return
+            fill_list()
+
+        def sel():
+            gid = side.currentData(); i = lst.currentRow()
+            ps = ports_of(gid) if gid and not gid.startswith("new:") else []
+            return gid, i, (ps[i] if 0 <= i < len(ps) else None), ps
+
+        def move(d):
+            gid, i, p_, ps = sel()
+            j = i + d
+            if p_ is None or not 0 <= j < len(ps):
+                return
+            ps[i]["x"], ps[j]["x"] = ps[j]["x"], ps[i]["x"]
+            commit(gid, j)
+
+        def rename():
+            gid, i, p_, _ = sel()
+            if p_ is None:
+                return
+            txt, ok = QInputDialog.getText(dlg, tr("m_builder"), tr("e_label"), text=pick(p_.get("label", "")))
+            if ok and txt.strip():
+                p_["label"] = txt.strip()
+                commit(gid, i)
+
+        def delete():
+            gid, i, p_, _ = sel()
+            if p_ is None:
+                return
+            prof()["ports"].remove(p_)
+            commit(gid, i)
+
+        def add(kind):
+            gid = side.currentData()
+            if not gid or gid.startswith("new:"):
+                return
+            pr = prof()
+            ids = {p_["id"] for p_ in pr.get("ports", [])}
+            n = 1
+            while f"{gid}_{kind}_{n}" in ids:
+                n += 1
+            same = sum(1 for p_ in pr.get("ports", []) if p_["kind"] == kind)
+            label = tr("kn_" + kind) + (f" {same + 1}" if kind in ("usb", "usbc") and same else "")
+            role = {"rj45": "eth", "audio": "jack", "barrel": "power", "dc": "power", "card": "card", "sdslot": "card",
+                    "dockport": "dock", "sidedock": "dock"}.get(kind)
+            mark = {"usb": "SS", "usbc": "⇆", "hdmi": "HDMI", "dp": "D▸", "minidp": "D▸", "rj45": "⊞", "audio": "🎧",
+                    "dc": "⎓", "barrel": "⎓"}.get(kind, "")
+            np_ = {"id": f"{gid}_{kind}_{n}", "kind": kind, "g": gid, "x": 1.5, "mark": mark, "label": label}
+            if role:
+                np_["role"] = role
+            if kind in ("hdmi", "dp", "minidp", "microhdmi", "vga"):
+                np_["video"] = True
+            pr.setdefault("ports", []).append(np_)
+            commit(gid, len(ports_of(gid)) - 1, layout=True)
+
+        kinds = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "rj45", "audio", "barrel", "dc", "card", "sdslot",
+                 "sim", "smartcard", "dockport", "sidedock", "led", "lock"]
+        for i, k in enumerate(kinds):
+            b = QPushButton(tr("kn_" + k)); b.clicked.connect(lambda _=False, k_=k: add(k_)); grid.addWidget(b, i // 6, i % 6)
+        btn["b_up"].clicked.connect(lambda: move(-1)); btn["b_down"].clicked.connect(lambda: move(1))
+        btn["b_rename"].clicked.connect(rename); btn["b_del"].clicked.connect(delete)
+        side.currentIndexChanged.connect(side_changed); dev.currentIndexChanged.connect(lambda: fill_sides())
+        share.clicked.connect(lambda: share_ui(dev.currentData())); done.clicked.connect(dlg.accept)
+        fill_sides()
+        dlg.exec()
+
     def make_report_ui():
         path = make_report(quiet=True)
         QMessageBox.information(view, "DockWatch", tr("report_saved", x=path))
@@ -3458,6 +3898,8 @@ def qt_app(mode):
             notify(a, cat)
         if view.cal:
             cal_step(s)
+        else:
+            ask_check(s)
         for e in ev:
             log_event(e)
         if ev:
@@ -3510,7 +3952,9 @@ def qt_app(mode):
             menu.addAction(tr("m_edit_reset"), reset_edits)
         plugin_call("menu", lambda title, fn: menu.addAction(title, fn), ctx)
         menu.addAction(tr("m_tui"), lambda: run_in_terminal("tui"))
+        menu.addAction(tr("m_builder"), port_builder)
         menu.addAction(tr("m_cal"), cal_start)
+        menu.addAction(tr("m_community"), community_ui)
         menu.addAction(tr("m_wizard"), wizard)
         menu.addAction(tr("m_update"), check_updates_ui)
         menu.addAction(tr("m_report"), make_report_ui)
@@ -3583,6 +4027,7 @@ def qt_app(mode):
         populate(menu)
         menu.aboutToShow.connect(lambda: populate(menu))
         tray.setContextMenu(menu)
+        tray.messageClicked.connect(lambda: (view.show(), view.raise_(), view.activateWindow()))
         tray.activated.connect(lambda r: (view.setVisible(not view.isVisible()), view.raise_())
                                if r == QSystemTrayIcon.Trigger else None)
         tray.show()
@@ -3629,7 +4074,7 @@ def qt_app(mode):
         else:
             view.anim_t = time.monotonic()
 
-    ctx.update({"view": view, "tray": lambda: tray, "calibrate": cal_start, "report": make_report, "wizard": wizard, "settings": settings, "app": app, "notify": notify,
+    ctx.update({"view": view, "tray": lambda: tray, "calibrate": cal_start, "report": make_report, "wizard": wizard, "settings": settings, "builder": port_builder, "app": app, "notify": notify,
                 "QtWidgets": __import__("PySide6.QtWidgets", fromlist=["x"]), "QtGui": __import__("PySide6.QtGui", fromlist=["x"]), "Qt": Qt})
     plugin_call("on_start", ctx)
     anim = QTimer()

@@ -51,6 +51,13 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   Razer, Samsung, Huawei, Xiaomi, Gigabyte, Framework, Apple.
 - **Any laptop**: without a profile DockWatch builds a layout itself from `/sys` (USB / USB-C, HDMI, LAN, jack,
   card reader, camera) and picks the brand theme; `dockwatch make-profile` saves it as JSON to refine.
+- **No calibration on most laptops**: USB-C ports are matched through the kernel's Type-C links, the rest by elimination
+  and by the firmware's side info when it agrees with the layout; ports of a known model come from its profile. When a device
+  lands in a port DockWatch does not know yet, the possible ports glow and it asks "Where did you plug it in?" — one click,
+  remembered for good (Settings → Notifications to turn the question off). Classic calibration stays in the menu.
+- **Port builder** (menu → *Port builder*): pick a side, add connectors with buttons left to right as you see them, move,
+  rename, delete — the main window updates live. *Share to the database* opens a ready GitHub issue with your layout and
+  port bindings; menu → *Update laptop & dock database* downloads new profiles without updating the app.
 - **Layout editor** (menu → *Edit layout*): drag ports along a side or to another side, right-click to change the type,
   rename, add or delete; saved to `~/.config/dockwatch/profiles`.
 - Settings button (⚙) in the bottom-right corner of the window, and next to it the **top view** button: the whole laptop
