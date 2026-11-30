@@ -2315,7 +2315,7 @@ def qt_app(mode):
         from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
         from PySide6.QtNetwork import QLocalServer, QLocalSocket
         from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient,
-                                   QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient, QTransform)
+                                   QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient, QTransform, QImage)
         from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                        QFormLayout, QHeaderView, QInputDialog, QLabel, QMenu, QMessageBox, QSpinBox, QSystemTrayIcon,
                                        QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
@@ -2880,6 +2880,19 @@ def qt_app(mode):
 
         # ---------- 3D-вид: свой маленький движок на QPainter (без OpenGL — работает и на слабых ноутах)
         def view_3d(self, q, y, W, H):
+            """Модель всегда в «родных» цветах ноутбука (ThinkPad — чёрный), даже в светлой теме интерфейса."""
+            ui = THEME["name"]
+            lap_ = self.s.get("laptop") or {}
+            mt = lap_.get("theme") if lap_.get("theme") in THEMES and lap_.get("theme") != "light" else "thinkpad"
+            if mt != ui:
+                apply_theme(mt)
+            try:
+                return self._view_3d(q, y, W, H, ui)
+            finally:
+                if mt != ui:
+                    apply_theme(ui)
+
+        def _view_3d(self, q, y, W, H, ui_theme):
             """Ноутбук в 3D: крутить мышкой, колесо — масштаб, Shift+колесо — крышка, двойной клик — сброс.
             Грани с текстурами (клавиатура, порты по бокам, экран, логотип) рисуются через проективное отображение."""
             st = self.v3
@@ -2906,14 +2919,14 @@ def qt_app(mode):
             top = top_spec(lap)
             Wm, Dm = top["size"]
             Hb = 24.0 if Wm > 345 else 21.0  # чуть толще настоящего — чтобы порты на боках было видно
-            dock = self.s.get("dock") if not self.s.get("dock_hidden") else None
-            avail_h = max(160.0, H - y - 130)
-            sc = min((W * 0.62) / (Wm * 1.25), avail_h / (Dm * 0.95 + 180)) * st["zoom"]
-            cx, cy = W / 2, y + 40 + avail_h * 0.55
+            dock = self.s.get("dock") if (self.s.get("docked") and not self.s.get("dock_hidden")) else None  # в 3D док — только когда ноут в нём
+            top_y, bot_y = y + 22, H - 112          # область 3D: между заголовком и строкой кнопок
+            avail_h = max(160.0, bot_y - top_y)
+            FIT = {"sc": 1.0, "cx": 0.0, "cy": 0.0}
             yaw, pitch = math.radians(st["yaw"]), math.radians(st["pitch"])
             cyw, syw, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
             F = 1100.0
-            yoff = 12.0 if dock else 0.0  # ноутбук стоит на доке
+            yoff = 0.0  # центрирование делает FIT
 
             def rot(v):
                 x_, y_, z_ = v
@@ -2922,9 +2935,9 @@ def qt_app(mode):
                 return (x1, y_ * cp - z1 * sp, y_ * sp + z1 * cp)
 
             def proj(v):
-                x2, y2, z2 = rot((v[0], v[1] - yoff, v[2]))
+                x2, y2, z2 = rot((v[0] - FIT.get("mx", 0), v[1] - yoff - FIT.get("my", 0), v[2] - FIT.get("mz", 0)))
                 k = F / max(60.0, F - z2)
-                return QPointF(cx + x2 * k * sc, cy - y2 * k * sc), z2
+                return QPointF(FIT["cx"] + x2 * k * FIT["sc"], FIT["cy"] - y2 * k * FIT["sc"]), z2
 
             light = (-0.35, 0.85, 0.45)
             ln = math.sqrt(sum(c * c for c in light)); light = tuple(c / ln for c in light)
@@ -2965,17 +2978,16 @@ def qt_app(mode):
                                     "back" if ("rear" in gid or "back" in gid) else "front" if "front" in gid else None)
             self.port3d = []
 
-            def side_tex(owner, side):
-                def draw(qq, w_, h_):
-                    for pt in ports.values():
-                        if pt["owner"] != owner or pt["kind"] == "led":
-                            continue
-                        if owner == "laptop" and side_of.get(pt["g"]) != side:
-                            continue
-                        c = QPointF(w_ * pt["x"], h_ / 2 + 1)
-                        self.connector(qq, pt["kind"], c, pt["busy"], 0.78 if owner == "laptop" else 0.85, pt["id"])
-                        self.port3d.append((qq.transform().map(c), pt["id"]))
-                return draw
+            def side_tex(owner, side, w_, h_):
+                sel_ = [pt for pt in ports.values() if pt["owner"] == owner and pt["kind"] != "led"
+                        and (owner != "laptop" or side_of.get(pt["g"]) == side)]
+
+                def draw(qq, w2, h2):
+                    for pt in sel_:
+                        self.connector(qq, pt["kind"], QPointF(w2 * pt["x"], h2 / 2 + 1), pt["busy"],
+                                       0.78 if owner == "laptop" else 0.85, pt["id"])
+                sig = (owner, side, THEME["name"], tuple((pt["id"], pt["busy"], pt["x"], pt["kind"]) for pt in sel_))
+                return (w_, h_, draw, sig, [(QPointF(w_ * pt["x"], h_ / 2 + 1), pt["id"]) for pt in sel_])
 
             def deck(qq, w_, h_):
                 self.draw_deck(qq, 0, 0, w_, h_, w_ / 420, top, body=False)
@@ -3017,15 +3029,70 @@ def qt_app(mode):
                 qq.restore()
 
             body_c = QColor(BODY).lighter(165) if BGC.lightness() < 100 else QColor(BODY)  # тёмный корпус на тёмном фоне — чуть светлее
+            now_ = time.monotonic()
+            deck_sig = ("deck", THEME["name"], lap.get("id"), frozenset(self.kb_down),
+                        frozenset(k for k, t in self.kb_up.items() if now_ - t < 0.18))
+            scr_sig = ("scr", time.strftime("%H:%M"), self.s["busy"], self.s["total"], self.s["docked"],
+                       tuple(pt["items"][0] for pt in ports.values() if pt["items"]))
             box(-Wm / 2, Wm / 2, 0, Hb, -Dm / 2, Dm / 2, body_c, {
-                "top": (840, 840 * Dm / Wm, deck),
-                "left": (Dm * 3, Hb * 3, side_tex("laptop", "left")), "right": (Dm * 3, Hb * 3, side_tex("laptop", "right")),
-                "back": (Wm * 3, Hb * 3, side_tex("laptop", "back")), "front": (Wm * 3, Hb * 3, side_tex("laptop", "front"))})
+                "top": (840, 840 * Dm / Wm, deck, deck_sig, []),
+                "left": side_tex("laptop", "left", Dm * 3, Hb * 3), "right": side_tex("laptop", "right", Dm * 3, Hb * 3),
+                "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hb * 3)})
             box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
-                "bottom": (900, 900 * Dm / Wm, screen), "top": (900, 900 * Dm / Wm, lid_logo)}, xf=lid_xf)
-            if dock:
-                box(-Wm / 2 - 22, Wm / 2 + 22, -yoff - 20, -yoff + 12, -Dm / 2 - 70, Dm / 2 - 60, QColor(BODY_LO).lighter(115),
-                    {"back": ((Wm + 44) * 3, 32 * 3, side_tex("dock", None))}, layer=0)  # док всегда под ноутбуком
+                "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
+                "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf)
+            if dock:  # док как настоящий (ThinkPad Basic/Pro/Ultra 40AG/AH/AJ): плита под ноутом, башня слева сзади
+                dc = QColor(BODY_LO).lighter(125) if BGC.lightness() < 100 else QColor(BODY).darker(110)
+                tw = 52.0                                  # ширина башни
+                xl, xr = -Wm / 2 - tw - 2, Wm / 2 + 6      # плита: от левого края башни до правого края ноута
+                zb, zm, zf = -Dm / 2 - 10, -Dm / 2 + Dm * 0.36, Dm / 2 - 18
+                docked = self.s.get("docked")
+
+                def dock_logo(qq, w_, h_):
+                    qq.save(); qq.translate(w_ * 0.86, h_ * 0.72); qq.rotate(-37)
+                    qq.setFont(font(30, True, True)); qq.setPen(QColor(200, 160, 60, 220))
+                    qq.drawText(QRectF(-150, -26, 300, 52), Qt.AlignCenter, "ThinkPad"); qq.restore()
+
+                def dock_rail(qq, w_, h_):  # резиновая планка на задней части
+                    qq.setPen(QPen(QColor(0, 0, 0, 160), 2)); qq.setBrush(QColor(0, 0, 0, 70))
+                    qq.drawRoundedRect(QRectF(w_ * 0.28, h_ * 0.3, w_ * 0.62, h_ * 0.45), h_ * 0.2, h_ * 0.2)
+
+                def tower_top(qq, w_, h_):  # кнопка извлечения, кнопка питания, светодиоды «в доке» и «замок»
+                    qq.setPen(QPen(QColor(0, 0, 0, 180), 2)); qq.setBrush(QColor(20, 20, 22))
+                    qq.drawRoundedRect(QRectF(w_ * 0.12, h_ * 0.52, w_ * 0.76, h_ * 0.42), 10, 10)
+                    qq.setPen(QColor(150, 150, 155)); qq.setFont(font(26)); qq.drawText(QRectF(0, h_ * 0.55, w_, h_ * 0.2), Qt.AlignCenter, "⏏")
+                    qq.setBrush(QColor(12, 12, 14)); qq.setPen(QPen(QColor(60, 60, 64), 3))
+                    qq.drawEllipse(QPointF(w_ * 0.5, h_ * 0.3), w_ * 0.13, w_ * 0.13)
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(200, 200, 205)); qq.drawEllipse(QPointF(w_ * 0.5, h_ * 0.3), 5, 5)
+                    for i, (col, on) in enumerate(((QColor(90, 160, 255), docked), (QColor(255, 120, 30), docked))):
+                        c_ = QPointF(w_ * (0.3 + 0.4 * i), h_ * 0.1)
+                        if on:
+                            g2 = QRadialGradient(c_, 26); cc_ = QColor(col); cc_.setAlpha(170); g2.setColorAt(0, cc_); cc_.setAlpha(0)
+                            g2.setColorAt(1, cc_); qq.setBrush(QBrush(g2)); qq.drawEllipse(c_, 26, 26)
+                        qq.setBrush(col if on else QColor(50, 50, 52)); qq.drawRect(QRectF(c_.x() - 6, c_.y() - 7, 12, 14))
+
+                def tower_side(qq, w_, h_):  # замок с ключом
+                    qq.setPen(QPen(QColor(70, 70, 74), 4)); qq.setBrush(QColor(15, 15, 17))
+                    qq.drawEllipse(QPointF(w_ * 0.62, h_ * 0.62), h_ * 0.2, h_ * 0.2)
+                    qq.setPen(QPen(QColor(150, 150, 155), 5)); qq.drawLine(QPointF(w_ * 0.62, h_ * 0.5), QPointF(w_ * 0.62, h_ * 0.74))
+
+                box(xl + tw, xr, -14, 0, zb, zm, dc, {"back": side_tex("dock", None, (xr - xl - tw) * 3, 14 * 3),
+                                                      "top": ((xr - xl - tw) * 3, (zm - zb) * 3, dock_rail, ("rail", THEME["name"]), [])},
+                    layer=0)
+                box(xl, xr, -14, -6, zm, zf, dc, {"top": ((xr - xl) * 3, (zf - zm) * 3, dock_logo, ("dlogo", THEME["name"]), [])},
+                    layer=0)
+                box(xl, xl + tw, -14, Hb + 6, zb, zm + 30, dc, {
+                    "top": (tw * 4, (zm + 30 - zb) * 4, tower_top, ("ttop", THEME["name"], docked), []),
+                    "left": ((zm + 30 - zb) * 4, (Hb + 20) * 4, tower_side, ("tside", THEME["name"]), [])}, layer=1)
+            # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
+            allp = [p_ for f_ in faces for p_ in f_[0]]
+            mx = sum(p_[0] for p_ in allp) / len(allp); my = sum(p_[1] for p_ in allp) / len(allp) - yoff
+            mz = sum(p_[2] for p_ in allp) / len(allp)
+            R = max(math.sqrt((p_[0] - mx) ** 2 + (p_[1] - yoff - my) ** 2 + (p_[2] - mz) ** 2) for p_ in allp)
+            FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"],
+                       cx=W / 2, cy=top_y + avail_h / 2)
+            cy = FIT["cy"]
+            q.save(); q.setClipRect(QRectF(0, top_y, W, avail_h))
             # тень на «полу»
             fy_ = (-yoff - 20.5) if dock else -0.5
             sh = [proj((x_, fy_, z_))[0] for x_, z_ in ((-Wm * 0.62, -Dm * 0.72), (Wm * 0.62, -Dm * 0.72), (Wm * 0.62, Dm * 0.68), (-Wm * 0.62, Dm * 0.68))]
@@ -3051,19 +3118,34 @@ def qt_app(mode):
                 col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)))
                 q.setPen(QPen(EDGE, 1)); q.setBrush(col); q.drawPolygon(QPolygonF(poly))
                 if tex:
-                    w_, h_, fn = tex
+                    w_, h_, fn, sig, centers = tex
                     t_ = QTransform()
                     if QTransform.quadToQuad(QPolygonF([QPointF(0, 0), QPointF(w_, 0), QPointF(w_, h_), QPointF(0, h_)]),
                                              QPolygonF(poly), t_):
+                        img = self.tex_image(sig, w_, h_, fn)  # текстура рисуется один раз и кэшируется
                         q.save(); q.setTransform(t_, True)
-                        q.setClipRect(QRectF(0, 0, w_, h_))
-                        fn(q, w_, h_)
+                        q.setRenderHint(QPainter.SmoothPixmapTransform)
+                        q.drawImage(QPointF(0, 0), img)
                         q.restore()
+                        self.port3d += [(t_.map(c), pid) for c, pid in centers]
+            q.restore()
             for c, pid in self.port3d:  # для «куда вставили?» и подсказок
                 self.rects[pid] = QRectF(c.x() - 12, c.y() - 12, 24, 24)
             q.setFont(font(11)); q.setPen(DIM)
-            q.drawText(QRectF(24, cy + avail_h * 0.45 + 6, W - 48, 18), Qt.AlignCenter, tr("v3d_hint"))
-            return cy + avail_h * 0.45 + 30
+            q.drawText(QRectF(24, bot_y + 4, W - 280, 18), Qt.AlignLeft, tr("v3d_hint"))
+            return bot_y + 26
+
+        def tex_image(self, sig, w_, h_, fn):
+            cache = self.__dict__.setdefault("texcache", {})
+            hit = cache.get(sig)
+            if hit is None:
+                img = QImage(int(w_), int(h_), QImage.Format_ARGB32_Premultiplied)
+                img.fill(Qt.transparent)
+                p2 = QPainter(img); p2.setRenderHint(QPainter.Antialiasing); fn(p2, w_, h_); p2.end()
+                if len(cache) > 40:  # старые состояния (нажатые клавиши, прошлые минуты) выбрасываем
+                    cache.clear()
+                cache[sig] = hit = img
+            return hit
 
         def tower(self, q, r):
             q.setPen(QPen(EDGE, 1.5)); q.setBrush(BODY_LO); q.drawRoundedRect(r, 6, 6)
