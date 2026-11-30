@@ -24,7 +24,7 @@ for n in (16, 22, 24, 32, 48, 64, 128, 256):
     img.save(f"{d}/dockwatch.png")
 PY
 touch ~/.local/share/icons/hicolor
-cp data/dockwatch.desktop ~/.local/share/applications/dockwatch.desktop
+sed "s|^Exec=dockwatch|Exec=$HOME/.local/bin/dockwatch|" data/dockwatch.desktop > ~/.local/share/applications/dockwatch.desktop
 command -v update-desktop-database >/dev/null && update-desktop-database ~/.local/share/applications || true
 command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true
 if command -v kpackagetool6 >/dev/null; then  # виджет для панели Plasma 6
@@ -33,7 +33,7 @@ if command -v kpackagetool6 >/dev/null; then  # виджет для панели
 fi
 if [ "$1" = "--autostart" ]; then
   mkdir -p ~/.config/autostart
-  printf '[Desktop Entry]\nType=Application\nName=DockWatch\nExec=dockwatch tray\nIcon=dockwatch\n' > ~/.config/autostart/dockwatch.desktop
+  printf '[Desktop Entry]\nType=Application\nName=DockWatch\nExec=%s tray\nIcon=dockwatch\n' "$HOME/.local/bin/dockwatch" > ~/.config/autostart/dockwatch.desktop
   echo "autostart enabled"
 fi
 echo "dockwatch installed: run 'dockwatch' or find DockWatch in the app menu."

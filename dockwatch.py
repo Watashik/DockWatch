@@ -1037,7 +1037,10 @@ def autostart(enable=None):
     if enable is True:
         os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
         with open(AUTOSTART, "w") as f:
-            f.write("[Desktop Entry]\nType=Application\nName=DockWatch\nExec=dockwatch tray\nIcon=dockwatch\n"
+            # полный путь: генератор автозапуска systemd не видит ~/.local/bin в PATH и молча пропускает запись
+            import shutil
+            exe = shutil.which("dockwatch") or os.path.realpath(__file__)
+            f.write(f"[Desktop Entry]\nType=Application\nName=DockWatch\nExec=\"{exe}\" tray\nIcon=dockwatch\n"
                     "X-GNOME-Autostart-enabled=true\nNoDisplay=false\n")
     elif enable is False and os.path.exists(AUTOSTART):
         os.remove(AUTOSTART)
