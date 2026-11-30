@@ -32,7 +32,7 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 - SD card slot, 3.5 mm jack (headphones / headset), HDMI/DP/VGA monitors (name from EDID, resolution, refresh rate
   and scale from KDE / Hyprland / wlroots / X11).
 - **Slow USB warning**: a USB 3 device that only got USB 2 speed (USB 2 port, bad cable or adapter) is marked ⚠.
-- **Alerts** (can be turned off in Settings): running hot (threshold in Settings), charger connected but the battery is
+- **Alerts** (Settings → *Notifications*: turn all notifications off — also from the tray menu — or choose which ones you get, incl. plug/unplug): running hot (threshold in Settings), charger connected but the battery is
   draining (weak adapter or cable), battery low, slow USB, laptop docked but the dock has no power.
 - Header: camera and microphones state (in use by which app, muted), F1/F4 mute LEDs, sound volume,
   battery level, wear and cycles, power profile, Wi‑Fi network, connected Bluetooth devices with battery.

@@ -224,6 +224,17 @@ TR = {
     "wz_buttons": {"uk": "Далі|Назад|Готово|Скасувати", "ru": "Далее|Назад|Готово|Отмена", "en": "Next|Back|Finish|Cancel"},
     "wz_auto": {"uk": "Авто: {x}", "ru": "Авто: {x}", "en": "Auto: {x}"},
     "wz_nodock": {"uk": "Без дока", "ru": "Без дока", "en": "No dock"},
+    "s_notif": {"uk": "Сповіщення", "ru": "Уведомления", "en": "Notifications"},
+    "s_notif_all": {"uk": "Показувати сповіщення", "ru": "Показывать уведомления", "en": "Show notifications"},
+    "n_plug": {"uk": "Під'єднання й від'єднання пристроїв", "ru": "Подключение и отключение устройств", "en": "Devices plugged in / out"},
+    "n_temp": {"uk": "Перегрів", "ru": "Перегрев", "en": "Running hot"},
+    "n_charge": {"uk": "Зарядка під'єднана, а батарея сідає", "ru": "Зарядка подключена, а батарея садится",
+                 "en": "Charger connected but battery draining"},
+    "n_battery": {"uk": "Низький заряд батареї", "ru": "Низкий заряд батареи", "en": "Low battery"},
+    "n_slow_usb": {"uk": "Повільний USB (USB 3 як USB 2)", "ru": "Медленный USB (USB 3 как USB 2)", "en": "Slow USB (USB 3 at USB 2 speed)"},
+    "n_dock": {"uk": "Док без живлення", "ru": "Док без питания", "en": "Dock without power"},
+    "n_forgot": {"uk": "«Не забудьте флешку»", "ru": "«Не забудьте флешку»", "en": "“Don't forget your drive”"},
+    "n_calibration": {"uk": "Калібрування завершено", "ru": "Калибровка завершена", "en": "Calibration finished"},
     "s_follow": {"uk": "Світла/темна тема разом із системою", "ru": "Светлая/тёмная тема вместе с системой",
                  "en": "Light/dark theme follows the system"},
     "s_plug": {"uk": "Анімація штекера при під'єднанні (тест)", "ru": "Анимация штекера при подключении (тест)",
@@ -333,6 +344,8 @@ def load_config():
     cfg.setdefault("sound", True)
     cfg.setdefault("alerts", True)
     cfg.setdefault("follow_system", False)
+    cfg.setdefault("notifications", True)
+    cfg.setdefault("notify", {})
     cfg.setdefault("plug_anim", False)
     cfg.setdefault("alert_temp", 90)
     cfg.setdefault("theme", "auto")
@@ -1449,7 +1462,7 @@ def snapshot(cfg=None):
 
 
 def alerts(s, prev, st, cfg):
-    """Предупреждения по правилам; st — память между тиками (чтобы не повторять одно и то же)."""
+    """Предупреждения по правилам: [(категория, текст)]; st — память между тиками (чтобы не повторять одно и то же)."""
     if not cfg.get("alerts", True) or prev is None:
         return []
     out, now = [], s["ts"]
@@ -1458,7 +1471,7 @@ def alerts(s, prev, st, cfg):
     hot = max(temps.items(), key=lambda kv: kv[1], default=None)
     if hot and hot[1] >= limit and not st.get("hot"):
         st["hot"] = True
-        out.append(tr("al_temp", x="GPU" if hot[0] == "dGPU" else hot[0], t=hot[1]))
+        out.append(("temp", tr("al_temp", x="GPU" if hot[0] == "dGPU" else hot[0], t=hot[1])))
     elif not hot or hot[1] < limit - 5:
         st["hot"] = False
     pw = s.get("power") or {}
@@ -1466,26 +1479,26 @@ def alerts(s, prev, st, cfg):
         st.setdefault("drain_since", now)
         if now - st["drain_since"] > 60 and not st.get("drain_told"):
             st["drain_told"] = True
-            out.append(tr("al_charge"))
+            out.append(("charge", tr("al_charge")))
     else:
         st.pop("drain_since", None); st["drain_told"] = False
     pct = int(pw["pct"]) if str(pw.get("pct", "")).isdigit() else 100
     if not pw.get("ac") and pct <= 15:
         if not st.get("low_told"):
             st["low_told"] = True
-            out.append(tr("al_bat", p=pct))
+            out.append(("battery", tr("al_bat", p=pct)))
     else:
         st["low_told"] = False
     told = st.setdefault("slow", set())
     for k, nm in s.get("slow_usb", []):
         if k not in told:
             told.add(k)
-            out.append(tr("al_slow", x=nm))
+            out.append(("slow_usb", tr("al_slow", x=nm)))
     if s.get("dock_nopower"):
         st.setdefault("nopower_since", now)
         if now - st["nopower_since"] > 15 and not st.get("nopower_told"):  # не сразу: зарядка включается не мгновенно
             st["nopower_told"] = True
-            out.append(tr("al_dock"))
+            out.append(("dock", tr("al_dock")))
     else:
         st.pop("nopower_since", None); st["nopower_told"] = False
     return out
@@ -1522,6 +1535,9 @@ def maker_of(laptop):
     words = re.findall(r"[a-z\-]+", (laptop.get("name", "") + " " + rd("/sys/class/dmi/id/sys_vendor") if laptop.get("auto")
                                       else laptop.get("name", "")).lower())
     return next((m for k, m in MAKERS if k in words), "")
+
+
+NOTIFY_CATS = ("plug", "temp", "charge", "battery", "slow_usb", "dock", "forgot", "calibration")
 
 
 def system_dark():
@@ -3118,7 +3134,11 @@ def qt_app(mode):
     tray = None
     ctx = {}  # передаётся плагинам; заполняется ниже, когда всё создано
 
-    def notify(text):
+    def notify(text, cat=None):
+        """Всплывающее уведомление, если оно включено (общий выключатель + по категориям)."""
+        cfg_ = load_config()
+        if cat and (not cfg_.get("notifications", True) or not cfg_.get("notify", {}).get(cat, True)):
+            return
         if tray:
             tray.showMessage("dockwatch", text, QSystemTrayIcon.Information, 5000)
         else:
@@ -3172,9 +3192,16 @@ def qt_app(mode):
         for opt, key in opts:
             c = QCheckBox(tr(key)); c.setChecked(bool(cfg.get(opt))); form.addRow(c); checks[opt] = c
         auto = QCheckBox(tr("m_autostart")); auto.setChecked(autostart()); form.addRow(auto)
-        al = QCheckBox(tr("s_alerts")); al.setChecked(bool(cfg.get("alerts", True))); form.addRow(al); checks["alerts"] = al
-        atemp = QSpinBox(); atemp.setRange(60, 105); atemp.setValue(int(cfg.get("alert_temp", 90))); form.addRow(tr("s_alert_temp"), atemp)
         tabs.addTab(gen, tr("s_general"))
+        # уведомления: общий выключатель и что именно присылать
+        ntab = QWidget(); nform = QFormLayout(ntab)
+        nall = QCheckBox(tr("s_notif_all")); nall.setChecked(bool(cfg.get("notifications", True))); nform.addRow(nall)
+        ncats = {}
+        for cat in NOTIFY_CATS:
+            c = QCheckBox(tr(f"n_{cat}")); c.setChecked(bool(cfg.get("notify", {}).get(cat, True))); nform.addRow(c); ncats[cat] = c
+            c.setEnabled(nall.isChecked()); nall.toggled.connect(c.setEnabled)
+        atemp = QSpinBox(); atemp.setRange(60, 105); atemp.setValue(int(cfg.get("alert_temp", 90))); nform.addRow(tr("s_alert_temp"), atemp)
+        tabs.addTab(ntab, tr("s_notif"))
         # порты
         ports = [(pid, p) for pid, p in view.s["ports"].items()]
         pt = QTableWidget(len(ports), 2); pt.setHorizontalHeaderLabels([tr("s_port"), tr("s_name")])
@@ -3202,6 +3229,9 @@ def qt_app(mode):
         for opt, c in checks.items():
             cfg[opt] = c.isChecked()
         cfg["alert_temp"] = atemp.value()
+        cfg["notifications"] = nall.isChecked()
+        cfg["notify"] = {cat: c.isChecked() for cat, c in ncats.items()}
+        cfg["alerts"] = True  # правила считаются всегда (события в журнале), отключаются только уведомления
         cfg["theme"] = theme.currentData(); cfg["ui_scale"] = round(scale.value(), 2)
         for i, (pid, _) in enumerate(ports):
             v = (pt.item(i, 1).text() if pt.item(i, 1) else "").strip()
@@ -3238,7 +3268,7 @@ def qt_app(mode):
     def cal_stop():
         c, view.cal = view.cal, None
         if c is not None:
-            notify(tr("cal_finished", n=c["bound"]))
+            notify(tr("cal_finished", n=c["bound"]), "calibration")
         state["prev"] = None
         tick()
 
@@ -3294,7 +3324,7 @@ def qt_app(mode):
         # 4. готово
         p4 = QWizardPage(); p4.setTitle(tr("wz_done")); f4 = QFormLayout(p4)
         auto = QCheckBox(tr("m_autostart")); auto.setChecked(autostart() or not cfg.get("setup_done")); f4.addRow(auto)
-        al = QCheckBox(tr("s_alerts")); al.setChecked(bool(cfg.get("alerts", True))); f4.addRow(al)
+        al = QCheckBox(tr("s_notif_all")); al.setChecked(bool(cfg.get("notifications", True))); f4.addRow(al)
         cal = QCheckBox(tr("wz_cal")); cal.setChecked(not cfg.get("calibrated")); f4.addRow(cal)
         for pg in (p1, p2, p3, p4):
             wz.addPage(pg)
@@ -3303,7 +3333,7 @@ def qt_app(mode):
         cfg["setup_done"] = True
         if ok:
             cfg.update(theme=theme.currentData(), follow_system=follow.isChecked(), laptop_choice=lap.currentData(),
-                       dock_choice=dk.currentData(), alerts=al.isChecked())
+                       dock_choice=dk.currentData(), notifications=al.isChecked())
         save_config(cfg)
         if not ok:
             return
@@ -3371,11 +3401,11 @@ def qt_app(mode):
         state["prev"] = s
         view.update_state(s, ev)
         plugin_call("on_tick", s, ev, ctx)
-        for a in alerts(s, prev, state.setdefault("alerts", {}), load_config()):
+        for cat, a in alerts(s, prev, state.setdefault("alerts", {}), load_config()):
             log_event(a)
             view.log.insert(0, time.strftime("%H:%M:%S  ") + a)
             view.refresh_events()
-            notify(a)
+            notify(a, cat)
         if view.cal:
             cal_step(s)
         for e in ev:
@@ -3390,12 +3420,14 @@ def qt_app(mode):
         if prev and ((prev["docked"] and not s["docked"]) or (not prev.get("lid_closed") and s.get("lid_closed"))):
             left = [pt["label"] for pt in prev["ports"].values() if any(mounted(d) for d in pt.get("disks", []))]
             if left:
-                notify(tr("forgot", x=", ".join(left)))
+                notify(tr("forgot", x=", ".join(left)), "forgot")
         if tray:
             tray.setIcon(tray_icon(s["busy"], s["docked"]))
             tray.setToolTip(f"dockwatch · {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}")
-            for e in ev[:3]:
-                tray.showMessage("dockwatch", e, QSystemTrayIcon.Information, 4000)
+            ncfg = load_config()
+            if ncfg.get("notifications", True) and ncfg.get("notify", {}).get("plug", True):
+                for e in ev[:3]:
+                    tray.showMessage("dockwatch", e, QSystemTrayIcon.Information, 4000)
         if s["ts"] - state.get("theme_ts", 0) > 10:
             state["theme_ts"] = s["ts"]
             theme_sync()
@@ -3421,6 +3453,9 @@ def qt_app(mode):
         if not in_window:
             menu.addAction(tr("m_show"), lambda: (view.show(), view.raise_(), view.activateWindow()))
         menu.addAction(tr("m_settings"), settings)
+        na = menu.addAction(tr("s_notif_all"))  # быстрый выключатель уведомлений
+        na.setCheckable(True); na.setChecked(bool(cfg.get("notifications", True)))
+        na.toggled.connect(lambda on: apply(notifications=on))
         menu.addAction(tr("m_edit_done") if view.editing else tr("m_edit"), lambda: toggle_edit(not view.editing))
         if any(p_ and p_.get("user") for p_ in (view.s.get("laptop"), view.s.get("dock"))):
             menu.addAction(tr("m_edit_reset"), reset_edits)
@@ -3545,7 +3580,7 @@ def qt_app(mode):
         else:
             view.anim_t = time.monotonic()
 
-    ctx.update({"view": view, "tray": lambda: tray, "calibrate": cal_start, "report": make_report, "wizard": wizard, "app": app, "notify": notify,
+    ctx.update({"view": view, "tray": lambda: tray, "calibrate": cal_start, "report": make_report, "wizard": wizard, "settings": settings, "app": app, "notify": notify,
                 "QtWidgets": __import__("PySide6.QtWidgets", fromlist=["x"]), "QtGui": __import__("PySide6.QtGui", fromlist=["x"]), "Qt": Qt})
     plugin_call("on_start", ctx)
     anim = QTimer()
