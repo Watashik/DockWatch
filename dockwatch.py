@@ -275,6 +275,14 @@ TR = {
     "cal_banner": {"uk": "Калібрування {i}/{n}: вставте будь-який USB-пристрій у підсвічений порт «{p}» · клік — пропустити · Esc — вийти",
                    "ru": "Калибровка {i}/{n}: вставьте любое USB-устройство в подсвеченный порт «{p}» · клик — пропустить · Esc — выйти",
                    "en": "Calibration {i}/{n}: plug any USB device into the highlighted port “{p}” · click — skip · Esc — quit"},
+    "cal_hint": {"uk": "Калібруються лише USB і USB-C. Живлення, LAN, HDMI і навушники визначаються самі.",
+                 "ru": "Калибруются только USB и USB-C. Питание, LAN, HDMI и наушники определяются сами.",
+                 "en": "Only USB and USB-C need calibration. Power, LAN, HDMI and the jack are detected by themselves."},
+    "cal_hint_wait": {"uk": "Нічого не видно? Потрібен пристрій із даними (флешка, миша, телефон) і кабель з даними — кабель від зарядки часто лише живить.",
+                      "ru": "Ничего не видно? Нужно устройство с данными (флешка, мышь, телефон) и кабель с данными — кабель от зарядки часто только питает.",
+                      "en": "Nothing detected? Use a device with data (drive, mouse, phone) and a data cable — charger cables often carry power only."},
+    "cal_auto": {"uk": "🎯 {p} — прив'язано автоматично (останній вільний порт)", "ru": "🎯 {p} — привязан автоматически (последний свободный порт)",
+                 "en": "🎯 {p} — bound automatically (the last free port)"},
     "cal_bound": {"uk": "🎯 {p} — прив'язано", "ru": "🎯 {p} — привязан", "en": "🎯 {p} — bound"},
     "cal_finished": {"uk": "🎯 Калібрування завершено: прив'язано {n}", "ru": "🎯 Калибровка завершена: привязано {n}",
                      "en": "🎯 Calibration finished: {n} bound"},
@@ -1819,6 +1827,36 @@ def cal_keys(new, dock):
     return keys
 
 
+def cal_autofill(cfg, s):
+    """Если остался ровно один непривязанный USB-разъём ноутбука и ровно один свободный системный порт
+    (с парой USB 2/USB 3) — это он: привязываем без устройства (например, USB-C, когда нет кабеля с данными)."""
+    if s.get("docked"):
+        return None
+    lap = [pid for pid, p in s["ports"].items() if p["owner"] == "laptop" and p["kind"] in ("usb", "usbc")]
+    free = [pid for pid in lap if pid not in set(cfg["usb"].values())]
+    groups, seen = [], set()
+    for p in sorted(glob.glob("/sys/bus/usb/devices/usb*/*-0:1.0/usb*-port*")):
+        if rd(p + "/connect_type") != "hotplug":
+            continue
+        def key(path):
+            n = os.path.basename(path)  # usb3-port2 → lap:3-2
+            return f"lap:{n[3:n.index('-')]}-{n.rsplit('port', 1)[1]}"
+        k = key(p)
+        if k in seen:
+            continue
+        g = {k}
+        if os.path.exists(p + "/peer"):
+            g.add(key(os.path.realpath(p + "/peer")))
+        seen |= g
+        groups.append(g)
+    free_g = [g for g in groups if not (g & set(cfg["usb"]))]
+    if len(free) == 1 and len(free_g) == 1:
+        for k in free_g[0]:
+            cfg["usb"][k] = free[0]
+        return free[0]
+    return None
+
+
 def calibrate():
     cfg = load_config()
     print(tr("cal_intro"))
@@ -1861,6 +1899,9 @@ def calibrate():
             for c in conn:
                 cfg["video"][outs[c]["mst"] or c] = ans
             print("  ✔", ", ".join(conn), "→", ans)
+    auto = cal_autofill(cfg, s)
+    if auto:
+        print("✔", tr("cal_auto", p=s["ports"][auto]["label"]))
     save_config(cfg)
     print(tr("cal_saved", f=CONFIG))
 
@@ -2775,6 +2816,9 @@ def qt_app(mode):
                 lab = self.s["ports"].get(pid, {}).get("label", pid)
                 q.drawText(QRectF(24, H - 66, W - 110, 18), Qt.AlignLeft,
                            tr("cal_banner", i=self.cal["i"] + 1, n=len(self.cal["queue"]), p=lab))
+                q.setFont(font(11)); q.setPen(DIM)
+                hint = tr("cal_hint_wait") if time.monotonic() - self.cal.get("t0", time.monotonic()) > 12 else tr("cal_hint")
+                q.drawText(QRectF(24, H - 86, W - 110, 18), Qt.AlignLeft, hint)
             # connected / events — в той же центральной колонке, что и схема
             if not self.topview:  # в виде сверху списки — во всплывающих окнах
                 q.save(); q.translate(off, 0); W_full, W = W, CW
@@ -3254,12 +3298,13 @@ def qt_app(mode):
         q = [pid for pid, p in view.s["ports"].items() if p["kind"] in ("usb", "usbc")]
         if not q:
             return
-        view.cal = {"queue": q, "i": 0, "bound": 0, "before": {d["name"] for d in scan_usb(view.s["dock"])[0]}, "seen": None}
+        view.cal = {"queue": q, "i": 0, "bound": 0, "before": {d["name"] for d in scan_usb(view.s["dock"])[0]}, "seen": None,
+                    "t0": time.monotonic()}
         view.show(); view.raise_(); view.activateWindow(); view.setFocus(); view.update()
 
     def cal_next():
         c = view.cal
-        c["i"] += 1; c["seen"] = None
+        c["i"] += 1; c["seen"] = None; c["t0"] = time.monotonic()
         c["before"] = {d["name"] for d in scan_usb(view.s["dock"])[0]}
         if c["i"] >= len(c["queue"]):
             cal_stop()
@@ -3268,6 +3313,11 @@ def qt_app(mode):
     def cal_stop():
         c, view.cal = view.cal, None
         if c is not None:
+            cfg = load_config()
+            auto = cal_autofill(cfg, view.s)
+            if auto:
+                save_config(cfg); c["bound"] += 1
+                view.log.insert(0, time.strftime("%H:%M:%S  ") + tr("cal_auto", p=view.s["ports"][auto]["label"]))
             notify(tr("cal_finished", n=c["bound"]), "calibration")
         state["prev"] = None
         tick()
@@ -3441,8 +3491,7 @@ def qt_app(mode):
         cfg.update(kw)
         save_config(cfg)
         if "lang" in kw:
-            LANG = kw["lang"]
-            view.log = []
+            LANG = kw["lang"]  # журнал событий не трогаем — он уже записан на прежнем языке
         state["prev"] = None  # смена языка/профиля — не событие подключения
         tick()
 
