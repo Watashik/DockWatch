@@ -917,13 +917,60 @@ def mirror_screen():
         _MIR["t"] = time.monotonic(); _MIR["busy"] = False
 
 
+_IPH = {"busy": set(), "failed": {}}
+
+
 def internals_photo(lap):
-    """Фото внутренностей для рентгена: ~/.config/dockwatch/internals/<id профиля>.jpg|png (вид сверху, задняя часть сверху)."""
+    """Фото внутренностей для рентгена: ~/.config/dockwatch/internals/<id>.jpg (своё), иначе скачанное по ссылке из профиля
+    ("top" → "xray" → "url", с обрезкой "crop" и зеркалом "mirror": снимок снизу → вид сверху). В репозиторий фото не кладём."""
+    lid = (lap or {}).get("id", "")
     for ext in ("jpg", "jpeg", "png", "webp"):
-        f = os.path.join(CONFIG_DIR, "internals", f"{(lap or {}).get('id', '')}.{ext}")
+        f = os.path.join(CONFIG_DIR, "internals", f"{lid}.{ext}")
         if os.path.isfile(f):
             return f
+    xr = ((lap or {}).get("top") or {}).get("xray") or {}
+    if not xr.get("url"):
+        return ""
+    cache = os.path.join(CONFIG_DIR, "internals", "cache", f"{lid}.jpg")
+    if os.path.isfile(cache):
+        return cache
+    if lid not in _IPH["busy"] and time.monotonic() - _IPH["failed"].get(lid, -1e9) > 300:  # после ошибки — повтор через 5 мин
+        _IPH["busy"].add(lid)
+        import threading
+
+        def fetch():
+            import urllib.request
+            try:
+                req = urllib.request.Request(xr["url"], headers={"User-Agent": "Mozilla/5.0 dockwatch"})
+                data = b""
+                for _ in range(3):  # медленная сеть — несколько попыток
+                    try:
+                        data = urllib.request.urlopen(req, timeout=45).read()
+                        break
+                    except OSError:
+                        time.sleep(2)
+                from PySide6.QtGui import QImage
+                img = QImage.fromData(data)
+                if img.isNull():
+                    raise ValueError("bad image")
+                if xr.get("crop"):
+                    l_, t_, r_, b_ = xr["crop"]
+                    img = img.copy(l_, t_, r_ - l_, b_ - t_)
+                if xr.get("mirror"):
+                    img = img.mirrored(True, False)
+                os.makedirs(os.path.dirname(cache), exist_ok=True)
+                img.save(cache + ".tmp.jpg", "JPG", 90)
+                os.replace(cache + ".tmp.jpg", cache)
+            except Exception:
+                _IPH["failed"][lid] = time.monotonic()
+            finally:
+                _IPH["busy"].discard(lid)
+        threading.Thread(target=fetch, daemon=True).start()
     return ""
+
+
+XRAY_L14 = {"cpu": [0.375, 0.235], "ram": [[0.42, 0.325, 0.64, 0.45], [0.13, 0.325, 0.36, 0.45]], "ssd": [0.64, 0.64, 0.92, 0.80],
+            "battery": [0.08, 0.48, 0.60, 0.95], "fans": [[0.805, 0.35, 0.108]]}
 
 
 _WP = {"t": -99.0, "path": ""}
@@ -3426,7 +3473,9 @@ def qt_app(mode):
 
             def heat(t):
                 return QColor(80, 160, 255) if t < 50 else QColor(255, 170, 60) if t < 70 else QColor(255, 70, 50)
-            fan_c = (W_(0.805), Z_(0.35), Wm * 0.108)  # по фото L14 без крышки  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
+            XR = {**XRAY_L14, **(top.get("xray") or {})}
+            fans_c = [(W_(f_[0]), Z_(f_[1]), Wm * f_[2]) for f_ in XR["fans"]]
+            fan_c = fans_c[0]  # по фото L14 без крышки  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
             if self.xray:
                 # внутренности — одна плоская «рентген-карта» внутри корпуса (без мерцания пересекающихся коробок);
                 # раскладка с фото L14 Gen 1 снизу (отражено): плата сзади, батарея спереди слева, SSD спереди справа
@@ -3452,13 +3501,18 @@ def qt_app(mode):
                         if not img_.isNull():
                             qq.drawImage(QRectF(0, 0, w_, h_), img_)
                         qq.setPen(Qt.NoPen); qq.setBrush(QColor(0, 0, 0, 105)); qq.drawRect(QRectF(0, 0, w_, h_))
-                        if slots and slots[0]:
-                            qq.setBrush(QColor(90, 235, 140, 95)); qq.drawRect(R_(0.42, 0.325, 0.42 + 0.22 * mfr, 0.45))
-                        qq.setBrush(QColor(90, 160, 255, 95)); qq.drawRect(R_(0.64, 0.64, 0.64 + 0.28 * dfr, 0.80))
-                        fb = QColor(bc); fb.setAlpha(80); qq.setBrush(fb); qq.drawRect(R_(0.08, 0.48, 0.08 + 0.52 * pct / 100, 0.95))
-                        g3 = QRadialGradient(R_(0.27, 0.17, 0.48, 0.30).center(), w_ * 0.12)
+                        for k_, rr_ in enumerate(XR["ram"]):                                    # заполнение памяти по слотам
+                            if k_ < len(slots) and slots[k_]:
+                                qq.setBrush(QColor(90, 235, 140, 95))
+                                qq.drawRect(R_(rr_[0], rr_[1], rr_[0] + (rr_[2] - rr_[0]) * mfr, rr_[3]))
+                        sd_ = XR["ssd"]; qq.setBrush(QColor(90, 160, 255, 95))
+                        qq.drawRect(R_(sd_[0], sd_[1], sd_[0] + (sd_[2] - sd_[0]) * dfr, sd_[3]))
+                        bt_ = XR["battery"]; fb = QColor(bc); fb.setAlpha(80); qq.setBrush(fb)
+                        qq.drawRect(R_(bt_[0], bt_[1], bt_[0] + (bt_[2] - bt_[0]) * pct / 100, bt_[3]))
+                        cu_, cv_ = XR["cpu"]
+                        g3 = QRadialGradient(QPointF(w_ * cu_, h_ * cv_), w_ * 0.12)
                         c3 = QColor(cc); c3.setAlpha(150); g3.setColorAt(0, c3); c3.setAlpha(0); g3.setColorAt(1, c3)
-                        qq.setBrush(QBrush(g3)); qq.drawEllipse(R_(0.25, 0.12, 0.50, 0.35))       # тепло над процессором
+                        qq.setBrush(QBrush(g3)); qq.drawEllipse(QPointF(w_ * cu_, h_ * cv_), w_ * 0.12, w_ * 0.12)  # тепло над CPU
                         return
                     # ---- рисованная карта (если фото нет), раскладка и вид — по фото L14 Gen 1 без крышки
                     qq.setPen(QPen(QColor(70, 150, 100, 160), 2)); qq.setBrush(QColor(25, 70, 45, 130))
@@ -3529,29 +3583,31 @@ def qt_app(mode):
                               (TW, TH, xray_map, xsig, []), 0, False, "laptop"))
                 faces.append(([(W_(0), yp, Z_(1)), (W_(1), yp, Z_(1)), (W_(1), yp, Z_(0)), (W_(0), yp, Z_(0))], (0, -1, 0), QColor(0, 0, 0, 0),
                               (TW, TH, xray_map_below, xsig + ("below",), []), 0, False, "laptop"))
-                labels.append(((W_(0.375), yp, Z_(0.235)), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
+                labels.append(((W_(XR["cpu"][0]), yp, Z_(XR["cpu"][1])), f"{tr('x_cpu')} {tcpu:.0f}°C · {sysd.get('cpu', 0)}%", cc))
                 if sysd.get("mem_total"):
-                    labels.append(((W_(0.53), yp, Z_(0.40)), f"{tr('x_ram')} {sysd['mem_used'] / 2**30:.1f} / {sysd['mem_total'] / 2**30:.1f} ГБ",
+                    r0_ = XR["ram"][0]
+                    labels.append(((W_((r0_[0] + r0_[2]) / 2), yp, Z_((r0_[1] + r0_[3]) / 2)), f"{tr('x_ram')} {sysd['mem_used'] / 2**30:.1f} / {sysd['mem_total'] / 2**30:.1f} ГБ",
                                    QColor(120, 230, 150)))
                 if sysd.get("disk_total"):
-                    labels.append(((W_(0.78), yp, Z_(0.715)), f"{tr('x_ssd')} {sysd['disk_used'] / 2**30:.0f} / {sysd['disk_total'] / 2**30:.0f} ГБ",
+                    labels.append(((W_((XR["ssd"][0] + XR["ssd"][2]) / 2), yp, Z_((XR["ssd"][1] + XR["ssd"][3]) / 2)), f"{tr('x_ssd')} {sysd['disk_used'] / 2**30:.0f} / {sysd['disk_total'] / 2**30:.0f} ГБ",
                                    QColor(130, 180, 255)))
-                labels.append(((W_(0.34), yp, Z_(0.72)), f"{tr('x_bat')} {pct}%" + (" ⚡" if pw_.get("ac") else ""), bc))
-                labels.append(((fan_c[0], yp + 2, fan_c[1]), f"{tr('x_fan')} {rpm} {tr('rpm')}", QColor(200, 200, 210)))
+                labels.append(((W_((XR["battery"][0] + XR["battery"][2]) / 2), yp, Z_((XR["battery"][1] + XR["battery"][3]) / 2)), f"{tr('x_bat')} {pct}%" + (" ⚡" if pw_.get("ac") else ""), bc))
+                fl_ = (self.s.get("sensors") or {}).get("fans") or []
+                for i_, fc_ in enumerate(fans_c):
+                    rp_ = fl_[i_] if i_ < len(fl_) else rpm
+                    labels.append(((fc_[0], yp + 2, fc_[1]), f"{tr('x_fan')} {rp_} {tr('rpm')}", QColor(200, 200, 210)))
                 self.fan_a = (self.fan_a + (rpm / 600.0) * 360 * dt) % 360  # видимая скорость, без стробоскопа
 
             def extra_draw(pj):
                 """Вентилятор в рентгене: диск с лопастями, крутится со скоростью кулера."""
                 if not self.xray:
                     return []
-                fx, fz, fr_ = fan_c
-
                 pj0 = pj
 
                 def pj(v):  # noqa: F811 — вентилятор наклоняется вместе с ноутбуком
                     return pj0(tl(v))
 
-                def paint_fan(qq):  # крыльчатка «улитки»: много изогнутых лопастей и ступица с наклейкой
+                def paint_fan(qq, fx, fz, fr_):  # крыльчатка «улитки»: много изогнутых лопастей и ступица с наклейкой
                     ring = [pj((fx + fr_ * math.cos(a_), 6, fz + fr_ * math.sin(a_)))[0] for a_ in [i * math.pi / 16 for i in range(32)]]
                     qq.setPen(QPen(QColor(90, 90, 98, 220), 1.2)); qq.setBrush(QColor(12, 12, 14, 150)); qq.drawPolygon(QPolygonF(ring))
                     ctr = pj((fx, 6, fz))[0]
@@ -3566,7 +3622,8 @@ def qt_app(mode):
                     qq.setPen(QPen(QColor(60, 60, 66), 1)); qq.setBrush(QColor(28, 28, 32)); qq.drawPolygon(QPolygonF(hub))
                     lab = [pj((fx + fr_ * 0.22 * math.cos(a_), 6.6, fz + fr_ * 0.22 * math.sin(a_)))[0] for a_ in [i * math.pi / 8 for i in range(16)]]
                     qq.setPen(Qt.NoPen); qq.setBrush(QColor(55, 55, 62)); qq.drawPolygon(QPolygonF(lab))
-                return [("laptop", 0.5, pj((fx, 6, fz))[1], paint_fan, None, 1, None, False)]
+                return [("laptop", 0.5, pj((fx, 6, fz))[1], (lambda qq, a=fx, b=fz, c=fr_: paint_fan(qq, a, b, c)), None, 1, None, False)
+                        for fx, fz, fr_ in fans_c]
             # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
             if tilt_a:  # наклон ноутбука в доке
                 faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True)) + tuple(f_[2:])) if f_[6] in ("laptop", "lid") else f_ for f_ in faces]

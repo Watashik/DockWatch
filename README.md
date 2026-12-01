@@ -66,6 +66,9 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 - **X-ray in 3D** (X): internals with live data — CPU temperature/load, RAM modules (from udev, no root) and usage, SSD usage,
   battery charge, the real cooling layout with a spinning fan. Put a top-view photo of your laptop's internals (rear at the top)
   at `~/.config/dockwatch/internals/<profile-id>.jpg` and the x-ray shows the photo with the live data on top.
+  Profiles can also point to a public teardown photo (`"top": {"xray": {"url", "crop", "mirror", "cpu", "ram", "ssd",
+  "battery", "fans"}}`) — it is downloaded on first use into `~/.config/dockwatch/internals/cache/` (never committed to the
+  repository); IdeaPad Gaming 3 15ACH6 and Acer Nitro V 15 use LaptopMedia photos, EliteBook 1040 G3 a Notebookcheck one.
 - **3D view** (cube button): the laptop in 3D with its real keyboard, ports on their real sides (busy ones glow), an opening lid
   with a live mini dashboard on the screen and the dock behind it. Drag to rotate (with inertia), wheel to zoom, Shift+wheel
   for the lid, double-click to reset, hover a port for its devices; keys light up as you press them. Pure QPainter — no OpenGL.
