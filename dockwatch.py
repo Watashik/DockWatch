@@ -3217,7 +3217,7 @@ def qt_app(mode):
                 "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hb * 3)}, shell=True)
             box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
                 "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
-                "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf, shell=True)
+                "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf, shell=True, group="lid")
             tilt_a = 0.0  # в доке ноутбук лежит с наклоном: зад поднят толстой частью дока, перёд — на тонкой плите
 
             def tl(v, normal=False):
@@ -3239,7 +3239,7 @@ def qt_app(mode):
                 hb = hpb - (hpb - hpf) * 10 / 130                 # подъём задней кромки ноутбука
                 tilt_a = math.atan2(hb, Dm)                       # перёд ноутбука лежит на столе
                 tw = 72.0
-                xt0, xt1 = xp0 - tw, xp0
+                xt0, xt1 = xp0 - tw - 2, xp0 - 2   # зазор, чтобы башня и ноутбук не пересекались
                 xl, xr = xt0, xp1
                 zb = zpb - 15; zt = zb + 122
                 z1, z2 = zb + 122 * 0.56, zb + 122 * 0.86          # блок питания | слайдер | передняя ступенька
@@ -3483,7 +3483,7 @@ def qt_app(mode):
                 return [("laptop", 0.5, pj((fx, 6, fz))[1], paint_fan, None, 1, None, False)]
             # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
             if tilt_a:  # наклон ноутбука в доке
-                faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True)) + tuple(f_[2:])) if f_[6] == "laptop" else f_ for f_ in faces]
+                faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True)) + tuple(f_[2:])) if f_[6] in ("laptop", "lid") else f_ for f_ in faces]
                 labels[:] = [(tl(p3), t_, c_) for p3, t_, c_ in labels]
             allp = [p_ for f_ in faces[:n_core] if f_[4] != 0.5 for p_ in f_[0]]
             mx = sum(p_[0] for p_ in allp) / len(allp); my = sum(p_[1] for p_ in allp) / len(allp) - yoff
@@ -3604,8 +3604,41 @@ def qt_app(mode):
                 for p_ in f_[0]:
                     gz.setdefault(f_[6], []).append(rot((p_[0] - FIT["mx"], p_[1] - FIT["my"], p_[2] - FIT["mz"]))[2])
             gz = {k: sum(v) / len(v) for k, v in gz.items()}
-            if "dock" in gz:  # плита дока лежит ПОД ноутбуком: сверху — рисуем её первой, снизу — последней
-                gz["dock"] = -1e9 if 0 < self.v3["pitch"] < 180 else 1e9
+            # порядок объектов: если их габариты разделены по оси X/Y/Z — сначала тот, что дальше от камеры
+            # (надёжнее сравнения центров, из-за которого док «просвечивал» при наклоне)
+            import functools
+            bb = {}
+            for f_ in faces:
+                for p_ in f_[0]:
+                    b_ = bb.setdefault(f_[6], [list(p_), list(p_)])
+                    for k in range(3):
+                        b_[0][k] = min(b_[0][k], p_[k]); b_[1][k] = max(b_[1][k], p_[k])
+            x2, y2, z2 = 0.0, 0.0, F  # камера в мировых координатах
+            yy_ = y2 * cp + z2 * sp; z1_ = -y2 * sp + z2 * cp
+            cam = (x2 * cyw - z1_ * syw + FIT["mx"], yy_ + FIT["my"] + yoff, x2 * syw + z1_ * cyw + FIT["mz"])
+
+            def gcmp(a_, b_):
+                pair = {a_, b_}
+                if pair == {"lid", "laptop"}:  # крышка: смотрим на экран — сначала крышка, сзади — сначала корпус
+                    hn = tl(lid_xf((0, 1, 0), normal=True), True)
+                    hp = tl((0, py_, pz))
+                    behind = sum((cam[k] - hp[k]) * hn[k] for k in range(3)) > 0
+                    first = "laptop" if behind else "lid"
+                    return -1 if a_ == first else 1
+                if "lid" in pair and "dock" in pair:
+                    return -1 if a_ == "dock" else 1
+                if pair == {"dock", "laptop"}:  # плита под ноутбуком
+                    first = "dock" if 0 < self.v3["pitch"] < 180 else "laptop"
+                    return -1 if a_ == first else 1
+                A, B = bb[a_], bb[b_]
+                for k in range(3):
+                    if A[1][k] <= B[0][k] + 0.5:      # A ниже/левее B по оси k
+                        return -1 if cam[k] > B[0][k] else 1
+                    if B[1][k] <= A[0][k] + 0.5:
+                        return 1 if cam[k] > A[0][k] else -1
+                return -1 if gz[a_] < gz[b_] else 1
+            order = sorted(bb, key=functools.cmp_to_key(gcmp))
+            gz = {g_: i for i, g_ in enumerate(order)}
             for pts, n, color, tex, layer, shell, group in faces:
                 pr = [proj(p_) for p_ in pts]
                 c3 = [sum(v[i] for v in pts) / len(pts) for i in range(3)]
