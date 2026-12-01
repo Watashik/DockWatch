@@ -3244,8 +3244,8 @@ def qt_app(mode):
                 zb = zpb - 15; zt = zb + 122
                 z1, z2 = zb + 122 * 0.56, zb + 122 * 0.86          # блок питания | слайдер | передняя ступенька
 
-                def th_(z_):  # высота верха башни над столом (верх наклонный)
-                    return 57.0 - 14.0 * (z_ - zb) / 122
+                def th_(z_):  # высота верха башни над столом — одинаковая по всей башне (вместе со слайдером)
+                    return 50.0
                 ht = -hb + th_((zb + z1) / 2)
                 docked = self.s.get("docked")
 
@@ -3320,11 +3320,11 @@ def qt_app(mode):
                 box(xt0, xt1, -hb, ht, zb, z1, dc, {"top": (tw * 4, (z1 - zb) * 4, power_top, ("ptop2", docked), []),
                                                    "left": ((z1 - zb) * 4, (ht + hb) * 4, lock_side, ("lock",), [])}, group="tower")
                 hc = -hb + th_((z1 + z2) / 2)
-                box(xt0, xt1, -hb, hc - 6, z1, z2, dc.darker(125),
+                box(xt0, xt1, -hb, hc - 0.8, z1, z2, dc.darker(125),
                     {"top": (tw * 4, (z2 - z1) * 4, channel_top, ("chan",), [])}, group="tower2")              # канал слайдера
-                box(xt0 + 7, xt1 - 3, hc - 6, hc - 3, z1 + 2, z2 - 2, QColor(44, 44, 50),
+                box(xt0 + 7, xt1 - 3, hc - 0.8, hc, z1 + 2, z2 - 2, QColor(44, 44, 50),
                     {"top": ((tw - 10) * 4, (z2 - z1 - 4) * 4, slider_top, ("slider",), [])}, group="slider")  # слайдер
-                box(xt0, xt1, -hb, -hb + th_(z2) - 14, z2, zt, dc, group="tower3")                                 # передняя ступенька
+                box(xt0, xt1, -hb, -hb + th_(z2), z2, zt, dc, group="tower3")                                 # передняя ступенька
             n_core = len(faces)  # периферию в расчёт масштаба не берём
             labels = []          # (мировая точка, текст, цвет)
             sysd = self.s.get("sys") or {}
