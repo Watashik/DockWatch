@@ -27,16 +27,17 @@ jobs:
           python-version: "3.12"
       - name: Text modes on real Windows
         run: |
-          python dockwatch.py dump --lang en
-          python dockwatch.py json
+          python tools/ci_annotate.py dockwatch.py dump --lang en
+          python tools/ci_annotate.py dockwatch.py json
       - name: Unit tests
-        run: python -m unittest discover -v tests
+        if: always()
+        run: python tools/ci_annotate.py -m unittest discover tests
       - name: Window screenshot (offscreen)
         env:
           QT_QPA_PLATFORM: offscreen
           DOCKWATCH_SCREENSHOT: win-screenshot.png
         run: |
           pip install -q pyside6
-          python dockwatch.py gui
+          python tools/ci_annotate.py dockwatch.py gui
       - uses: actions/upload-artifact@v4
         with: {name: windows-screenshot, path: win-screenshot.png}
