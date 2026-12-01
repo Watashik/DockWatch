@@ -88,6 +88,7 @@ TR = {
     "no_edid": {"uk": "без EDID", "ru": "без EDID", "en": "no EDID"},
     "in_dock": {"uk": "🔗 ноутбук стоїть у доці", "ru": "🔗 ноутбук стоит в доке", "en": "🔗 laptop is docked"},
     "eth_item": {"uk": "🌐 {s} Мбіт/с · ↓{rx} ↑{tx}", "ru": "🌐 {s} Мбит/с · ↓{rx} ↑{tx}", "en": "🌐 {s} Mbit/s · ↓{rx} ↑{tx}"},
+    "ac_only": {"uk": "живлення від мережі (без батареї)", "ru": "питание от сети (без батареи)", "en": "mains power (no battery)"},
     "bat_item": {"uk": "⚡ батарея {p}% · {st} · {w} Вт", "ru": "⚡ батарея {p}% · {st} · {w} Вт", "en": "⚡ battery {p}% · {st} · {w} W"},
     "bat_head": {"uk": "🔋 {p}% · {st}", "ru": "🔋 {p}% · {st}", "en": "🔋 {p}% · {st}"},
     "W": {"uk": "Вт", "ru": "Вт", "en": "W"},
@@ -1779,7 +1780,8 @@ def snapshot(cfg=None):
             loose.append(item); loose_stats.append(stat if show else "")
     if pw["ac"]:
         pid = by_role("power", owner) or by_role("power", "laptop")
-        item = tr("bat_item", p=pw["pct"], st=tr(pw["status"]) if pw["status"] else "", w=pw["watts"])
+        item = (tr("bat_item", p=pw["pct"], st=tr(pw["status"]) if pw["status"] else "", w=pw["watts"]) if pw["pct"]
+                else "⚡ " + tr("ac_only") + (f" · {pw['watts']} {tr('W')}" if pw["watts"] else ""))
         stat = " · ".join([f"{pw['watts']} {tr('W')}"] + typec_power())
         if pid:
             put(pid, item, stat)
@@ -2176,7 +2178,7 @@ def dump():
                 det = "; ".join(i + (f"  [{st}]" if st else "") for i, st in zip(p["items"], p["stats"]))
                 print(f"  {'●' if p['busy'] else '○'} {p['label']:<9} {det}")
     o = s["os"]
-    print(f"🐧 {o['name']} {o['version']}".rstrip() + f" · {o['kernel']}" + (f" · {o['desktop']}" if o["desktop"] else ""))
+    print(f"{'🪟' if IS_WIN else '🐧'} {o['name']} {o['version']}".rstrip() + f" · {o['kernel']}" + (f" · {o['desktop']}" if o["desktop"] else ""))
     print("   ".join(media_lines(s["media"])))
     if sensors_text(s["sensors"]):
         print(sensors_text(s["sensors"]))

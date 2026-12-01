@@ -39,5 +39,20 @@ jobs:
         run: |
           pip install -q pyside6
           python tools/ci_annotate.py dockwatch.py gui
+      - name: Build DockWatch.exe and launch it
+        shell: pwsh
+        run: |
+          powershell -File packaging/windows/build-exe.ps1
+          $env:QT_QPA_PLATFORM = "offscreen"; $env:DOCKWATCH_SCREENSHOT = "$PWD\exe-shot.png"
+          $p = Start-Process dist\DockWatch.exe -ArgumentList gui -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); echo "::error::DockWatch.exe hung"; exit 1 }
+          if (Test-Path exe-shot.png) { echo "::notice title=exe::DockWatch.exe ok, $((Get-Item dist\DockWatch.exe).Length) bytes, screenshot $((Get-Item exe-shot.png).Length) bytes" }
+          else { echo "::error title=exe::DockWatch.exe produced no screenshot (exit $($p.ExitCode))"; exit 1 }
       - uses: actions/upload-artifact@v4
-        with: {name: windows-screenshot, path: win-screenshot.png}
+        if: always()
+        with:
+          name: windows-build
+          path: |
+            win-screenshot.png
+            exe-shot.png
+            dist/DockWatch.exe
