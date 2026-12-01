@@ -3509,13 +3509,18 @@ def qt_app(mode):
                     continue
                 seen_k.add(kd)
                 tag = name_ + (f" · {bat_}%" if bat_ is not None else "")
-                if kd == "mouse":  # мышь: «купол» из колец, чуть уже спереди
-                    mx_, mz_, n_ = Wm / 2 + 75, Dm * 0.38, 20
-                    prof_ = ((0, 1.0), (8, 1.0), (14, 0.86), (18, 0.62), (20, 0.3))
+                if kd == "mouse":  # мышь в настоящем размере (~124×64×40 мм, как HATOR со скана): горб ближе к хвосту
+                    ytab = -hb if dock else 0.0
+                    hator = any(k in name_.upper() for k in ("HATOR", "SINOWEALTH", "SINO WEALTH"))
+                    m_body = QColor(232, 232, 236, 254) if hator else QColor(38, 38, 44, 254)  # alpha 254 = гладкая поверхность без рёбер
+                    m_top = QColor(246, 246, 249, 254) if hator else QColor(52, 52, 60, 254)
+                    mx_, mz_, n_ = Wm / 2 + 85, Dm * 0.30, 24
+                    prof_ = ((0, 1.0), (10, 1.0), (22, 0.93), (31, 0.80), (37, 0.58), (40, 0.25))
 
                     def ring_at(hh, k_):
-                        return [(mx_ + 30 * k_ * math.cos(2 * math.pi * i / n_) * (0.86 if math.sin(2 * math.pi * i / n_) > 0 else 1.0),
-                                 hh, mz_ + 52 * k_ * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
+                        sh = -12 * hh / 40  # верх смещён к хвосту
+                        return [(mx_ + 32 * k_ * math.cos(2 * math.pi * i / n_) * (0.84 if math.sin(2 * math.pi * i / n_) > 0 else 1.0),
+                                 ytab + hh, mz_ + sh + 62 * k_ * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
                     rings = [ring_at(hh, k_) for hh, k_ in prof_]
                     for r0, r1 in zip(rings, rings[1:]):
                         for i in range(n_):
@@ -3526,11 +3531,15 @@ def qt_app(mode):
                             if nn[0] * cxm + nn[2] * czm < 0:  # нормаль — наружу
                                 nn = (-nn[0], -nn[1], -nn[2])
                             ln_ = math.sqrt(sum(x * x for x in nn)) or 1
-                            faces.append(([a, b, c, d], tuple(x / ln_ for x in nn), QColor(38, 38, 44), None, 1, False, "mouse"))
-                    faces.append((rings[-1], (0, 1, 0), QColor(52, 52, 60), None, 1, False, "mouse"))
+                            faces.append(([a, b, c, d], tuple(x / ln_ for x in nn), m_body, None, 1, False, "mouse"))
+                    faces.append((rings[-1], (0, 1, 0), m_top, None, 1, False, "mouse"))
                     faces.append((list(reversed(rings[0])), (0, -1, 0), QColor(22, 22, 25), None, 1, False, "mouse"))  # дно мыши
-                    box(mx_ - 2, mx_ + 2, 14, 19.5, mz_ - 40, mz_ - 26, QColor(90, 90, 98), group="mouse")  # колёсико
-                    labels.append(((mx_, 34, mz_), "🖱 " + tag, QColor(200, 200, 210)))
+                    box(mx_ - 3, mx_ + 3, ytab + 29, ytab + 37, mz_ + 18, mz_ + 36, QColor(40, 40, 46), group="mouse")    # колёсико
+                    box(mx_ - 0.6, mx_ + 0.6, ytab + 26, ytab + 34.5, mz_ + 36, mz_ + 54, QColor(60, 60, 66) if hator else QColor(20, 20, 22),
+                        group="mouse")                                                                                     # шов между кнопками
+                    if hator:  # логотип HATOR на спинке
+                        box(mx_ - 9, mx_ + 9, ytab + 39.2, ytab + 39.8, mz_ - 22, mz_ - 18, QColor(40, 40, 46), group="mouse")
+                    labels.append(((mx_, ytab + 48, mz_), "🖱 " + tag, QColor(200, 200, 210)))
                 elif kd == "keyboard":
                     kx0, kx1, kz0, kz1 = -Wm * 0.46, Wm * 0.46, Dm / 2 + 45, Dm / 2 + 150
 
@@ -3601,7 +3610,8 @@ def qt_app(mode):
                              color.alpha())
                 if shell and self.xray:  # «стекло»: только контуры корпуса
                     col.setAlpha(0)
-                q.setPen(QPen(EDGE if not (shell and self.xray) else QColor(150, 170, 190, 150), 1 if not (shell and self.xray) else 1.2))
+                q.setPen(QPen(col, 1) if color.alpha() == 254 else
+                         QPen(EDGE if not (shell and self.xray) else QColor(150, 170, 190, 150), 1 if not (shell and self.xray) else 1.2))
                 if col.alpha() > 0 or shell:  # рентген-карта — только текстура, без рамки
                     q.setBrush(col); q.drawPolygon(QPolygonF(poly))
                 if tex and not (shell and self.xray):
