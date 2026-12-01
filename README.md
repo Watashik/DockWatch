@@ -110,6 +110,14 @@ sudo ./install-root.sh     # optional: allow blinking the ThinkPad lid dot
 ```
 Arch/CachyOS: an AUR `PKGBUILD` is in `packaging/aur/`.
 
+**Windows 10/11 (preview):** download `DockWatch.exe` from the latest release (one file, no Python needed) or run
+`pip install pyside6` and `python dockwatch.py`. Build it yourself with `powershell -File packaging/windows/build-exe.ps1`.
+On Windows the data come from WMI, WinAPI and the registry without admin rights: USB devices with their port location
+(bound with one click, “Where did you plug it in?”), battery and charge, monitors (HDMI/DP/VGA, name), Ethernet, Wi‑Fi,
+which apps use the camera/microphone, CPU/RAM/disk for the x-ray, NVIDIA temperature, light/dark theme, wallpaper,
+autostart. Not yet on Windows: fan/CPU temperatures without admin rights, keyboard backlight and status LEDs, safe removal,
+dock detection by hubs, USB speeds.
+
 Packages: every release on GitHub has a `.deb` (Debian 13+, Ubuntu 24.04+) and an `.rpm` (Fedora 40+);
 build them yourself with `sh packaging/debian/build-deb.sh` or `sh packaging/fedora/build-rpm.sh`.
 
