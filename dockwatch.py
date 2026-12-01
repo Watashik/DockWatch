@@ -27,6 +27,26 @@ import time
 HERE = os.path.dirname(os.path.realpath(__file__))
 VERSION = "0.6.0"
 REPO = "Watashik/DockWatch"
+IS_WIN = sys.platform == "win32"
+
+
+def user_tag():
+    """Уникальный суффикс пользователя для сокетов/временных файлов (os.getuid есть только в Unix)."""
+    if hasattr(os, "getuid"):
+        return str(os.getuid())
+    import getpass
+    return re.sub(r"\W", "_", getpass.getuser())
+
+
+def open_path(target):
+    """Открыть файл/папку/ссылку системной программой."""
+    try:
+        if IS_WIN:
+            os.startfile(target)  # noqa: S606 — штатный способ Windows
+        else:
+            open_path(target)
+    except OSError:
+        pass
 PROFILES = os.path.join(HERE, "profiles")
 CONFIG_DIR = os.path.expanduser("~/.config/dockwatch")
 CONFIG = os.path.join(CONFIG_DIR, "config.json")
@@ -541,9 +561,10 @@ def detect_profiles(cfg, devs):
             save_config(cfg)
         except OSError:
             pass
-    dmi = " ".join(rd(f"/sys/class/dmi/id/{k}") for k in ("product_version", "product_name", "product_family")).lower()
+    _d = dmi()
+    dmi_ = " ".join(_d.get(k, "") for k in ("product_version", "product_name", "product_family")).lower()
     laptop = next((p for p in load_profiles("laptops")
-                   if any(m.lower() in dmi for m in p.get("match", {}).get("dmi", []))), None)
+                   if any(m.lower() in dmi_ for m in p.get("match", {}).get("dmi", []))), None)
     return dock, laptop
 
 
@@ -567,9 +588,12 @@ BRANDS = [
 ]
 
 
-def dmi():
-    keys = ("sys_vendor", "product_family", "product_version", "product_name", "board_vendor")
+def dmi_read(keys=("sys_vendor", "product_family", "product_version", "product_name", "board_vendor")):
     return {k: rd(f"/sys/class/dmi/id/{k}") for k in keys}
+
+
+def dmi(keys=None):
+    return dmi_read(keys) if keys else dmi_read()
 
 
 def brand_of(d=None):
@@ -889,7 +913,8 @@ def sys_stats():
 
 
 _MIR = {"t": -99.0, "busy": False}
-MIRROR = os.path.join("/tmp", f"dockwatch-screen-{os.getuid()}.png")
+import tempfile  # noqa: E402
+MIRROR = os.path.join(tempfile.gettempdir(), f"dockwatch-screen-{user_tag()}.png")
 
 
 def mirror_screen():
@@ -1233,7 +1258,7 @@ def open_disk(disk):
         m = re.search(r" at (.+?)\.?$", r.stdout.strip())
         mnt = m.group(1) if m else ""
     if mnt:
-        subprocess.Popen(["xdg-open", mnt], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        open_path(mnt)
 
 
 def battery_info():
@@ -1865,7 +1890,7 @@ def maker_of(laptop):
         return ""
     if laptop.get("maker"):
         return laptop["maker"]
-    words = re.findall(r"[a-z\-]+", (laptop.get("name", "") + " " + rd("/sys/class/dmi/id/sys_vendor") if laptop.get("auto")
+    words = re.findall(r"[a-z\-]+", (laptop.get("name", "") + " " + dmi().get("sys_vendor", "") if laptop.get("auto")
                                       else laptop.get("name", "")).lower())
     return next((m for k, m in MAKERS if k in words), "")
 
@@ -2031,10 +2056,10 @@ def make_report(quiet=False):
             return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
         except (OSError, subprocess.SubprocessError):
             return ""
-    dmi = {k: rd(f"/sys/class/dmi/id/{k}") for k in ("sys_vendor", "product_name", "product_version", "product_family",
-                                                     "board_vendor", "board_name", "bios_version", "chassis_type")}
+    dmi_all = dmi_read(("sys_vendor", "product_name", "product_version", "product_family",
+                              "board_vendor", "board_name", "bios_version", "chassis_type"))
     osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?', open("/etc/os-release").read(), re.M)) if os.path.exists("/etc/os-release") else {}
-    files["info.json"] = json.dumps({"dockwatch": VERSION if "VERSION" in globals() else "", "dmi": dmi,
+    files["info.json"] = json.dumps({"dockwatch": VERSION if "VERSION" in globals() else "", "dmi": dmi_all,
                                      "os": osr.get("PRETTY_NAME", ""), "kernel": os.uname().release,
                                      "desktop": os.environ.get("XDG_CURRENT_DESKTOP", ""),
                                      "session": os.environ.get("XDG_SESSION_TYPE", "")}, ensure_ascii=False, indent=2)
@@ -2065,7 +2090,7 @@ def make_report(quiet=False):
                                          "usb": cfg_.get("usb", {}), "video": cfg_.get("video", {}),
                                          "root_ports": [dict(r, keys=sorted(r["keys"])) for r in root_ports()]},
                                         ensure_ascii=False, indent=2)
-    slug = re.sub(r"[^a-z0-9]+", "-", (dmi["product_version"] or dmi["product_name"] or "laptop").lower()).strip("-")
+    slug = re.sub(r"[^a-z0-9]+", "-", (dmi_all["product_version"] or dmi_all["product_name"] or "laptop").lower()).strip("-")
     out = os.path.join(os.path.expanduser("~"), f"dockwatch-report-{slug}.tar.gz")
     with tarfile.open(out, "w:gz") as tf:
         for name, text in files.items():
@@ -2359,9 +2384,10 @@ def share_text(prof, kind, cfg):
     usb = {k: v for k, v in cfg.get("usb", {}).items() if v in ids}
     if usb:
         p["usb"] = {**p.get("usb", {}), **usb}
-    dmi = rd("/sys/class/dmi/id/product_version") or rd("/sys/class/dmi/id/product_name")
-    title = f"Profile: {p.get('name', dmi)} ({'dock' if kind == 'docks' else 'laptop'})"
-    body = (f"Made with the DockWatch port builder (v{VERSION}).\n\nModel (DMI): `{dmi}`\n\n```json\n"
+    _dd = dmi()
+    model_dmi = _dd.get("product_version") or _dd.get("product_name")
+    title = f"Profile: {p.get('name', model_dmi)} ({'dock' if kind == 'docks' else 'laptop'})"
+    body = (f"Made with the DockWatch port builder (v{VERSION}).\n\nModel (DMI): `{model_dmi}`\n\n```json\n"
             + json.dumps(p, ensure_ascii=False, indent=1) + "\n```\n")
     return title, body
 
@@ -4805,7 +4831,7 @@ def qt_app(mode):
         icon = QIcon(os.path.join(HERE, "data", "dockwatch.svg"))
     app.setWindowIcon(icon)
     # одна копия: повторный запуск (иконка, команда в терминале) просто показывает окно уже запущенной
-    sock_name = f"dockwatch-{os.getuid()}"
+    sock_name = f"dockwatch-{user_tag()}"
     if tray_mode and not os.environ.get("DOCKWATCH_SCREENSHOT"):
         probe = QLocalSocket()
         probe.connectToServer(sock_name)
@@ -4828,7 +4854,8 @@ def qt_app(mode):
         if tray:
             tray.showMessage("dockwatch", text, QSystemTrayIcon.Information, 5000)
         else:
-            subprocess.Popen(["notify-send", "-a", "dockwatch", "dockwatch", text], stderr=subprocess.DEVNULL)
+            if not IS_WIN:
+                subprocess.Popen(["notify-send", "-a", "dockwatch", "dockwatch", text], stderr=subprocess.DEVNULL)
 
     def blink(n=3):
         if not (load_config().get("lid_blink") and lid_dot_writable()):
@@ -5089,7 +5116,7 @@ def qt_app(mode):
                     return
                 os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), *sys.argv[1:]])
         elif QMessageBox.question(view, "DockWatch", tr("up_rel", v=val, c=VERSION)) == QMessageBox.Yes:
-            subprocess.Popen(["xdg-open", f"https://github.com/{REPO}/releases/latest"], stderr=subprocess.DEVNULL)
+            open_path(f"https://github.com/{REPO}/releases/latest")
 
     def community_ui():
         try:
@@ -5114,7 +5141,7 @@ def qt_app(mode):
             QMessageBox.information(view, "DockWatch", tr("b_clip"))
         else:
             QMessageBox.information(view, "DockWatch", tr("b_share_info"))
-        subprocess.Popen(["xdg-open", url], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        open_path(url)
 
     def port_builder():
         """Понятный конструктор: выбрать сторону, добавлять разъёмы кнопками слева направо, двигать, переименовывать."""
@@ -5291,7 +5318,7 @@ def qt_app(mode):
     def make_report_ui():
         path = make_report(quiet=True)
         QMessageBox.information(view, "DockWatch", tr("report_saved", x=path))
-        subprocess.Popen(["xdg-open", os.path.dirname(path)], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        open_path(os.path.dirname(path))
 
     def toggle_edit(on):
         view.editing = on
@@ -5501,7 +5528,7 @@ def qt_app(mode):
                 a.triggered.connect(lambda _=False, pr=prof: (power_profile(pr), setattr(view, "profile", power_profile()), view.update()))
         menu.addAction(tr("m_history"), lambda: (os.makedirs(os.path.dirname(HISTORY), exist_ok=True),
                                                   open(HISTORY, "a").close(),
-                                                  subprocess.Popen(["xdg-open", HISTORY], stderr=subprocess.DEVNULL)))
+                                                  open_path(HISTORY)))
         det_dock, det_laptop = detect_profiles(cfg, usb_devices())
         for title, kind, choice_key, det, extra in (
                 ("m_laptop", "laptops", "laptop_choice", det_laptop, []),
@@ -5633,6 +5660,312 @@ def qt_app(mode):
     sys.exit(app.exec())
 
 
+# ---------------------------------------------------------------- Windows
+# На Windows нет /sys, pactl, nmcli… — те же функции, но данные из WMI/реестра/WinAPI (без прав администратора).
+# Определения ниже заменяют Linux-версии при запуске на Windows; остальная программа (окно, трей, 3D) общая.
+if IS_WIN:
+    import ctypes
+    import winreg
+
+    _NOWIN = 0x08000000  # CREATE_NO_WINDOW: не мигать консолью PowerShell
+
+    def _ps(script, timeout=15):
+        """Выполнить PowerShell и вернуть разобранный JSON (или None)."""
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                                  "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script],
+                                 capture_output=True, text=True, encoding="utf-8", timeout=timeout, creationflags=_NOWIN).stdout
+            return json.loads(out) if out.strip() else None
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+
+    def _cached(key, ttl, fn):
+        c = _PREV.setdefault("_win_" + key, {"t": -1e9, "v": None})
+        if time.monotonic() - c["t"] > ttl:
+            c["v"] = fn(); c["t"] = time.monotonic()
+        return c["v"]
+
+    _WMI_DMI = {}
+
+    def dmi_read(keys=("sys_vendor", "product_family", "product_version", "product_name", "board_vendor")):  # noqa: F811
+        if not _WMI_DMI:
+            r = _ps("$c=Get-CimInstance Win32_ComputerSystem; $p=Get-CimInstance Win32_ComputerSystemProduct; "
+                    "$b=Get-CimInstance Win32_BaseBoard; $s=Get-CimInstance Win32_BIOS; "
+                    "@{sys_vendor=$c.Manufacturer; product_name=$c.Model; product_version=$p.Version; product_family=$c.SystemFamily; "
+                    "board_vendor=$b.Manufacturer; board_name=$b.Product; bios_version=$s.SMBIOSBIOSVersion; "
+                    "chassis_type=[string](Get-CimInstance Win32_SystemEnclosure).ChassisTypes[0]} | ConvertTo-Json") or {}
+            _WMI_DMI.update({k: str(v or "").strip() for k, v in r.items()})
+        return {k: _WMI_DMI.get(k, "") for k in keys}
+
+    _PNP_CLASS = {"HIDClass": "03", "Keyboard": "03", "Mouse": "03", "Image": "0e", "Camera": "0e", "MEDIA": "01",
+                  "AudioEndpoint": "01", "WPD": "06", "DiskDrive": "08", "USBSTOR": "08", "Bluetooth": "e0", "Net": "02",
+                  "Ports": "02", "Printer": "07", "SmartCardReader": "0b", "SCSIAdapter": "08"}
+
+    def _win_usb():
+        r = _ps(r"""$out=@(); Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\' } |
+            ForEach-Object { $i=$_.InstanceId
+              $loc=(Get-PnpDeviceProperty -InstanceId $i -KeyName DEVPKEY_Device_LocationInfo -ErrorAction SilentlyContinue).Data
+              $mfg=(Get-PnpDeviceProperty -InstanceId $i -KeyName DEVPKEY_Device_Manufacturer -ErrorAction SilentlyContinue).Data
+              $bus=(Get-PnpDeviceProperty -InstanceId $i -KeyName DEVPKEY_Device_BusReportedDeviceDesc -ErrorAction SilentlyContinue).Data
+              $out += @{id=$i; name=$_.FriendlyName; bus=$bus; cls=$_.Class; loc=$loc; mfg=$mfg} }
+            ConvertTo-Json -InputObject $out -Depth 3""", timeout=25)
+        devs = {}
+        for d in (r or []) if isinstance(r, list) else [r] if r else []:
+            m = re.match(r"USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\(.+)", d.get("id") or "", re.I)
+            if not m or (d.get("cls") or "") == "USB" and "hub" in (d.get("name") or "").lower():
+                continue
+            loc = re.match(r"Port_#(\d+)\.Hub_#(\d+)", d.get("loc") or "")
+            name = f"w{int(loc.group(2))}-{int(loc.group(1))}" if loc else "w-" + m.group(3)
+            cls = _PNP_CLASS.get(d.get("cls") or "", "")
+            devs[name] = {"name": name, "vid": m.group(1).lower(), "pid": m.group(2).lower(),
+                          "product": (d.get("bus") or d.get("name") or "").strip(), "maker": (d.get("mfg") or "").replace("(Standard USB Host Controller)", "").strip(),
+                          "speed": "", "cls": cls, "ifcls": cls, "removable": "removable", "ifaces": [],
+                          "serial": "" if "&" in m.group(3) else m.group(3), "version": ""}
+        return devs
+
+    def usb_devices():  # noqa: F811
+        return dict(_cached("usb", 3, _win_usb) or {})
+
+    def scan_usb(dock, devs=None):  # noqa: F811
+        devs = devs if devs is not None else usb_devices()
+        out = []
+        for n, d in devs.items():
+            if "11" in (d["cls"], d["ifcls"]) or f"{d['vid']}:{d['pid']}" in set((dock or {}).get("internal_usb", [])):
+                continue
+            if d["cls"] in ("0e", "e0") and n.startswith("w"):  # встроенные камера и Bluetooth
+                continue
+            out.append(dict(d, key="lap:" + n[1:] if re.match(r"w\d+-\d+$", n) else "lap:?" + n, dock=False))
+        return out, False, devs, []
+
+    def peer_of(name):  # noqa: F811
+        return None
+
+    def root_ports():  # noqa: F811
+        return []
+
+    def usb_stats(name):  # noqa: F811
+        return "", 0.0
+
+    def usb_disks(name):  # noqa: F811
+        return []
+
+    class _SPS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte), ("BatteryLifePercent", ctypes.c_ubyte),
+                    ("SystemStatusFlag", ctypes.c_ubyte), ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+
+    def _win_batt():
+        r = _ps("$s=Get-CimInstance -Namespace root\\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue | Select-Object -First 1; "
+                "$f=Get-CimInstance -Namespace root\\wmi -ClassName BatteryFullChargedCapacity -ErrorAction SilentlyContinue | Select-Object -First 1; "
+                "$d=Get-CimInstance -Namespace root\\wmi -ClassName BatteryStaticData -ErrorAction SilentlyContinue | Select-Object -First 1; "
+                "$c=Get-CimInstance -Namespace root\\wmi -ClassName BatteryCycleCount -ErrorAction SilentlyContinue | Select-Object -First 1; "
+                "@{charge=$s.ChargeRate; discharge=$s.DischargeRate; full=$f.FullChargedCapacity; design=$d.DesignedCapacity; cycles=$c.CycleCount}"
+                " | ConvertTo-Json")
+        return r or {}
+
+    def power():  # noqa: F811
+        st = _SPS()
+        ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st))
+        ac = st.ACLineStatus == 1
+        has_bat = st.BatteryFlag != 128 and st.BatteryLifePercent != 255
+        b = _cached("batt", 10, _win_batt) or {}
+        mw = (b.get("charge") or 0) if ac else (b.get("discharge") or 0)
+        status = "" if not has_bat else ("Full" if ac and st.BatteryLifePercent >= 99 else "Charging" if ac and (st.BatteryFlag & 8)
+                                         else "Not charging" if ac else "Discharging")
+        return {"ac": ac, "status": status, "watts": round((mw or 0) / 1000, 1), "pct": str(st.BatteryLifePercent) if has_bat else ""}
+
+    def battery_info():  # noqa: F811
+        b = _cached("batt", 10, _win_batt) or {}
+        full, design = b.get("full"), b.get("design")
+        wear = round(100 - full * 100 / design) if full and design else None
+        return {"wear": wear, "cycles": str(b.get("cycles") or "")}
+
+    def docked_flag():  # noqa: F811
+        return None
+
+    def _win_video():
+        r = _ps("$id=Get-CimInstance -Namespace root\\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue; "
+                "$cp=Get-CimInstance -Namespace root\\wmi -ClassName WmiMonitorConnectionParams -ErrorAction SilentlyContinue; "
+                "$out=@(); foreach($c in $cp){ $m=$id | Where-Object { $_.InstanceName -eq $c.InstanceName } | Select-Object -First 1; "
+                "$n=if($m){ -join ($m.UserFriendlyName | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }) } else { '' }; "
+                "$out += @{tech=$c.VideoOutputTechnology; name=$n} }; ConvertTo-Json -InputObject $out")
+        out, cnt = {}, {}
+        tech = {0: "VGA", 4: "DVI", 5: "HDMI-A", 10: "DP", 11: "DP", 15: "USB-C"}
+        for v in (r if isinstance(r, list) else [r] if r else []):
+            t = v.get("tech")
+            if t is None or t < 0 or t in (0x80000000, -2147483648, 6, 13, 16):  # встроенный экран
+                continue
+            base = tech.get(t, "DP")
+            cnt[base] = cnt.get(base, 0) + 1
+            conn = f"{base}-{cnt[base]}"
+            out[conn] = {"conn": conn, "connected": True, "monitor": (v.get("name") or "").strip(), "mode": "", "edid": 128, "mst": ""}
+        return out
+
+    def video_outputs():  # noqa: F811
+        return dict(_cached("video", 5, _win_video) or {})
+
+    def display_modes():  # noqa: F811
+        return {}
+
+    def _win_eth():
+        r = _ps("Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.MediaType -eq '802.3' } | "
+                "Select-Object Name,Status,LinkSpeed | ConvertTo-Json")
+        for a in (r if isinstance(r, list) else [r] if r else []):
+            if a.get("Status") == "Up":
+                sp = re.sub(r"\s*bps", "", str(a.get("LinkSpeed") or "")).replace(" G", "000").replace(" M", "")
+                return {"up": True, "speed": sp.split(".")[0], "rx": 0, "tx": 0}
+        return {"up": False, "speed": "", "rx": 0, "tx": 0}
+
+    def ethernet(cfg):  # noqa: F811
+        return _cached("eth", 5, _win_eth)
+
+    def net_info():  # noqa: F811
+        def wifi():
+            try:
+                out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=4,
+                                     creationflags=_NOWIN, encoding="utf-8", errors="replace").stdout
+            except (OSError, subprocess.SubprocessError):
+                return None
+            ssid = re.search(r"^\s*SSID\s*:\s*(.+)$", out, re.M)
+            sig = re.search(r"^\s*(?:Signal|Сигнал|Уровень сигнала)\s*:\s*(\d+)%", out, re.M)
+            return (ssid.group(1).strip(), sig.group(1) if sig else "?") if ssid else None
+        return {"wifi": _cached("wifi", 10, wifi), "bt": []}
+
+    def _consent(kind):
+        """Кто сейчас использует камеру/микрофон: реестр «Конфиденциальность» Windows (LastUsedTimeStop == 0)."""
+        users = []
+        base = rf"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{kind}"
+        for sub in ("", "NonPackaged"):
+            try:
+                k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, base + ("\\" + sub if sub else ""))
+            except OSError:
+                continue
+            i = 0
+            while True:
+                try:
+                    name = winreg.EnumKey(k, i); i += 1
+                except OSError:
+                    break
+                if name == "NonPackaged":
+                    continue
+                try:
+                    stop, _ = winreg.QueryValueEx(winreg.OpenKey(k, name), "LastUsedTimeStop")
+                    if stop == 0:
+                        users.append(os.path.splitext(name.replace("#", "\\").rsplit("\\", 1)[-1])[0] or name)
+                except OSError:
+                    pass
+        return users
+
+    def media_state():  # noqa: F811
+        return {"mic_muted": None, "spk_muted": None, "mic_vol": None, "spk_vol": None, "mic_users": _consent("microphone"),
+                "cam_present": True, "cam_users": _consent("webcam"), "cam_name": "", "kbd": None, "kbd_max": 0}
+
+    def audio_jack():  # noqa: F811
+        return ""
+
+    def usb_audio_state(substr):  # noqa: F811
+        return None
+
+    def sensors():  # noqa: F811
+        temps = {}
+        nv = nvidia_temp()
+        if nv is not None:
+            temps["GPU"] = nv
+        return {"temps": temps, "fans": []}
+
+    def sys_stats():  # noqa: F811
+        import shutil
+
+        class MS(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong),
+                        ("ullAvailPhys", ctypes.c_ulonglong), ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        ms = MS(); ms.dwLength = ctypes.sizeof(MS)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
+        ft = [ctypes.c_ulonglong() for _ in range(3)]
+        ctypes.windll.kernel32.GetSystemTimes(*[ctypes.byref(x) for x in ft])
+        idle, kern, user = (x.value for x in ft)
+        out = {"mem_total": ms.ullTotalPhys, "mem_used": ms.ullTotalPhys - ms.ullAvailPhys, "mem_slots": []}
+        prev = _CPU.get("prev")
+        if prev:
+            di, dt_ = idle - prev[0], (kern + user) - prev[1]
+            out["cpu"] = round(100 * (1 - di / dt_)) if dt_ > 0 else 0
+        _CPU["prev"] = (idle, kern + user)
+        du = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+        out["disk_total"], out["disk_used"] = du.total, du.used
+        return out
+
+    def os_info():  # noqa: F811
+        import platform
+        rel, ver = platform.release(), platform.version()
+        build = int(ver.split(".")[-1]) if ver.split(".")[-1].isdigit() else 0
+        name = "Windows 11" if rel == "10" and build >= 22000 else f"Windows {rel}"
+        return {"name": name, "version": "", "logo": "", "logo_path": "", "kernel": ver, "desktop": ""}
+
+    def power_profile(set_to=None):  # noqa: F811
+        return ""
+
+    def lid_dot_writable():  # noqa: F811
+        return False
+
+    def system_dark():  # noqa: F811
+        try:
+            k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+            return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+        except OSError:
+            return None
+
+    def wallpaper_path():  # noqa: F811
+        try:
+            k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop")
+            p_ = winreg.QueryValueEx(k, "WallPaper")[0]
+            return p_ if p_ and os.path.isfile(p_) else ""
+        except OSError:
+            return ""
+
+    _RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+    def autostart(enable=None):  # noqa: F811
+        """Автозапуск через реестр HKCU\\…\\Run (без прав администратора)."""
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE)
+        if enable is True:
+            if getattr(sys, "frozen", False):
+                cmd = f'"{sys.executable}" tray'
+            else:
+                pyw = sys.executable.replace("python.exe", "pythonw.exe")
+                cmd = f'"{pyw}" "{os.path.realpath(__file__)}" tray'
+            winreg.SetValueEx(k, "DockWatch", 0, winreg.REG_SZ, cmd)
+        elif enable is False:
+            try:
+                winreg.DeleteValue(k, "DockWatch")
+            except OSError:
+                pass
+        try:
+            winreg.QueryValueEx(k, "DockWatch")
+            return True
+        except OSError:
+            return False
+
+    def generic_profile():  # noqa: F811
+        """Автосхема для ноутбука без профиля: на Windows разъёмы не видны системе — типовой набор по бокам."""
+        d = dmi()
+        brand, theme = brand_of(d)
+        model = d["product_version"] if d["product_version"] and d["product_version"].lower() not in ("none", "default string") else d["product_name"]
+        left = [{"id": "l_power", "kind": "dc", "label": "@power", "role": "power", "mark": "⎓"},
+                {"id": "l_usbc", "kind": "usbc", "label": "USB-C", "mark": "⇆"},
+                {"id": "l_usb1", "kind": "usb", "label": "USB 1", "mark": "SS"},
+                {"id": "l_hdmi", "kind": "hdmi", "label": "HDMI", "mark": "HDMI", "video": True, "drm": ["HDMI-A-1"]}]
+        right = [{"id": "r_audio", "kind": "audio", "label": "@audio", "role": "jack", "mark": "🎧"},
+                 {"id": "r_usb2", "kind": "usb", "label": "USB 2", "mark": "SS"}]
+        for side, ports_ in (("left", left), ("right", right)):
+            for i, p_ in enumerate(ports_):
+                p_.update(g=side, x=round(0.1 + 0.8 * (i + 0.5) / len(ports_), 3))
+        return {"id": "auto", "name": f"{d['sys_vendor']} {model}".strip(), "auto": True, "theme": theme, "brand": brand,
+                "groups": [{"id": "left", "row": 1, "w": 0.6, "height": 62, "title": TR["b_left"]},
+                           {"id": "right", "row": 1, "w": 0.4, "height": 62, "title": TR["b_right"]}],
+                "ports": left + right, "usb": {}}
+
+
+
 def main():
     global LANG
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -5647,3 +5980,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
