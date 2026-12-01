@@ -28,6 +28,20 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 VERSION = "0.6.0"
 REPO = "Watashik/DockWatch"
 IS_WIN = sys.platform == "win32"
+if IS_WIN:  # Windows по умолчанию читает/пишет текст в cp1252 — у нас везде UTF-8 (профили, конфиг, вывод)
+    import builtins as _bi
+    _open0 = _bi.open
+
+    def _open_utf8(file, mode="r", *a, **kw):
+        if "b" not in mode and "encoding" not in kw and not (len(a) >= 2 and a[1]):
+            kw["encoding"] = "utf-8"
+        return _open0(file, mode, *a, **kw)
+    _bi.open = _open_utf8
+    for _st in (sys.stdout, sys.stderr):
+        try:
+            _st.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
 
 
 def user_tag():
