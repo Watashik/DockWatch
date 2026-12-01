@@ -3231,16 +3231,23 @@ def qt_app(mode):
                 return (x_, y_ * ca_ - dz * sa_, -Dm / 2 + dz * ca_ + y_ * sa_)
             if dock:  # док как на фото ThinkPad Ultra Dock 40AJ: толстая задняя часть, тонкая плита спереди, башня слева сзади
                 dc = QColor(48, 48, 54)
-                tw = 50.0
-                xt0, xt1 = -Wm / 2 - tw - 3, -Wm / 2 - 3          # башня — слева от ноутбука
-                xl, xr = xt0, Wm / 2 + 4
-                zb, zm = -Dm / 2 - 22, -Dm / 2 + Dm * 0.5        # док — от задней кромки до середины ноутбука
-                hb = 18.0
+                # размеры — по 3D-скану настоящего 40AJ (мм): плита 310×130, высота 17 сзади → 8 спереди;
+                # башня 72×122, верх 57 → 43 мм над столом, начинается на 15 мм позади плиты
+                xp0 = -Wm / 2 + 1; xp1 = xp0 + 310
+                zpb = -Dm / 2 - 10; zpf = zpb + 130
+                hpb, hpf = 17.0, 8.0
+                hb = hpb - (hpb - hpf) * 10 / 130                 # подъём задней кромки ноутбука
                 tilt_a = math.atan2(hb, Dm)                       # перёд ноутбука лежит на столе
+                tw = 72.0
+                xt0, xt1 = xp0 - tw, xp0
+                xl, xr = xt0, xp1
+                zb = zpb - 15; zt = zb + 122
+                z1, z2 = zb + 122 * 0.56, zb + 122 * 0.86          # блок питания | слайдер | передняя ступенька
+
+                def th_(z_):  # высота верха башни над столом (верх наклонный)
+                    return 57.0 - 14.0 * (z_ - zb) / 122
+                ht = -hb + th_((zb + z1) / 2)
                 docked = self.s.get("docked")
-                zt = zb + 8 + Dm * 0.40                            # башня до ~40 % глубины
-                z1, z2 = zb + 8 + (zt - zb - 8) * 0.56, zb + 8 + (zt - zb - 8) * 0.86  # блок питания | слайдер | передний блок
-                ht = Hb - 1.0                                      # верх башни — почти вровень с ноутбуком
 
                 def dock_logo(qq, w_, h_):
                     qq.save(); qq.translate(w_ * 0.86, h_ * 0.72); qq.rotate(-37)
@@ -3296,30 +3303,28 @@ def qt_app(mode):
                     qq.save(); qq.translate(w_ * 0.88, h_ * 0.82); qq.rotate(-30)
                     qq.setFont(font(28, True, True)); qq.setPen(QColor(215, 215, 220, 220))
                     qq.drawText(QRectF(-140, -24, 280, 48), Qt.AlignCenter, "ThinkPad"); qq.restore()
-                hfz = hb * (1 - (zm + Dm / 2) / Dm)          # высота ската у переднего края дока
-                yb, ytb, ytf = -hb, 0.0, -hb + hfz
-                zr = -Dm / 2                                 # до задней кромки ноутбука верх плоский
+                yb = -hb
+                ytb, ytf = -hb + hpb, -hb + hpf
                 pl = []
-                xa = xl + tw
-                pl.append(([(xa, ytb, zb), (xr, ytb, zb), (xr, ytb, zr), (xa, ytb, zr)], (0, 1, 0), None))                    # верх сзади
-                sl = math.atan2(hb - hfz, zm - zr)
-                pl.append(([(xl, ytb, zr), (xr, ytb, zr), (xr, ytf, zm), (xl, ytf, zm)], (0, math.cos(sl), math.sin(sl)),
-                           ((xr - xl) * 3, (zm - zr) * 3, plate_top, ("ptop2", THEME["name"]), [])))                         # скат
-                pl.append(([(xr, ytb, zb), (xa, ytb, zb), (xa, yb, zb), (xr, yb, zb)], (0, 0, -1),
-                           side_tex("dock", None, (xr - xa) * 3, hb * 3)))                                                   # зад с портами
-                pl.append(([(xl, ytf, zm), (xr, ytf, zm), (xr, yb, zm), (xl, yb, zm)], (0, 0, 1), None))                     # перёд
-                pl.append(([(xr, ytb, zr), (xr, ytb, zb), (xr, yb, zb), (xr, yb, zm), (xr, ytf, zm)], (1, 0, 0), None))       # правый бок
-                pl.append(([(xl, ytf, zm), (xl, yb, zm), (xl, yb, zb), (xl, ytb, zb), (xl, ytb, zr)], (-1, 0, 0), None))      # левый бок
-                pl.append(([(xl, yb, zm), (xr, yb, zm), (xr, yb, zb), (xl, yb, zb)], (0, -1, 0), None))                      # низ
+                sl = math.atan2(hpb - hpf, zpf - zpb)
+                pl.append(([(xp0, ytb, zpb), (xp1, ytb, zpb), (xp1, ytf, zpf), (xp0, ytf, zpf)], (0, math.cos(sl), math.sin(sl)),
+                           ((xp1 - xp0) * 3, (zpf - zpb) * 3, plate_top, ("ptop3", THEME["name"]), [])))                       # скат
+                pl.append(([(xp1, ytb, zpb), (xp0, ytb, zpb), (xp0, yb, zpb), (xp1, yb, zpb)], (0, 0, -1),
+                           side_tex("dock", None, (xp1 - xp0) * 3, hpb * 3)))                                                  # зад с портами
+                pl.append(([(xp0, ytf, zpf), (xp1, ytf, zpf), (xp1, yb, zpf), (xp0, yb, zpf)], (0, 0, 1), None))               # перёд
+                pl.append(([(xp1, ytb, zpb), (xp1, yb, zpb), (xp1, yb, zpf), (xp1, ytf, zpf)], (1, 0, 0), None))               # правый бок
+                pl.append(([(xp0, ytf, zpf), (xp0, yb, zpf), (xp0, yb, zpb), (xp0, ytb, zpb)], (-1, 0, 0), None))              # левый бок
+                pl.append(([(xp0, yb, zpf), (xp1, yb, zpf), (xp1, yb, zpb), (xp0, yb, zpb)], (0, -1, 0), None))                # низ
                 for pts_, n_, tex_ in pl:
                     faces.append((pts_, n_, dc, tex_, 1, False, "dock"))
-                box(xt0, xt1, -hb, ht, zb + 8, z1, dc, {"top": (tw * 4, (z1 - zb - 8) * 4, power_top, ("ptop2", docked), []),
-                                                       "left": ((z1 - zb - 8) * 4, (ht + hb) * 4, lock_side, ("lock",), [])}, group="tower")
-                box(xt0, xt1, -hb, ht - 6, z1, z2, dc.darker(125),
+                box(xt0, xt1, -hb, ht, zb, z1, dc, {"top": (tw * 4, (z1 - zb) * 4, power_top, ("ptop2", docked), []),
+                                                   "left": ((z1 - zb) * 4, (ht + hb) * 4, lock_side, ("lock",), [])}, group="tower")
+                hc = -hb + th_((z1 + z2) / 2)
+                box(xt0, xt1, -hb, hc - 6, z1, z2, dc.darker(125),
                     {"top": (tw * 4, (z2 - z1) * 4, channel_top, ("chan",), [])}, group="tower2")              # канал слайдера
-                box(xt0 + 7, xt1 - 3, ht - 6, ht - 3, z1 + 2, z2 - 2, QColor(44, 44, 50),
+                box(xt0 + 7, xt1 - 3, hc - 6, hc - 3, z1 + 2, z2 - 2, QColor(44, 44, 50),
                     {"top": ((tw - 10) * 4, (z2 - z1 - 4) * 4, slider_top, ("slider",), [])}, group="slider")  # слайдер
-                box(xt0 - 2, xt1 + 2, -hb, ht - 14, z2, zt, dc, group="tower3")                                 # передняя ступенька
+                box(xt0, xt1, -hb, -hb + th_(z2) - 14, z2, zt, dc, group="tower3")                                 # передняя ступенька
             n_core = len(faces)  # периферию в расчёт масштаба не берём
             labels = []          # (мировая точка, текст, цвет)
             sysd = self.s.get("sys") or {}
@@ -3556,7 +3561,7 @@ def qt_app(mode):
                 self.__dict__["band3d"] = None
             q.save()
             # тень на «полу» (только когда смотрим сверху)
-            fy_ = -18.5 if dock else -0.5
+            fy_ = -16.5 if dock else -0.5
             if not (0 < self.v3["pitch"] < 180):
                 fy_ = None
             if fy_ is not None:
