@@ -1639,7 +1639,13 @@ def human(n):
     return f"{n:.1f} PB"
 
 
-OS_INFO = os_info()
+_OSI = {}
+
+
+def os_info_cached():
+    if not _OSI:
+        _OSI.update(os_info())
+    return _OSI
 
 
 def snapshot(cfg=None):
@@ -1816,7 +1822,7 @@ def snapshot(cfg=None):
             "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(),
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
-            "battery": battery_info(), "net": net_info(), "lid_closed": lid_closed(), "os": OS_INFO, "ts": time.time()}
+            "battery": battery_info(), "net": net_info(), "lid_closed": lid_closed(), "os": os_info_cached(), "ts": time.time()}
 
 
 def alerts(s, prev, st, cfg):
