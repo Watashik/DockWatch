@@ -3514,14 +3514,27 @@ def qt_app(mode):
                     hator = any(k in name_.upper() for k in ("HATOR", "SINOWEALTH", "SINO WEALTH"))
                     m_body = QColor(232, 232, 236, 254) if hator else QColor(38, 38, 44, 254)  # alpha 254 = гладкая поверхность без рёбер
                     m_top = QColor(246, 246, 249, 254) if hator else QColor(52, 52, 60, 254)
-                    mx_, mz_, n_ = Wm / 2 + 85, Dm * 0.30, 24
-                    prof_ = ((0, 1.0), (10, 1.0), (22, 0.93), (31, 0.80), (37, 0.58), (40, 0.25))
+                    mx_, mz_ = Wm / 2 + 85, Dm * 0.30
+                    NA, NR = 48, 10                      # гладкий купол: 48 секторов × 10 колец
+                    n_ = NA
+                    L2, W2, HS, HM = 62.0, 32.0, 9.0, 38.0  # полудлина, полуширина, высота борта, высота горба
 
-                    def ring_at(hh, k_):
-                        sh = -12 * hh / 40  # верх смещён к хвосту
-                        return [(mx_ + 32 * k_ * math.cos(2 * math.pi * i / n_) * (0.84 if math.sin(2 * math.pi * i / n_) > 0 else 1.0),
-                                 ytab + hh, mz_ + sh + 62 * k_ * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
-                    rings = [ring_at(hh, k_) for hh, k_ in prof_]
+                    def foot(a_):                        # подошва; z− — перёд мыши (кнопки, к экрану), он чуть уже
+                        ca_, sa_ = math.cos(a_), math.sin(a_)
+                        return W2 * (0.88 if sa_ < 0 else 1.0) * ca_, L2 * sa_
+
+                    def hgt(r_, a_):                     # купол, горб сдвинут к хвосту (z+)
+                        u, v = r_ * math.cos(a_), r_ * math.sin(a_)
+                        d = math.sqrt(u * u + ((v - 0.18) / (0.82 if v > 0.18 else 1.18)) ** 2)
+                        return HS + (HM - HS) * max(0.0, 1 - min(1.0, d) ** 2.2) ** 0.5
+
+                    def P(r_, a_, y_=None):
+                        fx, fz = foot(a_)
+                        return (mx_ + fx * r_, ytab + (hgt(r_, a_) if y_ is None else y_), mz_ + fz * r_)
+                    angs = [2 * math.pi * i / NA for i in range(NA)]
+                    rings = [[P(1.0, a_, 0.0) for a_ in angs], [P(1.0, a_, HS) for a_ in angs]] + \
+                        [[P(1 - k / NR, a_) for a_ in angs] for k in range(1, NR)]
+                    tip = (mx_, ytab + hgt(0.0, 0.0), mz_)
                     for r0, r1 in zip(rings, rings[1:]):
                         for i in range(n_):
                             a, b, c, d = r1[i], r1[(i + 1) % n_], r0[(i + 1) % n_], r0[i]
@@ -3532,13 +3545,17 @@ def qt_app(mode):
                                 nn = (-nn[0], -nn[1], -nn[2])
                             ln_ = math.sqrt(sum(x * x for x in nn)) or 1
                             faces.append(([a, b, c, d], tuple(x / ln_ for x in nn), m_body, None, 1, False, "mouse"))
-                    faces.append((rings[-1], (0, 1, 0), m_top, None, 1, False, "mouse"))
+                    for i in range(NA):  # макушка — веер к вершине
+                        faces.append(([rings[-1][i], rings[-1][(i + 1) % NA], tip], (0, 1, 0), m_top, None, 1, False, "mouse"))
                     faces.append((list(reversed(rings[0])), (0, -1, 0), QColor(22, 22, 25), None, 1, False, "mouse"))  # дно мыши
-                    box(mx_ - 3, mx_ + 3, ytab + 29, ytab + 37, mz_ + 18, mz_ + 36, QColor(40, 40, 46), group="mouse")    # колёсико
-                    box(mx_ - 0.6, mx_ + 0.6, ytab + 26, ytab + 34.5, mz_ + 36, mz_ + 54, QColor(60, 60, 66) if hator else QColor(20, 20, 22),
-                        group="mouse")                                                                                     # шов между кнопками
+                    hw = hgt(0.45, -math.pi / 2)
+                    box(mx_ - 3, mx_ + 3, ytab + hw - 3, ytab + hw + 3, mz_ - 36, mz_ - 20, QColor(40, 40, 46), group="mouse")  # колёсико
+                    hs_ = hgt(0.8, -math.pi / 2)
+                    box(mx_ - 0.6, mx_ + 0.6, ytab + hs_ - 0.8, ytab + hs_ + 0.6, mz_ - 58, mz_ - 38,
+                        QColor(175, 175, 182) if hator else QColor(20, 20, 22), group="mouse")                               # шов кнопок
                     if hator:  # логотип HATOR на спинке
-                        box(mx_ - 9, mx_ + 9, ytab + 39.2, ytab + 39.8, mz_ - 22, mz_ - 18, QColor(40, 40, 46), group="mouse")
+                        hl_ = hgt(0.4, math.pi / 2)
+                        box(mx_ - 9, mx_ + 9, ytab + hl_, ytab + hl_ + 0.6, mz_ + 22, mz_ + 27, QColor(40, 40, 46), group="mouse")
                     labels.append(((mx_, ytab + 48, mz_), "🖱 " + tag, QColor(200, 200, 210)))
                 elif kd == "keyboard":
                     kx0, kx1, kz0, kz1 = -Wm * 0.46, Wm * 0.46, Dm / 2 + 45, Dm / 2 + 150
