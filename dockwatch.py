@@ -3288,7 +3288,7 @@ def qt_app(mode):
                 g_ = QLinearGradient(sr.topLeft(), sr.bottomRight())
                 g_.setColorAt(0, QColor(18, 22, 34)); g_.setColorAt(1, QColor(6, 7, 10))
                 qq.setBrush(QBrush(g_)); qq.drawRect(sr)
-                wp = self.wallpaper(int(sr.width()), int(sr.height()), MIRROR if (load_config().get("mirror", True)
+                wp = self.wallpaper(int(sr.width()), int(sr.height()), MIRROR if (load_config().get("mirror", False)
                                     and os.path.exists(MIRROR) and time.time() - os.path.getmtime(MIRROR) < 60) else None)
                 if wp is not None:  # обои рабочего стола, под ними — полупрозрачная панель с DockWatch
                     qq.drawImage(sr.topLeft(), wp)
@@ -4185,7 +4185,7 @@ def qt_app(mode):
             q.scale(s, s)
             W, H = self.width() / s, self.height() / s
             if self.view3d:  # 3D — на всё окно, интерфейс рисуется поверх
-                if load_config().get("mirror", True):
+                if load_config().get("mirror", False):
                     import threading
                     threading.Thread(target=mirror_screen, daemon=True).start()
                 self.view_3d(q, 0, W, H)
