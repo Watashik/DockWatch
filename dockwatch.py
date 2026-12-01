@@ -367,6 +367,13 @@ TR = {
     "xray": {"uk": "Рентген (X)", "ru": "Рентген (X)", "en": "X-ray (X)"},
     "x_cpu": {"uk": "Процесор", "ru": "Процессор", "en": "CPU"}, "x_ram": {"uk": "Пам'ять", "ru": "Память", "en": "RAM"},
     "x_ssd": {"uk": "SSD", "ru": "SSD", "en": "SSD"}, "x_bat": {"uk": "Батарея", "ru": "Батарея", "en": "Battery"},
+    "showcase": {"uk": "Вітрина", "ru": "Витрина", "en": "Showcase"},
+    "show_hint": {"uk": "Вітрина · S — зберегти картинку · Esc — вийти", "ru": "Витрина · S — сохранить картинку · Esc — выйти",
+                  "en": "Showcase · S — save picture · Esc — exit"},
+    "saved_pic": {"uk": "Картинку збережено: {x}", "ru": "Картинка сохранена: {x}", "en": "Picture saved: {x}"},
+    "v3_help": {"uk": "Тягніть мишею — обертати|Колесо — наблизити|Shift + колесо — кришка|X — рентген · 1/2/3 — вигляди",
+                "ru": "Тяните мышкой — вращать|Колесо — приблизить|Shift + колесо — крышка|X — рентген · 1/2/3 — виды",
+                "en": "Drag — rotate|Wheel — zoom|Shift + wheel — lid|X — x-ray · 1/2/3 — views"},
     "x_photo": {"uk": "Фото", "ru": "Фото", "en": "Photo"},
     "x_fan": {"uk": "Вентилятор", "ru": "Вентилятор", "en": "Fan"},
     "v3d": {"uk": "3D-вигляд", "ru": "3D-вид", "en": "3D view"},
@@ -879,6 +886,35 @@ def sys_stats():
     except (OSError, ValueError, KeyError, IndexError):
         pass
     return out
+
+
+_MIR = {"t": -99.0, "busy": False}
+MIRROR = os.path.join("/tmp", f"dockwatch-screen-{os.getuid()}.png")
+
+
+def mirror_screen():
+    """Снимок рабочего стола для экрана 3D-модели (без root): spectacle (KDE), grim (wlroots/Hyprland), gnome-screenshot."""
+    import shutil
+    if _MIR["busy"] or time.monotonic() - _MIR["t"] < 8:
+        return
+    _MIR["busy"] = True
+    try:
+        tmp = MIRROR + ".tmp.png"
+        if shutil.which("spectacle") and "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
+            cmd = ["spectacle", "-b", "-n", "-f", "-o", tmp]
+        elif shutil.which("grim") and os.environ.get("WAYLAND_DISPLAY"):
+            cmd = ["grim", "-s", "0.5", tmp]
+        elif shutil.which("gnome-screenshot"):
+            cmd = ["gnome-screenshot", "-f", tmp]
+        else:
+            return
+        subprocess.run(cmd, capture_output=True, timeout=10)
+        if os.path.exists(tmp):
+            os.replace(tmp, MIRROR)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    finally:
+        _MIR["t"] = time.monotonic(); _MIR["busy"] = False
 
 
 def internals_photo(lap):
@@ -2579,7 +2615,7 @@ def qt_app(mode):
             self.logos = {n: asset(f"{n}.png") for n in ("thinkpad", "ibm", "lenovo")}
             self.hist = {}
             self.editing = False
-            self.topview = False  # вид сверху (по кнопке)
+            self.topview = False  # вид сверху (по кнопке); восстанавливается из настроек ниже
             self.view3d = False   # 3D-вид (по кнопке)
             self.v3 = {"yaw": -28.0, "yaw0": -28.0, "pitch": 24.0, "zoom": 1.0, "lid": 112.0, "lid_t": 112.0, "vel": 0.0,
                        "drag": None, "input": 0.0, "t": time.monotonic(), "intro": None}
@@ -2588,6 +2624,16 @@ def qt_app(mode):
             self.v3_hover = False
             self.xray = False
             self.fan_a = 0.0
+            self.showcase = False
+            self.showbtn = None
+            self.help_t = None
+            c0_ = load_config()
+            self.view3d = c0_.get("view") == "3d"
+            self.topview = c0_.get("view") == "top"
+            for k_ in ("yaw", "pitch", "zoom", "lid_t"):
+                if isinstance(c0_.get("v3", {}).get(k_), (int, float)):
+                    self.v3[k_] = float(c0_["v3"][k_])
+            self.v3["lid"] = self.v3["lid_t"]; self.v3["yaw0"] = self.v3["yaw"]
             self.kb_down, self.kb_up, self.kb_keys = set(), {}, {}  # нажатые клавиши (коды evdev) для вида сверху
             self.flash = (None, 0.0)  # какая кнопка окна только что нажата (для отклика)
             self.plug_anim = False
@@ -2639,7 +2685,7 @@ def qt_app(mode):
             now = time.monotonic()
             v3busy = self.view3d and (self.anim_on or self.v3["drag"] or abs(self.v3["vel"]) > 1 or self.v3["intro"] is not None
                                       or abs(self.v3["lid"] - self.v3["lid_t"]) > 0.5)
-            return bool(self.cal) or bool(self.ask) or v3busy or any(now - t < 1.3 for t in self.lit.values()) or \
+            return bool(self.cal) or bool(self.ask) or v3busy or self.showcase or bool(self.help_t) or any(now - t < 1.3 for t in self.lit.values()) or \
                 any(now - t < 0.2 for t in self.kb_up.values()) or now - self.flash[1] < 0.2
 
         def connector(self, q, kind, c, busy, k=1.0, pid=None):
@@ -2739,6 +2785,42 @@ def qt_app(mode):
                 for lx, on, col in ((-13, busy, QColor("#3ddc84")), (13, busy and self.blink, QColor("#ffb020"))):
                     q.setPen(Qt.NoPen); q.setBrush(col if on else LED_OFF); q.drawRect(QRectF(lx - 3, -19, 6, 3))
             q.restore()
+
+        def set_view(self, v):
+            """normal | top | 3d — с запоминанием в настройках."""
+            was3d = self.view3d
+            self.topview, self.view3d = v == "top", v == "3d"
+            self.kb_down.clear()
+            if self.editing and v != "normal":
+                toggle_edit(False)
+            if self.view3d and not was3d:
+                st = self.v3; now = time.monotonic()
+                st.update(t=now, vel=0.0, intro=now if self.anim_on else None, yaw0=st["yaw"] if abs(st["yaw"] + 28) > 1 else -28.0)
+                if not self.anim_on:
+                    st["intro"] = None
+                c_ = load_config()
+                if not c_.get("v3_hinted"):
+                    self.help_t = now + (1.6 if self.anim_on else 0)
+                    c_["v3_hinted"] = True; save_config(c_)
+            self.save_view()
+            self.update()
+
+        def save_view(self):
+            c_ = load_config()
+            c_["view"] = "3d" if self.view3d else "top" if self.topview else "normal"
+            c_["v3"] = {k_: round(self.v3[k_], 1) for k_ in ("yaw", "pitch", "zoom", "lid_t")}
+            save_config(c_)
+
+        def hideEvent(self, e):
+            self.save_view()
+            super().hideEvent(e)
+
+        def save_picture(self):
+            d_ = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True).stdout.strip() or os.path.expanduser("~")
+            f_ = os.path.join(d_, time.strftime("dockwatch-%Y%m%d-%H%M%S.png"))
+            self.grab().save(f_)
+            self.log.insert(0, time.strftime("%H:%M:%S  ") + tr("saved_pic", x=f_)); self.refresh_events()
+            notify(tr("saved_pic", x=f_))
 
         def show_events(self):
             """Отдельное окно со всеми событиями сессии (новые сверху)."""
@@ -3058,8 +3140,8 @@ def qt_app(mode):
             elif not st["drag"]:
                 if abs(st["vel"]) > 1:
                     st["yaw"] += st["vel"] * dt; st["vel"] *= 0.9 ** (dt * 60)
-                elif anim and now - st["input"] > 5:
-                    st["yaw"] += 7 * dt  # плавное вращение, когда не трогают
+                elif self.showcase or (anim and now - st["input"] > 5):
+                    st["yaw"] += (14 if self.showcase else 7) * dt  # плавное вращение, когда не трогают
                 st["lid"] += (st["lid_t"] - st["lid"]) * min(1.0, dt * 6)
             lap = self.s.get("laptop") or {}
             top = top_spec(lap)
@@ -3158,7 +3240,8 @@ def qt_app(mode):
                 g_ = QLinearGradient(sr.topLeft(), sr.bottomRight())
                 g_.setColorAt(0, QColor(18, 22, 34)); g_.setColorAt(1, QColor(6, 7, 10))
                 qq.setBrush(QBrush(g_)); qq.drawRect(sr)
-                wp = self.wallpaper(int(sr.width()), int(sr.height()))
+                wp = self.wallpaper(int(sr.width()), int(sr.height()), MIRROR if (load_config().get("mirror", True)
+                                    and os.path.exists(MIRROR) and time.time() - os.path.getmtime(MIRROR) < 60) else None)
                 if wp is not None:  # обои рабочего стола, под ними — полупрозрачная панель с DockWatch
                     qq.drawImage(sr.topLeft(), wp)
                     qq.setBrush(QColor(0, 0, 0, 150)); qq.drawRoundedRect(QRectF(sr.left() + 10, sr.top() + 8, sr.width() * 0.62, 200), 10, 10)
@@ -3197,7 +3280,7 @@ def qt_app(mode):
             mk_ = self.s.get("media") or {}
             deck_sig = ("deck", THEME["name"], lap.get("id"), mk_.get("kbd"), frozenset(self.kb_down),
                         frozenset(k for k, t in self.kb_up.items() if now_ - t < 0.18))
-            scr_sig = ("scr", wallpaper_path(), time.strftime("%H:%M"), self.s["busy"], self.s["total"], self.s["docked"],
+            scr_sig = ("scr", wallpaper_path(), os.path.getmtime(MIRROR) if os.path.exists(MIRROR) else 0, time.strftime("%H:%M"), self.s["busy"], self.s["total"], self.s["docked"],
                        tuple(pt["items"][0] for pt in ports.values() if pt["items"]))
             def bottom_tex(qq, w_, h_):  # дно: резиновые ножки, решётка забора воздуха под вентилятором, наклейка
                 qq.setPen(Qt.NoPen); qq.setBrush(QColor(14, 14, 15))
@@ -3309,6 +3392,7 @@ def qt_app(mode):
                 sl = math.atan2(hpb - hpf, zpf - zpb)
                 pl.append(([(xp0, ytb, zpb), (xp1, ytb, zpb), (xp1, ytf, zpf), (xp0, ytf, zpf)], (0, math.cos(sl), math.sin(sl)),
                            ((xp1 - xp0) * 3, (zpf - zpb) * 3, plate_top, ("ptop3", THEME["name"]), [])))                       # скат
+                self.__dict__["dock_back"] = (xp0, xp1, (ytb + yb) / 2, zpb)
                 pl.append(([(xp1, ytb, zpb), (xp0, ytb, zpb), (xp0, yb, zpb), (xp1, yb, zpb)], (0, 0, -1),
                            side_tex("dock", None, (xp1 - xp0) * 3, hpb * 3)))                                                  # зад с портами
                 pl.append(([(xp0, ytf, zpf), (xp1, ytf, zpf), (xp1, yb, zpf), (xp0, yb, zpf)], (0, 0, 1), None))               # перёд
@@ -3325,6 +3409,8 @@ def qt_app(mode):
                 box(xt0 + 7, xt1 - 3, hc - 0.8, hc, z1 + 2, z2 - 2, QColor(44, 44, 50),
                     {"top": ((tw - 10) * 4, (z2 - z1 - 4) * 4, slider_top, ("slider",), [])}, group="slider")  # слайдер
                 box(xt0, xt1, -hb, -hb + th_(z2), z2, zt, dc, group="tower3")                                 # передняя ступенька
+            if not dock:
+                self.__dict__["dock_back"] = None
             n_core = len(faces)  # периферию в расчёт масштаба не берём
             labels = []          # (мировая точка, текст, цвет)
             sysd = self.s.get("sys") or {}
@@ -3683,6 +3769,59 @@ def qt_app(mode):
                         q.drawImage(QPointF(0, 0), img)
                         q.restore()
                         self.port3d += [(t_.map(c), pid) for c, pid in centers]
+            # ---- кабели из занятых портов: выходят наружу и уходят по столу
+            if load_config().get("cables3d", True):
+                p3 = top.get("ports3d", {})
+                ytab = -hb if dock else 0.0
+                for pt in ports.values():
+                    if not pt["busy"] or pt["kind"] in ("led", "card", "sdslot", "sim", "smartcard", "lock", "dockport", "sidedock"):
+                        continue
+                    if pt.get("role") == "power" and pt["owner"] == "laptop" and dock:
+                        continue
+                    f_ = p3.get(pt["id"], pt["x"])
+                    if pt["owner"] == "laptop":
+                        sd = side_of.get(pt["g"])
+                        if sd == "left":
+                            o3, dv = (-Wm / 2, Hb / 2, -Dm / 2 + f_ * Dm), (-1, 0, 0)
+                        elif sd == "right":
+                            o3, dv = (Wm / 2, Hb / 2, Dm / 2 - f_ * Dm), (1, 0, 0)
+                        elif sd == "back":
+                            o3, dv = (Wm / 2 - f_ * Wm, Hb / 2, -Dm / 2), (0, 0, -1)
+                        elif sd == "front":
+                            o3, dv = (-Wm / 2 + f_ * Wm, Hb / 2, Dm / 2), (0, 0, 1)
+                        else:
+                            continue
+                        o3 = tl(o3)
+                    else:
+                        db_ = self.__dict__.get("dock_back")
+                        if not db_:
+                            continue
+                        o3, dv = (db_[1] - f_ * (db_[1] - db_[0]), db_[2], db_[3]), (0, 0, -1)
+                    if rot(dv)[2] < -0.6:
+                        continue  # провод с невидимой стороны
+                    short = pt["kind"] in ("usb",) and any(k in " ".join(pt["items"]).lower() for k in ("receiver", "dongle", "ресивер"))
+                    ln_ = 22 if short else 160
+                    pts_ = []
+                    for k in range(17):
+                        t_ = k / 16
+                        d_ = 8 + t_ * ln_
+                        drop = (o3[1] - ytab - 3) * min(1.0, (t_ * 2.2) ** 2) if not short else 0
+                        sway = math.sin(t_ * 3 + hash(pt["id"]) % 7) * 10 * t_
+                        pts_.append(proj((o3[0] + dv[0] * d_ + (sway if dv[0] == 0 else 0), o3[1] - drop,
+                                          o3[2] + dv[2] * d_ + (sway if dv[2] == 0 else 0)))[0])
+                    wdt = (4.5 if pt.get("role") == "power" or pt["kind"] in ("dc", "barrel") else 3.2 if pt["kind"] in ("hdmi", "dp", "vga", "rj45")
+                           else 2.4) * FIT["sc"] / 1.4
+                    if short:
+                        q.setPen(QPen(QColor(25, 25, 28), 1)); q.setBrush(QColor(40, 40, 44))
+                        q.drawPolygon(QPolygonF([pts_[0], pts_[-1], pts_[-1] + QPointF(0, -4 * FIT["sc"] / 1.4), pts_[0] + QPointF(0, -4 * FIT["sc"] / 1.4)]))
+                        continue
+                    path_ = QPainterPath(pts_[0])
+                    for k in range(1, len(pts_) - 1, 2):
+                        path_.quadTo(pts_[k], pts_[k + 1])
+                    q.setBrush(Qt.NoBrush)
+                    q.setPen(QPen(QColor(14, 14, 16), wdt + 1.5, Qt.SolidLine, Qt.RoundCap)); q.drawPath(path_)
+                    cc_ = QColor(accent(pt["kind"])); cc_.setAlpha(110)
+                    q.setPen(QPen(cc_, max(1.0, wdt * 0.35), Qt.SolidLine, Qt.RoundCap)); q.drawPath(path_)
             band = self.__dict__.get("band3d")
             if band:  # оголовье наушников — дуга
                 hx, hz = band
@@ -3764,8 +3903,8 @@ def qt_app(mode):
                 self.rects[pid] = QRectF(c.x() - 12, c.y() - 12, 24, 24)
             return bot_y
 
-        def wallpaper(self, w_, h_):
-            path = wallpaper_path()
+        def wallpaper(self, w_, h_, path=None):
+            path = path or wallpaper_path()
             key = (path, w_, h_)
             if not path:
                 return None
@@ -3974,7 +4113,28 @@ def qt_app(mode):
             q.scale(s, s)
             W, H = self.width() / s, self.height() / s
             if self.view3d:  # 3D — на всё окно, интерфейс рисуется поверх
+                if load_config().get("mirror", True):
+                    import threading
+                    threading.Thread(target=mirror_screen, daemon=True).start()
                 self.view_3d(q, 0, W, H)
+                if self.showcase:  # витрина: только модель, без интерфейса
+                    q.setFont(font(11)); q.setPen(QColor(DIM.red(), DIM.green(), DIM.blue(), 120))
+                    q.drawText(QRectF(0, H - 26, W, 18), Qt.AlignCenter, tr("show_hint"))
+                    q.end()
+                    return
+                if self.help_t and time.monotonic() > self.help_t:  # подсказка при первом входе в 3D
+                    age = time.monotonic() - self.help_t
+                    if age > 7:
+                        self.help_t = None
+                    else:
+                        al = min(1.0, age * 2, (7 - age) / 1.0)
+                        lines = tr("v3_help").split("|")
+                        r_ = QRectF(W / 2 - 220, H / 2 - 20 - 18 * len(lines), 440, 40 + 36 * len(lines))
+                        q.setOpacity(al); q.setPen(QPen(LED_ON, 1)); q.setBrush(QColor(10, 10, 12, 225)); q.drawRoundedRect(r_, 14, 14)
+                        q.setFont(font(15)); q.setPen(TXT)
+                        for i, t_ in enumerate(lines):
+                            q.drawText(QRectF(r_.left(), r_.top() + 20 + i * 36, r_.width(), 30), Qt.AlignCenter, t_)
+                        q.setOpacity(1.0)
             # header
             x_after = self.logo(q, 24, 52, 32)
             q.setFont(font(12, italic=True)); q.setPen(DIM)
@@ -4039,6 +4199,9 @@ def qt_app(mode):
                     q.setPen(QPen(LED_ON if on_ else EDGE, 1.2)); q.setBrush(KEYC); q.drawRoundedRect(self.photobtn, 13, 13)
                     q.setFont(font(11, bold=on_)); q.setPen(TXT if on_ else DIM)
                     q.drawText(self.photobtn, Qt.AlignCenter, "🖼 " + tr("x_photo"))
+                self.showbtn = QRectF(26 + (290 if self.photobtn else 160), y + 24, 130, 26)  # «витрина»
+                q.setPen(QPen(EDGE, 1.2)); q.setBrush(KEYC); q.drawRoundedRect(self.showbtn, 13, 13)
+                q.setFont(font(11)); q.setPen(DIM); q.drawText(self.showbtn, Qt.AlignCenter, "▶ " + tr("showcase"))
                 self.xraybtn = QRectF(26, y + 24, 150, 26)  # переключатель «рентгена»
                 q.setPen(QPen(LED_ON if self.xray else EDGE, 1.2)); q.setBrush(KEYC)
                 q.drawRoundedRect(self.xraybtn, 13, 13)
@@ -4373,6 +4536,18 @@ def qt_app(mode):
             if self.ask and e.key() == Qt.Key_Escape:
                 ask_dismiss()
                 return
+            kc = self.kb_code(e)
+            if self.showcase:  # витрина: S — картинка, Esc — выход
+                if kc == 31:
+                    self.save_picture()
+                elif e.key() == Qt.Key_Escape:
+                    self.showcase = False; self.update()
+                return
+            if not self.cal and not e.isAutoRepeat() and kc in (2, 3, 4):  # 1/2/3 — обычный вид, сверху, 3D (любая раскладка)
+                self.set_view({2: "normal", 3: "top", 4: "3d"}[kc])
+            if e.key() == Qt.Key_Escape and (self.view3d or self.topview) and not self.cal:
+                self.set_view("normal")
+                return
             if self.view3d and self.kb_code(e) == 45 and not e.isAutoRepeat():  # X на любой раскладке
                 self.xray = not self.xray; self.update()
             if (self.topview or self.view3d) and not self.cal:
@@ -4417,16 +4592,10 @@ def qt_app(mode):
                     return
             if e.button() == Qt.LeftButton and getattr(self, "v3btn", None) is not None and self.v3btn.contains(pos):
                 self.flash = ("3d", time.monotonic())
-                self.view3d = not self.view3d
-                self.topview = False
-                if self.view3d:
-                    if self.editing:
-                        toggle_edit(False)
-                    st = self.v3; now = time.monotonic()
-                    st.update(yaw0=-28.0, zoom=1.0, lid_t=112.0, vel=0.0, t=now, intro=now if self.anim_on else None)
-                    if not self.anim_on:
-                        st.update(yaw=-28.0, pitch=24.0, lid=112.0)
-                self.update()
+                self.set_view("normal" if self.view3d else "3d")
+                return
+            if self.view3d and e.button() == Qt.LeftButton and self.showbtn is not None and self.showbtn.contains(pos) and not self.showcase:
+                self.showcase = True; self.v3["input"] = 0.0; self.update()
                 return
             if self.view3d and e.button() == Qt.LeftButton and getattr(self, "photobtn", None) is not None and self.photobtn.contains(pos):
                 c_ = load_config(); c_["xray_photo"] = not c_.get("xray_photo", True); save_config(c_); self.update()
@@ -4441,12 +4610,7 @@ def qt_app(mode):
                 return
             if e.button() == Qt.LeftButton and getattr(self, "topbtn", None) is not None and self.topbtn.contains(pos):
                 self.flash = ("top", time.monotonic())
-                self.view3d = False
-                self.topview = not self.topview
-                self.kb_down.clear()
-                if self.topview and self.editing:
-                    toggle_edit(False)
-                self.update()
+                self.set_view("normal" if self.topview else "top")
                 return
             if not self.editing or e.button() != Qt.LeftButton:
                 return

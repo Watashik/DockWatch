@@ -16,3 +16,5 @@ jobs:
         run: |
           python dockwatch.py dump --lang en
           python dockwatch.py json > /dev/null
+      - name: Unit tests
+        run: python -m unittest discover -v tests

@@ -1,0 +1,81 @@
+"""Проверки логики DockWatch без железа и без Qt: python -m unittest discover tests"""
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import dockwatch as dw  # noqa: E402
+
+
+class Profiles(unittest.TestCase):
+    def test_all_profiles_load(self):
+        for kind in ("laptops", "docks"):
+            ps = dw.load_profiles(kind)
+            self.assertTrue(ps, kind)
+            for p in ps:
+                self.assertIn("id", p)
+                ids = [x["id"] for x in p.get("ports", [])]
+                self.assertEqual(len(ids), len(set(ids)), f"duplicate port ids in {p['id']}")
+
+    def test_top_spec_defaults(self):
+        t = dw.top_spec({"name": "Some 15.6 laptop", "brand": "Acer"})
+        self.assertEqual(t["keyboard"]["layout"], "numpad")
+        t = dw.top_spec({"name": "ThinkPad L14", "brand": "ThinkPad"})
+        self.assertTrue(t["trackpoint"])
+
+
+class Logic(unittest.TestCase):
+    def test_sensors_pick(self):
+        sn = {"temps": {"CPU": 60.0, "dGPU": 70.0, "SSD": 40.0}, "fans": [1000, 2000]}
+        r = dw.sensors_pick(sn, {"temps": ["dGPU"], "fans": [1]})
+        self.assertEqual(r, {"temps": {"GPU": 70.0}, "fans": [2000]})
+        self.assertIs(dw.sensors_pick(sn, None), sn)
+
+    def test_usb_slow(self):
+        self.assertTrue(dw.usb_slow({"version": "3.10", "speed": "480", "cls": "00"}))
+        self.assertFalse(dw.usb_slow({"version": "3.10", "speed": "5000", "cls": "00"}))
+        self.assertFalse(dw.usb_slow({"version": "3.00", "speed": "480", "cls": "09"}))  # хаб
+
+    def test_dock_compat(self):
+        l14 = json.load(open(os.path.join(dw.PROFILES, "laptops", "lenovo-thinkpad-l14-gen1.json")))
+        nitro = json.load(open(os.path.join(dw.PROFILES, "laptops", "acer-nitro-v15-anv15-51.json")))
+        aj = json.load(open(os.path.join(dw.PROFILES, "docks", "lenovo-thinkpad-ultra-dock-40aj.json")))
+        self.assertEqual(dw.dock_compat(aj, l14, False), "")
+        self.assertNotEqual(dw.dock_compat(aj, nitro, False), "")
+        self.assertEqual(dw.dock_compat(aj, nitro, True), "")  # уже в доке
+
+    def test_alerts_once(self):
+        cfg = {"alerts": True, "alert_temp": 90}
+        base = {"ts": 0, "sensors": {"temps": {"CPU": 95.0}, "fans": []}, "power": {"ac": True, "status": "Charging", "pct": "80"},
+                "slow_usb": [], "dock_nopower": False}
+        st = {}
+        a = dw.alerts(base, base, st, cfg)
+        self.assertEqual([c for c, _ in a], ["temp"])
+        self.assertEqual(dw.alerts(dict(base, ts=1), base, st, cfg), [])  # не повторяется
+
+    def test_auto_usb_typec_and_elimination(self):
+        lap = {"id": "t", "groups": [{"id": "left"}, {"id": "right"}],
+               "ports": [{"id": "c", "kind": "usbc", "g": "left", "typec": "port1"},
+                         {"id": "a1", "kind": "usb", "g": "left"}, {"id": "a2", "kind": "usb", "g": "right"}]}
+        orig = dw.root_ports
+        dw.root_ports = lambda: [{"keys": {"lap:1-1", "lap:2-1"}, "typec": "port1", "panel": "left"},
+                                 {"keys": {"lap:1-2", "lap:2-2"}, "typec": "", "panel": "left"},
+                                 {"keys": {"lap:3-1", "lap:4-1"}, "typec": "", "panel": "right"}]
+        try:
+            dw._AUTO["key"] = None
+            m = dw.auto_usb(lap, {})
+        finally:
+            dw.root_ports = orig
+        self.assertEqual(m["lap:1-1"], "c")
+        self.assertEqual(m["lap:1-2"], "a1")
+        self.assertEqual(m["lap:3-1"], "a2")
+
+    def test_mode_text_fallback(self):
+        dw._DM.update(t=1e18, modes={"HDMI-A-1": (2560, 1440, 143.9, 1.25)})
+        self.assertEqual(dw.mode_text("HDMI-A-1", "x"), "2560×1440 · 144 Hz · ×1.25")
+        self.assertEqual(dw.mode_text("DP-9", "1920x1080"), "1920x1080")
+
+
+if __name__ == "__main__":
+    unittest.main()
