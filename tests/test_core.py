@@ -71,6 +71,7 @@ class Logic(unittest.TestCase):
         self.assertEqual(m["lap:1-2"], "a1")
         self.assertEqual(m["lap:3-1"], "a2")
 
+    @unittest.skipIf(sys.platform == "win32", "на Windows режимы мониторов не читаются")
     def test_mode_text_fallback(self):
         dw._DM.update(t=1e18, modes={"HDMI-A-1": (2560, 1440, 143.9, 1.25)})
         self.assertEqual(dw.mode_text("HDMI-A-1", "x"), "2560×1440 · 144 Hz · ×1.25")
