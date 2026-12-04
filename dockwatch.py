@@ -349,6 +349,10 @@ TR = {
     "b_left": {"uk": "лівий бік", "ru": "левый бок", "en": "left side"},
     "b_right": {"uk": "правий бік", "ru": "правый бок", "en": "right side"},
     "b_back": {"uk": "задня сторона", "ru": "задняя сторона", "en": "back"},
+    "desktop": {"uk": "стаціонарний ПК", "ru": "стационарный ПК", "en": "desktop PC"},
+    "b_rear": {"uk": "задня панель", "ru": "задняя панель", "en": "rear panel"},
+    "b_gpu": {"uk": "відеокарта", "ru": "видеокарта", "en": "graphics card"},
+    "b_fpanel": {"uk": "передня панель", "ru": "передняя панель", "en": "front panel"},
     "b_front": {"uk": "передня сторона", "ru": "передняя сторона", "en": "front"},
     "b_share": {"uk": "📤 Поділитися в базі", "ru": "📤 Поделиться в базу", "en": "📤 Share to the database"},
     "b_share_info": {"uk": "Відкриється сторінка GitHub із готовим описом вашого ноутбука — лишиться натиснути «Submit». "
@@ -422,6 +426,13 @@ TR = {
                      "en": "Saved: {x}\nSend this file together with photos of the laptop's sides."},
 }
 LANG = "en"
+
+
+def dock_word(s):
+    """Подпись в шапке: в доке / не в доке; у стационарного ПК дока нет вообще."""
+    if s.get("desktop") and not s.get("docked"):
+        return tr("desktop")
+    return tr("docked") if s.get("docked") else tr("undocked")
 
 
 def tr(key, **kw):
@@ -578,7 +589,8 @@ def detect_profiles(cfg, devs):
         except OSError:
             pass
     _d = dmi()
-    dmi_ = " ".join(_d.get(k, "") for k in ("product_version", "product_name", "product_family")).lower()
+    dmi_ = " ".join(_d.get(k, "") for k in ("product_version", "product_name", "product_family")).lower() + " " + \
+        dmi(("board_name",)).get("board_name", "").lower()
     laptop = next((p for p in load_profiles("laptops")
                    if any(m.lower() in dmi_ for m in p.get("match", {}).get("dmi", []))), None)
     return dock, laptop
@@ -610,6 +622,78 @@ def dmi_read(keys=("sys_vendor", "product_family", "product_version", "product_n
 
 def dmi(keys=None):
     return dmi_read(keys) if keys else dmi_read()
+
+
+DESKTOP_CHASSIS = {"3", "4", "5", "6", "7", "13", "15", "16", "17", "23", "24", "35", "36"}  # desktop/tower/mini/AIO/server…
+
+
+def is_desktop(prof=None):
+    if prof is not None and "desktop" in prof:
+        return bool(prof["desktop"])
+    return (dmi(("chassis_type",)).get("chassis_type") or "").strip() in DESKTOP_CHASSIS
+
+
+def gpu_cards():
+    """Дискретные видеокарты: [{"id": "vvvv:dddd:ssss:ssss", "name": ...}] (по PCI)."""
+    out = []
+    for d in sorted(glob.glob("/sys/bus/pci/devices/*")):
+        if not rd(f"{d}/class").startswith("0x0300"):
+            continue
+        v = rd(f"{d}/vendor")[2:]
+        if v == "8086" or rd(f"{d}/boot_vga") == "1" and v != "10de":
+            continue
+        out.append({"id": ":".join(rd(f"{d}/{k}")[2:] for k in ("vendor", "device", "subsystem_vendor", "subsystem_device")),
+                    "name": {"10de": "NVIDIA", "1002": "AMD"}.get(v, "GPU")})
+    return out
+
+
+# известные видеокарты (PCI vendor:device:subvendor:subdevice) → название и выходы слева направо
+GPU_DB = {
+    "10de:1f0a:1043:879d": ("ASUS Phoenix GTX 1650 OC", ["dvi", "hdmi", "dp"]),
+}
+
+
+def gpu_group(cards=None):
+    """Блок «видеокарта» для ПК: выходы известной карты или типовой набор DVI + HDMI + DP."""
+    cards = gpu_cards() if cards is None else cards
+    if not cards:
+        return None, []
+    c = cards[0]
+    name, kinds = GPU_DB.get(c["id"].lower(), (c.get("name") or "GPU", ["dvi", "hdmi", "dp"]))
+    lab = {"dvi": "DVI", "hdmi": "HDMI", "dp": "DP", "vga": "VGA"}
+    conn = {"dvi": "DVI", "hdmi": "HDMI-A", "dp": "DP", "vga": "VGA"}
+    cnt, ports = {}, []
+    for i, k in enumerate(kinds):
+        cnt[k] = cnt.get(k, 0) + 1
+        ports.append({"id": f"gpu_{k}{cnt[k]}", "kind": k, "label": lab[k] if kinds.count(k) == 1 else f"{lab[k]} {cnt[k]}",
+                      "mark": lab[k], "video": True, "drm": [f"{conn[k]}-{cnt[k]}"], "g": "gpu",
+                      "x": round((i + 0.5) / len(kinds), 3)})
+    return {"id": "gpu", "row": 1, "w": 0.32, "height": 62,
+            "title": {lg: f"{name} · {TR['b_gpu'][lg]}" for lg in LANGS}}, ports
+
+
+def generic_desktop():
+    """Автосхема ПК без профиля: задняя панель материнки (USB, LAN, аудио) и передняя панель."""
+    d = dmi(("sys_vendor", "product_name", "board_vendor", "board_name"))
+    board = d.get("board_name") or d.get("product_name") or "PC"
+    vendor = (d.get("board_vendor") or d.get("sys_vendor") or "").split()[0] if (d.get("board_vendor") or d.get("sys_vendor")) else ""
+    rear = [{"id": "eth", "kind": "rj45", "mark": "⊞", "label": "LAN", "role": "eth"}]
+    rear += [{"id": f"usb{i}", "kind": "usb", "mark": "SS", "label": f"USB {i}"} for i in range(1, 5)]
+    rear += [{"id": "a_in", "kind": "audio", "label": "Line In", "mark": "🎧", "color": "#4a90e2"},
+             {"id": "a_out", "kind": "audio", "label": "Line Out", "mark": "🎧", "role": "jack", "color": "#5cb85c"},
+             {"id": "a_mic", "kind": "audio", "label": "Mic", "mark": "🎤", "color": "#e87fb0"}]
+    front = [{"id": "f_usb1", "kind": "usb", "mark": "SS", "label": "USB F1"}, {"id": "f_usb2", "kind": "usb", "mark": "SS", "label": "USB F2"},
+             {"id": "f_audio", "kind": "audio", "label": "🎧", "mark": "🎧"}, {"id": "f_mic", "kind": "audio", "label": "🎤", "mark": "🎤"}]
+    for g, lst in (("rear", rear), ("front", front)):
+        for i, p_ in enumerate(lst):
+            p_.update(g=g, x=round((i + 0.5) / len(lst), 3))
+    return {"id": "auto", "name": f"{vendor} {board}".strip(), "auto": True, "desktop": True, "theme": "generic",
+            "brand": vendor.upper() if len(vendor) <= 4 else vendor.title(), "footer": f"{vendor} {board}".strip(),
+            "match": {"dmi": [board]}, "note": "Auto-generated desktop: check against the motherboard manual.",
+            "groups": [{"id": "rear", "row": 1, "w": 0.68, "height": 62,
+                        "title": {lg: f"{board} · {TR['b_rear'][lg]}" for lg in LANGS}},
+                       {"id": "front", "row": 2, "w": 0.5, "height": 62, "title": TR["b_fpanel"]}],
+            "ports": rear + front, "usb": {}}
 
 
 def brand_of(d=None):
@@ -709,7 +793,7 @@ def select_profiles(cfg, devs):
     lc = cfg.get("laptop_choice", "auto")
     laptop = laptops.get(lc) if lc != "auto" else det_laptop
     if laptop is None and lc in ("auto", "generic"):
-        laptop = generic_profile()  # профиля нет — схема по тому, что видит система
+        laptop = generic_desktop() if is_desktop() else generic_profile()  # профиля нет — схема по тому, что видит система
     return dock, laptop
 
 
@@ -1664,6 +1748,18 @@ def os_info_cached():
     return _OSI
 
 
+_GPU = {}
+
+
+def _cached_gpu():
+    if "v" not in _GPU:
+        v = gpu_group()
+        if v[0] is None and WIN_FAST["on"]:
+            return v  # быстрый старт: список карт ещё не прочитан — не запоминаем пустой
+        _GPU["v"] = v
+    return _GPU["v"]
+
+
 def snapshot(cfg=None):
     cfg = cfg or load_config()
     devs = usb_devices()
@@ -1673,6 +1769,11 @@ def snapshot(cfg=None):
     docked = flag if flag is not None else hubs
     eth, pw = ethernet(cfg), power()
     groups, ports = [], {}
+    desktop = bool(laptop) and is_desktop(laptop)
+    if desktop and not any(g["id"] == "gpu" for g in laptop.get("groups", [])):
+        gg, gp = _cached_gpu()
+        if gg:
+            laptop = dict(laptop, groups=list(laptop["groups"]) + [gg], ports=list(laptop["ports"]) + gp)
     dock_hidden = bool(dock and cfg.get("hide_dock") and not docked)
     for prof, where in ((dock, "dock"), (laptop, "laptop")):
         if not prof or (where == "dock" and dock_hidden):
@@ -1779,7 +1880,7 @@ def snapshot(cfg=None):
             ports[pid]["rate"] += r + w
         else:
             loose.append(item); loose_stats.append(stat if show else "")
-    if pw["ac"]:
+    if pw["ac"] and not (desktop and not by_role("power", "laptop")):
         pid = by_role("power", owner) or by_role("power", "laptop")
         item = (tr("bat_item", p=pw["pct"], st=tr(pw["status"]) if pw["status"] else "", w=pw["watts"]) if pw["pct"]
                 else "⚡ " + tr("ac_only") + (f" · {pw['watts']} {tr('W')}" if pw["watts"] else ""))
@@ -1836,7 +1937,7 @@ def snapshot(cfg=None):
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
             "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow,
-            "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(),
+            "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(), "desktop": desktop,
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
             "battery": battery_info(), "net": net_info(), "lid_closed": lid_closed(), "os": os_info_cached(), "ts": time.time()}
@@ -2169,7 +2270,7 @@ def plugin_call(name, *a):
 def dump():
     s = snapshot()
     names = " + ".join(p["name"] for p in (s["dock"], s["laptop"]) if p)
-    print(f"{names} · {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}")
+    print(f"{names} · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}")
     for g in s["groups"]:
         if g.get("bezel"):
             continue
@@ -2364,7 +2465,7 @@ def waybar():
             lines = [f"{p['label']}: {it}" for p in s["ports"].values() for it in p["items"]] + list(s["loose"])
             out = {"text": f"⊟ {s['busy']}", "alt": "docked" if s["docked"] else "undocked",
                    "class": ["docked" if s["docked"] else "undocked"] + (["busy"] if s["busy"] else []),
-                   "tooltip": f"DockWatch · {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}"
+                   "tooltip": f"DockWatch · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}"
                               + ("\n" + "\n".join(lines) if lines else ""),
                    "percentage": round(100 * s["busy"] / max(1, s["total"]))}
             js = json.dumps(out, ensure_ascii=False)
@@ -2515,7 +2616,7 @@ def tui():
         red, dim, wht = curses.color_pair(1), curses.color_pair(2), curses.color_pair(3)
         w.timeout(1000)
         prev, log = None, []
-        glyph = {"usb": "▭", "usbc": "⊂⊃", "vga": "▽", "dp": "◺", "hdmi": "⬡", "dc": "▣", "rj45": "⊞",
+        glyph = {"usb": "▭", "usbc": "⊂⊃", "vga": "▽", "dvi": "▭", "ps2": "◍", "firewire": "⊏", "dp": "◺", "hdmi": "⬡", "dc": "▣", "rj45": "⊞",
                  "audio": "◉", "card": "▬", "dockport": "⊂▭⊃", "barrel": "◎", "sidedock": "▮", "smartcard": "▬",
                  "sim": "|", "lock": "🔒", "sdslot": "▬", "barrel_led": "◎|", "barrel_dot": "·◎", "led": "•", "minidp": "◺", "microhdmi": "⬡"}
         while True:
@@ -2534,7 +2635,7 @@ def tui():
                         pass
             put(0, 1, "ThinkPad", wht | curses.A_BOLD | curses.A_ITALIC)
             put(0, 3, "•", red | curses.A_BOLD)
-            put(0, 11, f"· {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}", dim)
+            put(0, 11, f"· {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}", dim)
             y = 2
             for row in rows_of([g for g in s["groups"] if not g.get("bezel")]):
                 x0 = 1
@@ -2806,6 +2907,22 @@ def qt_app(mode):
                 for row in (-5, 0, 5):
                     for i in range(5):
                         inner.addEllipse(QPointF(-12 + i * 6, row), 1.1, 1.1)
+            elif kind == "dvi":
+                path.moveTo(-30, -10); path.lineTo(30, -10); path.lineTo(30, 6); path.lineTo(26, 10); path.lineTo(-26, 10)
+                path.lineTo(-30, 6); path.closeSubpath()
+                for row in (-5, 0, 5):
+                    for i in range(8):
+                        inner.addRect(QRectF(-24 + i * 4.4, row - 1, 2.2, 2))
+                inner.addRect(QRectF(16, -1, 9, 2))
+            elif kind == "firewire":  # IEEE 1394 (6-pin): прямоугольник со скруглённой стороной
+                path.moveTo(-14, -7); path.lineTo(10, -7); path.quadTo(16, 0, 10, 7); path.lineTo(-14, 7); path.closeSubpath()
+                inner.addRect(QRectF(-10, -2, 18, 4))
+            elif kind == "ps2":
+                path.addEllipse(QPointF(0, 0), 10, 10)
+                for a in range(6):
+                    ang = math.radians(200 + a * 28)
+                    inner.addEllipse(QPointF(6 * math.cos(ang), 6 * math.sin(ang)), 1.1, 1.1)
+                inner.addRect(QRectF(-1.8, -9, 3.6, 4))
             elif kind == "dp":
                 path.moveTo(-21, -9); path.lineTo(21, -9); path.lineTo(21, 9); path.lineTo(-15, 9); path.lineTo(-21, 3); path.closeSubpath()
                 inner.addRect(QRectF(-15, -4, 30, 4))
@@ -2865,7 +2982,8 @@ def qt_app(mode):
                 q.setPen(Qt.NoPen); q.setBrush(QBrush(g)); q.drawEllipse(QPointF(0, 0), 46, 30)
                 if kind == "card":
                     q.translate(0, -5.5)
-            q.setPen(QPen(PORT_EDGE, 1.6)); q.setBrush(HOLE); q.drawPath(path)
+            ring = (self.s["ports"].get(pid, {}).get("color") if pid and kind == "audio" else None)
+            q.setPen(QPen(QColor(ring) if ring else PORT_EDGE, 2.4 if ring else 1.6)); q.setBrush(HOLE); q.drawPath(path)
             q.setPen(Qt.NoPen); q.setBrush(accent(kind) if busy else PIN); q.drawPath(inner)
             if kind == "vga":
                 for sx in (-34, 34):
@@ -3347,7 +3465,7 @@ def qt_app(mode):
                 qq.drawText(QRectF(sr.left() + 20, sr.top() + 14, sr.width() - 40, 36), Qt.AlignLeft, "DockWatch")
                 qq.setFont(font(15)); qq.setPen(QColor(150, 150, 160))
                 qq.drawText(QRectF(sr.left() + 20, sr.top() + 52, sr.width() - 40, 22), Qt.AlignLeft,
-                            f"{tr('docked') if self.s['docked'] else tr('undocked')} · {tr('busy', n=self.s['busy'], m=self.s['total'])}")
+                            f"{dock_word(self.s)} · {tr('busy', n=self.s['busy'], m=self.s['total'])}")
                 yy_ = sr.top() + 92
                 for pt in ports.values():
                     for it in pt["items"][:1]:
@@ -4260,7 +4378,7 @@ def qt_app(mode):
             # header
             x_after = self.logo(q, 24, 52, 32)
             q.setFont(font(12, italic=True)); q.setPen(DIM)
-            q.drawText(QPointF(26, 76), f"{tr('docked') if self.s['docked'] else tr('undocked')}  ·  "
+            q.drawText(QPointF(26, 76), f"{dock_word(self.s)}  ·  "
                                         f"{tr('busy', n=self.s['busy'], m=self.s['total'])}"
                                         + (f"  ·  ⚠ {tr('dock_nopower')}" if self.s.get("dock_nopower") else ""))
             is_tp = (self.s.get("laptop") or {}).get("brand", "ThinkPad") == "ThinkPad" if self.s.get("laptop") else True
@@ -4477,7 +4595,10 @@ def qt_app(mode):
             f_ = font(19); q.setFont(f_); q.setPen(TXT if self.gear_hover else DIM)
             q.drawText(self.gear, Qt.AlignCenter, "⚙")
             # кнопка «вид сверху»: значок — ноутбук сверху
-            self.topbtn = QRectF(W - 100, fy - 60, 34, 34)
+            pc_off = -10000 if self.s.get("desktop") else 0  # у ПК нет вида сверху и 3D
+            if pc_off and (self.topview or self.view3d):
+                self.topview = self.view3d = False
+            self.topbtn = QRectF(W - 100 + pc_off, fy - 60, 34, 34)
             q.setPen(QPen(RED if fl == "top" else LED_ON if self.topview else EDGE, 1.2))
             q.setBrush(KEYC.darker(140) if fl == "top" else KEYC)
             q.drawRoundedRect(self.topbtn.translated(0, 1) if fl == "top" else self.topbtn, 7, 7)
@@ -4488,7 +4609,7 @@ def qt_app(mode):
             q.drawRect(QRectF(ic.center().x() - 3, ic.bottom() - 6, 6, 4))
             # кнопка «События»: значок — список, красная метка с числом новых
             # кнопка «3D»: значок — куб
-            self.v3btn = QRectF(W - 142, fy - 60, 34, 34)
+            self.v3btn = QRectF(W - 142 + pc_off, fy - 60, 34, 34)
             q.setPen(QPen(RED if fl == "3d" else LED_ON if self.view3d else EDGE, 1.2))
             q.setBrush(KEYC.darker(140) if fl == "3d" else KEYC)
             q.drawRoundedRect(self.v3btn.translated(0, 1) if fl == "3d" else self.v3btn, 7, 7)
@@ -4614,7 +4735,7 @@ def qt_app(mode):
             m.exec(e.globalPos())
 
         # ---------- редактор схемы
-        KINDS_EDIT = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "rj45", "audio", "barrel", "dc",
+        KINDS_EDIT = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "dvi", "ps2", "firewire", "rj45", "audio", "barrel", "dc",
                       "sdslot", "card", "smartcard", "sim", "dockport", "sidedock", "led"]
 
         def edit_prof(self, owner):
@@ -5325,13 +5446,13 @@ def qt_app(mode):
             np_ = {"id": f"{gid}_{kind}_{n}", "kind": kind, "g": gid, "x": 1.5, "mark": mark, "label": label}
             if role:
                 np_["role"] = role
-            if kind in ("hdmi", "dp", "minidp", "microhdmi", "vga"):
+            if kind in ("hdmi", "dp", "minidp", "microhdmi", "vga", "dvi"):
                 np_["video"] = True
             _, i_sel, after, _ = sel()
             pr.setdefault("ports", []).append(np_)
             commit(gid, (i_sel + 1) if after is not None else len(ports_of(gid)) - 1, layout=True, after=after)
 
-        kinds = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "rj45", "audio", "barrel", "dc", "card", "sdslot",
+        kinds = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "dvi", "ps2", "firewire", "rj45", "audio", "barrel", "dc", "card", "sdslot",
                  "sim", "smartcard", "dockport", "sidedock", "led", "lock"]
         for i, k in enumerate(kinds):
             b = QPushButton(tr("kn_" + k)); b.clicked.connect(lambda _=False, k_=k: add(k_)); grid.addWidget(b, i // 6, i % 6)
@@ -5473,7 +5594,7 @@ def qt_app(mode):
                 notify(tr("forgot", x=", ".join(left)), "forgot")
         if tray:
             tray.setIcon(tray_icon(s["busy"], s["docked"]))
-            tray.setToolTip(f"dockwatch · {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}")
+            tray.setToolTip(f"dockwatch · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}")
             ncfg = load_config()
             if ncfg.get("notifications", True) and ncfg.get("notify", {}).get("plug", True):
                 for e in ev[:3]:
@@ -5700,20 +5821,32 @@ if IS_WIN:
     _PSL = _th.Lock()
     _PSP = {"p": None}
 
+    def _ps_reader(p_, q_):
+        """Читает stdout PowerShell в очередь — так у _ps настоящий таймаут (readline сам по себе висит вечно)."""
+        try:
+            for line in p_.stdout:
+                q_.put(line)
+        except (OSError, ValueError):
+            pass
+        q_.put(None)
+
     def _ps(script, timeout=15):
         """PowerShell → JSON. Один постоянный процесс powershell (запуск нового стоит ~1 с CPU и тормозил всё)."""
         import base64
+        import queue as _q
         with _PSL:
             p_ = _PSP["p"]
             if p_ is None or p_.poll() is not None:
                 try:
                     p_ = subprocess.Popen(["powershell", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"],
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                          creationflags=_NOWIN, text=True, encoding="utf-8", bufsize=1)
-                    p_.stdin.write("[Console]::OutputEncoding=[Text.Encoding]::UTF8\n")
-                    _PSP["p"] = p_
+                                          creationflags=_NOWIN, text=True, encoding="utf-8", errors="replace", bufsize=1)
+                    p_.stdin.write("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'\n")
+                    _PSP["p"], _PSP["q"] = p_, _q.Queue()
+                    _th.Thread(target=_ps_reader, args=(p_, _PSP["q"]), daemon=True, name="dockwatch-ps").start()
                 except OSError:
                     return None
+            q_ = _PSP["q"]
             tag = f"@@DW{time.monotonic_ns()}@@"
             enc = base64.b64encode(script.encode("utf-16-le")).decode()
             # скрипт приходит в base64 — не ломается от кавычек и переводов строк; ошибки не валят процесс
@@ -5722,29 +5855,54 @@ if IS_WIN:
             try:
                 p_.stdin.write(cmd); p_.stdin.flush()
                 out, t_end = [], time.monotonic() + timeout
-                while time.monotonic() < t_end:
-                    line = p_.stdout.readline()
-                    if not line:
+                while True:
+                    left = t_end - time.monotonic()
+                    if left <= 0:
                         break
+                    try:
+                        line = q_.get(timeout=left)
+                    except _q.Empty:
+                        break
+                    if line is None:
+                        _PSP["p"] = None
+                        return None
                     if line.strip() == tag:
                         txt = "".join(out).strip()
-                        return json.loads(txt) if txt else None
+                        try:
+                            return json.loads(txt) if txt else None
+                        except ValueError:
+                            return None
                     out.append(line)
-                p_.kill(); _PSP["p"] = None  # завис — перезапустим при следующем вызове
             except (OSError, ValueError):
-                _PSP["p"] = None
+                pass
+            try:
+                p_.kill()  # завис — убиваем, следующий вызов запустит новый
+            except OSError:
+                pass
+            _PSP["p"] = None
             return None
 
     _CL = _th.Lock()
+    _CBUSY = set()
 
     def _cached(key, ttl, fn):
+        """Кэш медленных запросов. Пока один поток обновляет значение, остальные сразу получают старое, а не ждут."""
         c = _PREV.setdefault("_win_" + key, {"t": -1e9, "v": None})
         if WIN_FAST["on"] and c["v"] is None:
             return None  # быстрый старт: окно показываем сразу, данные дочитает фоновый поток
         with _CL:
-            if time.monotonic() - c["t"] > ttl:
-                c["v"] = fn(); c["t"] = time.monotonic()
-            return c["v"]
+            if time.monotonic() - c["t"] <= ttl or key in _CBUSY:
+                return c["v"]
+            _CBUSY.add(key)
+        try:
+            v = fn()
+        finally:
+            with _CL:
+                _CBUSY.discard(key)
+        if v is not None or c["t"] < 0:  # таймаут/сбой — оставляем прошлое значение, а не «всё отключилось»
+            c["v"] = v
+        c["t"] = time.monotonic()
+        return c["v"]
 
     _WMI_DMI = {}
     _DMIL = _th.Lock()
@@ -5768,13 +5926,13 @@ if IS_WIN:
                   "Ports": "02", "Printer": "07", "SmartCardReader": "0b", "SCSIAdapter": "08"}
 
     def _win_usb():
-        r = _ps(r"""$out=@(); Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\' } |
-            ForEach-Object { $i=$_.InstanceId
-              $loc=(Get-PnpDeviceProperty -InstanceId $i -KeyName DEVPKEY_Device_LocationInfo -ErrorAction SilentlyContinue).Data
-              $mfg=(Get-PnpDeviceProperty -InstanceId $i -KeyName DEVPKEY_Device_Manufacturer -ErrorAction SilentlyContinue).Data
-              $bus=(Get-PnpDeviceProperty -InstanceId $i -KeyName DEVPKEY_Device_BusReportedDeviceDesc -ErrorAction SilentlyContinue).Data
-              $out += @{id=$i; name=$_.FriendlyName; bus=$bus; cls=$_.Class; loc=$loc; mfg=$mfg} }
-            ConvertTo-Json -InputObject $out -Depth 3""", timeout=25)
+        r = _ps(r"""$d=@(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match '^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\' })
+            $g=@{}
+            if ($d.Count) { foreach ($x in (Get-PnpDeviceProperty -InstanceId $d.InstanceId -ErrorAction SilentlyContinue -KeyName DEVPKEY_Device_LocationInfo,DEVPKEY_Device_Manufacturer,DEVPKEY_Device_BusReportedDeviceDesc)) {
+              if (-not $g.ContainsKey($x.InstanceId)) { $g[$x.InstanceId]=@{} }; $g[$x.InstanceId][$x.KeyName]=$x.Data } }
+            $out=foreach ($x in $d) { $q=$g[$x.InstanceId]; if (-not $q) { $q=@{} }
+              @{id=$x.InstanceId; name=$x.FriendlyName; cls=$x.Class; loc=$q['DEVPKEY_Device_LocationInfo']; mfg=$q['DEVPKEY_Device_Manufacturer']; bus=$q['DEVPKEY_Device_BusReportedDeviceDesc']} }
+            ConvertTo-Json -InputObject @($out) -Depth 3""", timeout=20)
         devs = {}
         for d in (r or []) if isinstance(r, list) else [r] if r else []:
             m = re.match(r"USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\(.+)", d.get("id") or "", re.I)
@@ -5874,7 +6032,9 @@ if IS_WIN:
                 "$cp=Get-CimInstance -Namespace root\\wmi -ClassName WmiMonitorConnectionParams -ErrorAction SilentlyContinue; "
                 "$out=@(); foreach($c in $cp){ $m=$id | Where-Object { $_.InstanceName -eq $c.InstanceName } | Select-Object -First 1; "
                 "$n=if($m){ -join ($m.UserFriendlyName | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }) } else { '' }; "
-                "$out += @{tech=$c.VideoOutputTechnology; name=$n} }; ConvertTo-Json -InputObject $out")
+                "$iid=$c.InstanceName -replace '_\\d+$',''; "
+                "$par=(Get-PnpDeviceProperty -InstanceId $iid -KeyName DEVPKEY_Device_Parent -ErrorAction SilentlyContinue).Data; "
+                "$out += @{tech=$c.VideoOutputTechnology; name=$n; gpu=[string]$par} }; ConvertTo-Json -InputObject $out")
         out, cnt = {}, {}
         tech = {0: "VGA", 4: "DVI", 5: "HDMI-A", 10: "DP", 11: "DP", 15: "USB-C"}
         for v in (r if isinstance(r, list) else [r] if r else []):
@@ -5882,6 +6042,8 @@ if IS_WIN:
             if t is None or t < 0 or t in (0x80000000, -2147483648, 6, 13, 16):  # встроенный экран
                 continue
             base = tech.get(t, "DP")
+            if "VEN_8086" in (v.get("gpu") or "").upper() and _win_dgpu():
+                base = "MB-" + base  # монитор на встроенной графике (разъём материнки), а не на видеокарте
             cnt[base] = cnt.get(base, 0) + 1
             conn = f"{base}-{cnt[base]}"
             out[conn] = {"conn": conn, "connected": True, "monitor": (v.get("name") or "").strip(), "mode": "", "edid": 128, "mst": ""}
@@ -5889,6 +6051,21 @@ if IS_WIN:
 
     def video_outputs():  # noqa: F811
         return dict(_cached("video", 15, _win_video) or {})
+
+    def _win_gpus():
+        r = _ps("Get-CimInstance Win32_VideoController | Select-Object Name,PNPDeviceID | ConvertTo-Json") or []
+        out = []
+        for g in (r if isinstance(r, list) else [r]):
+            m = re.match(r"PCI\\VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})&SUBSYS_([0-9A-F]{4})([0-9A-F]{4})", g.get("PNPDeviceID") or "", re.I)
+            if m and m.group(1).upper() != "8086":
+                out.append({"id": f"{m.group(1)}:{m.group(2)}:{m.group(4)}:{m.group(3)}".lower(), "name": (g.get("Name") or "GPU").strip()})
+        return out
+
+    def gpu_cards():  # noqa: F811
+        return _cached("gpus", 3600, _win_gpus) or []
+
+    def _win_dgpu():
+        return bool(gpu_cards())
 
     def display_modes():  # noqa: F811
         return {}
