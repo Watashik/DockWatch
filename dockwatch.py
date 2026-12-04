@@ -5903,7 +5903,7 @@ if IS_WIN:
         return {"up": False, "speed": "", "rx": 0, "tx": 0}
 
     def ethernet(cfg):  # noqa: F811
-        return _cached("eth", 15, _win_eth)
+        return _cached("eth", 15, _win_eth) or {"up": False, "speed": "", "rx": 0, "tx": 0}
 
     def net_info():  # noqa: F811
         def wifi():
