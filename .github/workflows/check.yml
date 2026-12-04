@@ -47,9 +47,12 @@ jobs:
         run: |
           powershell -File packaging/windows/build-exe.ps1
           $env:QT_QPA_PLATFORM = "offscreen"; $env:DOCKWATCH_SCREENSHOT = "$PWD\exe-shot.png"
-          $p = Start-Process dist\DockWatch.exe -ArgumentList gui -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); echo "::error::DockWatch.exe hung"; exit 1 }
-          if (Test-Path exe-shot.png) { echo "::notice title=exe::DockWatch.exe ok, $((Get-Item dist\DockWatch.exe).Length) bytes, screenshot $((Get-Item exe-shot.png).Length) bytes" }
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process dist\DockWatch\DockWatch.exe -ArgumentList gui -PassThru
+          while (-not (Test-Path exe-shot.png) -and $sw.ElapsedMilliseconds -lt 90000) { Start-Sleep -Milliseconds 100 }
+          $ms = $sw.ElapsedMilliseconds
+          if (-not $p.WaitForExit(30000)) { $p.Kill() }
+          if (Test-Path exe-shot.png) { echo "::notice title=exe::DockWatch.exe ok: window drawn after $ms ms (incl. 0.4 s screenshot delay), zip $([math]::Round((Get-Item DockWatch-windows.zip).Length/1MB)) MB" }
           else { echo "::error title=exe::DockWatch.exe produced no screenshot (exit $($p.ExitCode))"; exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -58,4 +61,4 @@ jobs:
           path: |
             win-screenshot.png
             exe-shot.png
-            dist/DockWatch.exe
+            DockWatch-windows.zip

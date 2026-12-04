@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
       - run: powershell -File packaging/windows/build-exe.ps1
       - uses: actions/upload-artifact@v4
-        with: {name: exe, path: dist/DockWatch.exe}
+        with: {name: exe, path: DockWatch-windows.zip}
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [deb, rpm, exe]
@@ -44,4 +44,4 @@ jobs:
           files: |
             deb/*.deb
             rpm/*.rpm
-            exe/DockWatch.exe
+            exe/DockWatch-windows.zip

@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 VERSION = "0.6.0"
 REPO = "Watashik/DockWatch"
 IS_WIN = sys.platform == "win32"
+WIN_FAST = {"on": False}  # Windows: первый снимок без медленных запросов (окно открывается сразу)
 if IS_WIN:  # Windows по умолчанию читает/пишет текст в cp1252 — у нас везде UTF-8 (профили, конфиг, вывод)
     import builtins as _bi
     _open0 = _bi.open
@@ -4864,7 +4865,9 @@ def qt_app(mode):
             probe.disconnectFromServer()
             return
         QLocalServer.removeServer(sock_name)
+    WIN_FAST["on"] = IS_WIN
     view = DockView()
+    WIN_FAST["on"] = False
     globals()["_VIEW"] = view  # для resolve_theme: профиль берём из последнего снимка, без опроса железа
     state = {"prev": view.s}
     tray = None
@@ -5735,23 +5738,30 @@ if IS_WIN:
     _CL = _th.Lock()
 
     def _cached(key, ttl, fn):
+        c = _PREV.setdefault("_win_" + key, {"t": -1e9, "v": None})
+        if WIN_FAST["on"] and c["v"] is None:
+            return None  # быстрый старт: окно показываем сразу, данные дочитает фоновый поток
         with _CL:
-            c = _PREV.setdefault("_win_" + key, {"t": -1e9, "v": None})
             if time.monotonic() - c["t"] > ttl:
                 c["v"] = fn(); c["t"] = time.monotonic()
             return c["v"]
 
     _WMI_DMI = {}
+    _DMIL = _th.Lock()
 
     def dmi_read(keys=("sys_vendor", "product_family", "product_version", "product_name", "board_vendor")):  # noqa: F811
+        with _DMIL:
+            _dmi_fill()
+        return {k: _WMI_DMI.get(k, "") for k in keys}
+
+    def _dmi_fill():
         if not _WMI_DMI:
             r = _ps("$c=Get-CimInstance Win32_ComputerSystem; $p=Get-CimInstance Win32_ComputerSystemProduct; "
                     "$b=Get-CimInstance Win32_BaseBoard; $s=Get-CimInstance Win32_BIOS; "
                     "@{sys_vendor=$c.Manufacturer; product_name=$c.Model; product_version=$p.Version; product_family=$c.SystemFamily; "
                     "board_vendor=$b.Manufacturer; board_name=$b.Product; bios_version=$s.SMBIOSBIOSVersion; "
                     "chassis_type=[string](Get-CimInstance Win32_SystemEnclosure).ChassisTypes[0]} | ConvertTo-Json") or {}
-            _WMI_DMI.update({k: str(v or "").strip() for k, v in r.items()})
-        return {k: _WMI_DMI.get(k, "") for k in keys}
+            _WMI_DMI.update({k: str(v or "").strip() for k, v in r.items()} or {"sys_vendor": ""})
 
     _PNP_CLASS = {"HIDClass": "03", "Keyboard": "03", "Mouse": "03", "Image": "0e", "Camera": "0e", "MEDIA": "01",
                   "AudioEndpoint": "01", "WPD": "06", "DiskDrive": "08", "USBSTOR": "08", "Bluetooth": "e0", "Net": "02",
@@ -5998,6 +6008,8 @@ if IS_WIN:
             return p_ if p_ and os.path.isfile(p_) else ""
         except OSError:
             return ""
+
+    _th.Thread(target=dmi_read, daemon=True, name="dockwatch-dmi").start()  # модель ноутбука — пока грузится Qt
 
     _RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
