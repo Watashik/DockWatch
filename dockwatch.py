@@ -2660,7 +2660,8 @@ def qt_app(mode):
                 t = "auto"
         if t in THEMES:
             return t
-        d, l = detect_profiles(cfg, usb_devices())  # «авто»: тема по ноутбуку (или доку)
+        vs_ = getattr(globals().get("_VIEW"), "s", None)
+        d, l = ((vs_.get("dock"), vs_.get("laptop")) if vs_ else detect_profiles(cfg, usb_devices()))  # «авто»: тема по ноутбуку
         chosen = {p["id"]: p for p in load_profiles("laptops")}.get(cfg.get("laptop_choice"))
         l = l or (generic_profile() if not chosen else None)
         return next((p.get("theme") for p in (chosen or l, d) if p and p.get("theme") in THEMES), brand_of()[1] if brand_of()[1] in THEMES else "generic")
@@ -4864,6 +4865,7 @@ def qt_app(mode):
             return
         QLocalServer.removeServer(sock_name)
     view = DockView()
+    globals()["_VIEW"] = view  # для resolve_theme: профиль берём из последнего снимка, без опроса железа
     state = {"prev": view.s}
     tray = None
     ctx = {}  # передаётся плагинам; заполняется ниже, когда всё создано
@@ -5434,10 +5436,8 @@ def qt_app(mode):
         log_event(("eject failed " if err else "ejected ") + label)
 
     def tick():
-        if PERF:
-            t0 = time.perf_counter(); _tick(); perf_log("tick", t0)
-        else:
-            _tick()
+        """Обновить окно: свежий снимок готовит фоновый поток (опрос железа может быть медленным, особенно на Windows)."""
+        refresh_ev.set()
 
     def _tick(s=None):
         s = s or snapshot()
@@ -5642,10 +5642,12 @@ def qt_app(mode):
     # опрос железа (sysfs, pactl, bluetoothctl…) занимает ~0.3 с — в фоновом потоке, чтобы окно и 3D не подлагивали
     import queue
     snapq = queue.Queue(maxsize=1)
+    refresh_ev = threading.Event()
 
     def snap_worker():
         prof_t, prof = -99.0, None
         while True:
+            refresh_ev.clear()
             t0 = time.monotonic()
             try:
                 s_ = snapshot()
@@ -5659,7 +5661,7 @@ def qt_app(mode):
                 snapq.put_nowait(s_)
             except Exception as e:  # опрос не должен ронять программу
                 print("snapshot:", e, file=sys.stderr)
-            time.sleep(max(0.2, 1.0 - (time.monotonic() - t0)))
+            refresh_ev.wait(max(0.2, 1.0 - (time.monotonic() - t0)))
     threading.Thread(target=snap_worker, daemon=True, name="dockwatch-snapshot").start()
 
     def poll_snap():
@@ -5691,21 +5693,53 @@ if IS_WIN:
 
     _NOWIN = 0x08000000  # CREATE_NO_WINDOW: не мигать консолью PowerShell
 
+    import threading as _th
+    _PSL = _th.Lock()
+    _PSP = {"p": None}
+
     def _ps(script, timeout=15):
-        """Выполнить PowerShell и вернуть разобранный JSON (или None)."""
-        try:
-            out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                                  "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script],
-                                 capture_output=True, text=True, encoding="utf-8", timeout=timeout, creationflags=_NOWIN).stdout
-            return json.loads(out) if out.strip() else None
-        except (OSError, subprocess.SubprocessError, ValueError):
+        """PowerShell → JSON. Один постоянный процесс powershell (запуск нового стоит ~1 с CPU и тормозил всё)."""
+        import base64
+        with _PSL:
+            p_ = _PSP["p"]
+            if p_ is None or p_.poll() is not None:
+                try:
+                    p_ = subprocess.Popen(["powershell", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"],
+                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                          creationflags=_NOWIN, text=True, encoding="utf-8", bufsize=1)
+                    p_.stdin.write("[Console]::OutputEncoding=[Text.Encoding]::UTF8\n")
+                    _PSP["p"] = p_
+                except OSError:
+                    return None
+            tag = f"@@DW{time.monotonic_ns()}@@"
+            enc = base64.b64encode(script.encode("utf-16-le")).decode()
+            # скрипт приходит в base64 — не ломается от кавычек и переводов строк; ошибки не валят процесс
+            cmd = (f"try {{ $__s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{enc}')); "
+                   f"Invoke-Expression $__s | Out-String -Width 100000 | Write-Output }} catch {{ }}; Write-Output '{tag}'\n")
+            try:
+                p_.stdin.write(cmd); p_.stdin.flush()
+                out, t_end = [], time.monotonic() + timeout
+                while time.monotonic() < t_end:
+                    line = p_.stdout.readline()
+                    if not line:
+                        break
+                    if line.strip() == tag:
+                        txt = "".join(out).strip()
+                        return json.loads(txt) if txt else None
+                    out.append(line)
+                p_.kill(); _PSP["p"] = None  # завис — перезапустим при следующем вызове
+            except (OSError, ValueError):
+                _PSP["p"] = None
             return None
 
+    _CL = _th.Lock()
+
     def _cached(key, ttl, fn):
-        c = _PREV.setdefault("_win_" + key, {"t": -1e9, "v": None})
-        if time.monotonic() - c["t"] > ttl:
-            c["v"] = fn(); c["t"] = time.monotonic()
-        return c["v"]
+        with _CL:
+            c = _PREV.setdefault("_win_" + key, {"t": -1e9, "v": None})
+            if time.monotonic() - c["t"] > ttl:
+                c["v"] = fn(); c["t"] = time.monotonic()
+            return c["v"]
 
     _WMI_DMI = {}
 
@@ -5745,8 +5779,29 @@ if IS_WIN:
                           "serial": "" if "&" in m.group(3) else m.group(3), "version": ""}
         return devs
 
+    def _usb_ids():
+        """Список подключённых USB-устройств через cfgmgr32 — мгновенно, без PowerShell (для обнаружения изменений)."""
+        try:
+            cm = ctypes.windll.cfgmgr32
+            flags = 0x1 | 0x100  # CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT
+            n = ctypes.c_ulong()
+            if cm.CM_Get_Device_ID_List_SizeW(ctypes.byref(n), "USB", flags) != 0:
+                return None
+            buf = ctypes.create_unicode_buffer(n.value + 2)
+            if cm.CM_Get_Device_ID_ListW("USB", buf, n.value + 2, flags) != 0:
+                return None
+            return frozenset(x for x in buf[:n.value].split("\0") if x)
+        except (OSError, AttributeError, ValueError):
+            return None
+
     def usb_devices():  # noqa: F811
-        return dict(_cached("usb", 3, _win_usb) or {})
+        """Свойства устройств (PowerShell) пересчитываем только когда список изменился или раз в минуту."""
+        ids = _usb_ids()
+        c = _PREV.setdefault("_win_usbids", {"ids": None, "t": -1e9})
+        if ids is None or ids != c["ids"] or time.monotonic() - c["t"] > 60:
+            c.update(ids=ids, t=time.monotonic())
+            _PREV.setdefault("_win_usb", {"t": -1e9, "v": None})["t"] = -1e9  # сбросить кэш
+        return dict(_cached("usb", 3600, _win_usb) or {})
 
     def scan_usb(dock, devs=None):  # noqa: F811
         devs = devs if devs is not None else usb_devices()
@@ -5789,7 +5844,7 @@ if IS_WIN:
         ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st))
         ac = st.ACLineStatus == 1
         has_bat = st.BatteryFlag != 128 and st.BatteryLifePercent != 255
-        b = _cached("batt", 10, _win_batt) or {}
+        b = _cached("batt", 20, _win_batt) or {}
         mw = (b.get("charge") or 0) if ac else (b.get("discharge") or 0)
         status = "" if not has_bat else ("Full" if ac and st.BatteryLifePercent >= 99 else "Charging" if ac and (st.BatteryFlag & 8)
                                          else "Not charging" if ac else "Discharging")
@@ -5823,7 +5878,7 @@ if IS_WIN:
         return out
 
     def video_outputs():  # noqa: F811
-        return dict(_cached("video", 5, _win_video) or {})
+        return dict(_cached("video", 15, _win_video) or {})
 
     def display_modes():  # noqa: F811
         return {}
@@ -5838,7 +5893,7 @@ if IS_WIN:
         return {"up": False, "speed": "", "rx": 0, "tx": 0}
 
     def ethernet(cfg):  # noqa: F811
-        return _cached("eth", 5, _win_eth)
+        return _cached("eth", 15, _win_eth)
 
     def net_info():  # noqa: F811
         def wifi():
@@ -5850,7 +5905,7 @@ if IS_WIN:
             ssid = re.search(r"^\s*SSID\s*:\s*(.+)$", out, re.M)
             sig = re.search(r"^\s*(?:Signal|Сигнал|Уровень сигнала)\s*:\s*(\d+)%", out, re.M)
             return (ssid.group(1).strip(), sig.group(1) if sig else "?") if ssid else None
-        return {"wifi": _cached("wifi", 10, wifi), "bt": []}
+        return {"wifi": _cached("wifi", 20, wifi), "bt": []}
 
     def _consent(kind):
         """Кто сейчас использует камеру/микрофон: реестр «Конфиденциальность» Windows (LastUsedTimeStop == 0)."""

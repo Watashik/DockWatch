@@ -29,6 +29,9 @@ jobs:
         run: |
           python tools/ci_annotate.py dockwatch.py dump --lang en
           python tools/ci_annotate.py dockwatch.py json
+      - name: Snapshot timing
+        if: always()
+        run: python tools/ci_annotate.py tools/ci_timing.py
       - name: Unit tests
         if: always()
         run: python tools/ci_annotate.py -m unittest discover tests
