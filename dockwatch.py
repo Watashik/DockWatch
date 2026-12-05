@@ -5047,6 +5047,8 @@ def qt_app(mode):
 
         def kb_code(self, e):
             sc = e.nativeScanCode()
+            if IS_WIN:  # на Windows — скан-коды набора 1, для основных клавиш совпадают с evdev
+                return (sc & 0xFF) or None
             return sc - 8 if sc > 8 else None  # xkb-код = evdev + 8
 
         def keyReleaseEvent(self, e):
@@ -5061,6 +5063,16 @@ def qt_app(mode):
                 ask_dismiss()
                 return
             kc = self.kb_code(e)
+            # горячие клавиши (физические коды — работают и на кириллице): Ctrl+, настройки, Ctrl+D устройства,
+            # Ctrl+E события, Ctrl+S картинка, F5 — обновить сейчас
+            if not self.cal and not e.isAutoRepeat():
+                ctrl = bool(e.modifiers() & Qt.ControlModifier)
+                act = {51: settings, 32: self.show_devices, 18: self.show_events, 31: self.save_picture}.get(kc) if ctrl else None
+                if e.key() == Qt.Key_F5:
+                    act = tick
+                if act:
+                    act()
+                    return
             if self.showcase:  # витрина: S — картинка, Esc — выход
                 if kc == 31:
                     self.save_picture()
