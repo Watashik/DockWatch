@@ -1372,6 +1372,10 @@ def battery_info():
 
 
 def net_info():
+    return ttl_cache("net_info", 10, _net_info)
+
+
+def _net_info():
     """Wi-Fi (NetworkManager) и Bluetooth-устройства с зарядом — без root."""
     out = {"wifi": None, "bt": []}
     try:
@@ -1525,12 +1529,70 @@ def typec_info(port):
     return tr("pd_sink", mode=mode or "USB-C", w=w).rstrip(" ·")
 
 
-def _pactl_json(*args):
+_TTL = {}
+_TTL_LOCK = threading.Lock()
+
+
+def ttl_cache(key, seconds, fn):
+    """Результат fn() не старше seconds секунд (медленные команды и датчики не дёргаем каждую секунду)."""
+    now = time.monotonic()
+    with _TTL_LOCK:
+        hit = _TTL.get(key)
+        if hit and now - hit[0] < seconds:
+            return hit[1]
+    v = fn()
+    with _TTL_LOCK:
+        _TTL[key] = (time.monotonic(), v)
+    return v
+
+
+# PipeWire/PulseAudio: результаты pactl держим в кэше, пока `pactl subscribe` не сообщит об изменении
+_PA = {"ver": 0, "ok": False, "started": False, "cache": {}}
+_PA_LOCK = threading.Lock()
+
+
+def _pa_watch():
+    while True:
+        try:
+            p_ = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        except OSError:
+            return  # pactl нет — работаем по короткому таймауту
+        _PA["ok"] = True
+        for line in p_.stdout:
+            if " on client " in line:
+                continue  # каждый вызов pactl сам — «клиент»; иначе наши же запросы сбрасывали бы кэш
+            with _PA_LOCK:
+                _PA["ver"] += 1
+        _PA["ok"] = False
+        with _PA_LOCK:
+            _PA["ver"] += 1
+        p_.wait()
+        time.sleep(5)  # звуковой сервер перезапустился — подпишемся заново
+
+
+def _pactl(args, parse_json):
+    if not _PA["started"]:
+        _PA["started"] = True
+        threading.Thread(target=_pa_watch, daemon=True, name="dockwatch-pactl").start()
+    key = (parse_json, args)
+    with _PA_LOCK:
+        ver, hit = _PA["ver"], _PA["cache"].get(key)
+    now = time.monotonic()
+    if hit and hit[0] == ver and now - hit[1] < (30 if _PA["ok"] else 2):
+        return hit[2]
     try:
-        out = subprocess.run(["pactl", "-f", "json", *args], capture_output=True, text=True, timeout=2).stdout
-        return json.loads(out) if out.strip() else None
+        out = subprocess.run(["pactl", *(("-f", "json") if parse_json else ()), *args],
+                             capture_output=True, text=True, timeout=2).stdout
+        v = (json.loads(out) if out.strip() else None) if parse_json else out.strip()
     except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+        v = None
+    with _PA_LOCK:
+        _PA["cache"][key] = (ver, now, v)  # версия на момент запроса: событие во время запроса сбросит кэш
+    return v
+
+
+def _pactl_json(*args):
+    return _pactl(args, True)
 
 
 def media_state():
@@ -1560,20 +1622,36 @@ def media_state():
             continue  # индикаторы уровня громкости в панели — не «запись»
         m["mic_users"].append(pr.get("application.name") or binary or pr.get("media.name") or "?")
     kb = next(iter(glob.glob("/sys/class/leds/*kbd_backlight")), None)
-    m["kbd"] = int(rd(f"{kb}/brightness", "0") or 0) if kb else None
-    m["kbd_max"] = int(rd(f"{kb}/max_brightness", "0") or 0) if kb else 0
+    # яркость подсветки читается через контроллер ноутбука (~15 мс) — раз в 2 с хватает
+    m["kbd"] = ttl_cache("kbd", 2, lambda: int(rd(f"{kb}/brightness", "0") or 0)) if kb else None
+    m["kbd_max"] = ttl_cache("kbd_max", 600, lambda: int(rd(f"{kb}/max_brightness", "0") or 0)) if kb else 0
     cams = sorted(glob.glob("/dev/video*"))
     m["cam_present"] = bool(cams)
-    m["cam_name"] = rd("/sys/class/video4linux/video0/name").split(":")[0]
-    users = set()
-    for fd in glob.glob("/proc/[0-9]*/fd/*"):
-        try:
-            if os.readlink(fd) in cams:
-                users.add(rd(f"/proc/{fd.split('/')[2]}/comm"))
-        except OSError:
-            pass
-    m["cam_users"] = sorted(users)
+    m["cam_name"] = ttl_cache("cam_name", 60, lambda: rd("/sys/class/video4linux/video0/name").split(":")[0])
+    m["cam_users"] = ttl_cache("cam_users", 2, lambda: camera_users(cams)) if cams else []
     return m
+
+
+def camera_users(cams):
+    """Кто держит открытой камеру: перебор /proc/*/fd через scandir (в разы быстрее glob по тысячам ссылок)."""
+    cams, users = set(cams), set()
+    try:
+        pids = [e.name for e in os.scandir("/proc") if e.name.isdigit()]
+    except OSError:
+        return []
+    for pid in pids:
+        try:
+            with os.scandir(f"/proc/{pid}/fd") as it:
+                for e in it:
+                    try:
+                        if os.readlink(e.path) in cams:
+                            users.add(rd(f"/proc/{pid}/comm"))
+                            break
+                    except OSError:
+                        pass
+        except OSError:
+            continue  # чужой процесс или уже завершился
+    return sorted(users)
 
 
 def media_lines(m):
@@ -1606,7 +1684,7 @@ def audio_jack():
 def usb_audio_state(substr):
     """Состояние USB-звуковой карты (напр. дока): None — не выбрана выводом по умолчанию, иначе RUNNING/IDLE/SUSPENDED."""
     try:
-        default = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, timeout=2).stdout.strip()
+        default = _pactl(("get-default-sink",), False) or ""
     except (OSError, subprocess.SubprocessError):
         return None
     if substr.lower() not in default.lower():
@@ -1680,6 +1758,10 @@ def nvidia_temp():
 
 
 def sensors():
+    return ttl_cache("sensors", 2, _sensors)
+
+
+def _sensors():
     """Температуры (CPU, GPU, SSD) и обороты вентиляторов из hwmon — без root."""
     temps, fans = {}, []
     want = {"k10temp": ("CPU", "Tctl"), "coretemp": ("CPU", "Package id 0"), "zenpower": ("CPU", "Tdie"),
