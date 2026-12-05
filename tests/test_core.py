@@ -38,9 +38,12 @@ class Logic(unittest.TestCase):
         self.assertFalse(dw.usb_slow({"version": "3.00", "speed": "480", "cls": "09"}))  # хаб
 
     def test_dock_compat(self):
-        l14 = json.load(open(os.path.join(dw.PROFILES, "laptops", "lenovo-thinkpad-l14-gen1.json")))
-        nitro = json.load(open(os.path.join(dw.PROFILES, "laptops", "acer-nitro-v15-anv15-51.json")))
-        aj = json.load(open(os.path.join(dw.PROFILES, "docks", "lenovo-thinkpad-ultra-dock-40aj.json")))
+        def load(*path):
+            with open(os.path.join(dw.PROFILES, *path), encoding="utf-8") as f:
+                return json.load(f)
+        l14 = load("laptops", "lenovo-thinkpad-l14-gen1.json")
+        nitro = load("laptops", "acer-nitro-v15-anv15-51.json")
+        aj = load("docks", "lenovo-thinkpad-ultra-dock-40aj.json")
         self.assertEqual(dw.dock_compat(aj, l14, False), "")
         self.assertNotEqual(dw.dock_compat(aj, nitro, False), "")
         self.assertEqual(dw.dock_compat(aj, nitro, True), "")  # уже в доке
