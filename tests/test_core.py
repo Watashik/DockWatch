@@ -80,3 +80,58 @@ class Logic(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Config(unittest.TestCase):
+    """Настройки: кэш видит изменения файла, битый файл не теряется, копии независимы."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+        self.saved = (dw.CONFIG, dw.OLD_CONFIG, dw.CONFIG_DIR)
+        dw.CONFIG_DIR = self.dir
+        dw.CONFIG = os.path.join(self.dir, "config.json")
+        dw.OLD_CONFIG = os.path.join(self.dir, "old.json")
+        dw._CFG_CACHE["key"] = None
+
+    def tearDown(self):
+        import shutil
+        dw.CONFIG, dw.OLD_CONFIG, dw.CONFIG_DIR = self.saved
+        dw._CFG_CACHE["key"] = None
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_roundtrip_and_isolation(self):
+        c = dw.load_config()
+        c["labels"]["usb1"] = "Мышь"
+        dw.save_config(c)
+        a = dw.load_config()
+        self.assertEqual(a["labels"]["usb1"], "Мышь")
+        a["labels"]["usb1"] = "changed, not saved"
+        self.assertEqual(dw.load_config()["labels"]["usb1"], "Мышь")  # кэш не портится чужими правками
+
+    def test_external_change_seen(self):
+        dw.save_config(dict(dw.load_config(), theme="ibm"))
+        self.assertEqual(dw.load_config()["theme"], "ibm")
+        with open(dw.CONFIG) as f:
+            raw = json.load(f)
+        raw["theme"] = "thinkpad"
+        with open(dw.CONFIG, "w") as f:
+            json.dump(raw, f, indent=4)  # другой размер файла
+        self.assertEqual(dw.load_config()["theme"], "thinkpad")
+
+    def test_broken_config_backed_up(self):
+        with open(dw.CONFIG, "w") as f:
+            f.write('{"usb": {"lap:1-1": "usb1"')  # обрезан
+        c = dw.load_config()
+        self.assertEqual(c["usb"], {})
+        backups = [x for x in os.listdir(self.dir) if x.startswith("config.json.broken-")]
+        self.assertEqual(len(backups), 1)
+
+
+class Cache(unittest.TestCase):
+    def test_ttl_cache(self):
+        n = []
+        f = lambda: n.append(1) or len(n)  # noqa: E731
+        self.assertEqual(dw.ttl_cache("t-test", 60, f), 1)
+        self.assertEqual(dw.ttl_cache("t-test", 60, f), 1)
+        self.assertEqual(dw.ttl_cache("t-test", 0, f), 2)

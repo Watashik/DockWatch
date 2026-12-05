@@ -22,6 +22,7 @@ import random
 import re
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -467,14 +468,54 @@ def rd(path, default=""):
         return default
 
 
+_CFG_CACHE = {"key": None, "cfg": None}
+_CFG_LOCK = threading.Lock()
+
+
+def _cfg_key():
+    try:
+        st = os.stat(CONFIG)
+        return (st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        return None
+
+
 def load_config():
+    """Настройки. Файл читается только когда изменился (раньше — по нескольку раз за кадр отрисовки)."""
+    import copy
+    key = _cfg_key()
+    with _CFG_LOCK:
+        if key is not None and _CFG_CACHE["key"] == key:
+            return copy.deepcopy(_CFG_CACHE["cfg"])
+    cfg = _read_config()
+    with _CFG_LOCK:
+        if key is not None and key == _cfg_key():
+            _CFG_CACHE.update(key=key, cfg=copy.deepcopy(cfg))
+    return cfg
+
+
+def _read_config():
     cfg = {}
     for f in (CONFIG, OLD_CONFIG):
         try:
             with open(f) as fh:
                 cfg = json.load(fh)
+            if not isinstance(cfg, dict):
+                raise ValueError("config is not an object")
             break
-        except (OSError, ValueError):
+        except OSError:
+            continue
+        except ValueError:
+            # битый файл (пропало питание при записи и т.п.) — сохраняем копию, чтобы не затереть калибровку
+            try:
+                bak = f"{f}.broken-{time.strftime('%Y%m%d-%H%M%S')}"
+                if not glob.glob(f + ".broken-*") or os.path.getmtime(f) > max(os.path.getmtime(b) for b in glob.glob(f + ".broken-*")):
+                    import shutil
+                    shutil.copy2(f, bak)
+                    print(f"dockwatch: {f} is damaged, saved a copy to {bak}", file=sys.stderr)
+            except OSError:
+                pass
+            cfg = {}
             continue
     cfg.setdefault("usb", {})      # port key ("dock3.2", "lap:4-2") -> connector id
     cfg.setdefault("video", {})    # DRM connector ("DP-3") -> connector id
@@ -508,10 +549,13 @@ def save_config(cfg):
     tmp = CONFIG + ".tmp"
     with open(tmp, "w") as f:  # атомарно: читатель в другом потоке не увидит полупустой файл
         json.dump(cfg, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())  # при отключении питания не останется пустого/обрезанного файла
     os.replace(tmp, CONFIG)
+    with _CFG_LOCK:
+        _CFG_CACHE["key"] = None  # следующий load_config перечитает свежий файл
 
 
-import threading  # noqa: E402
 CONFIG_LOCK = threading.RLock()
 
 
@@ -5059,7 +5103,7 @@ def qt_app(mode):
     app.setWindowIcon(icon)
     # одна копия: повторный запуск (иконка, команда в терминале) просто показывает окно уже запущенной
     sock_name = f"dockwatch-{user_tag()}"
-    if tray_mode and not os.environ.get("DOCKWATCH_SCREENSHOT"):
+    if tray_mode and not (os.environ.get("DOCKWATCH_SCREENSHOT") or os.environ.get("DOCKWATCH_BENCH")):
         probe = QLocalSocket()
         probe.connectToServer(sock_name)
         if probe.waitForConnected(300):
@@ -5824,7 +5868,7 @@ def qt_app(mode):
         app.styleHints().colorSchemeChanged.connect(theme_sync)
     except AttributeError:  # Qt < 6.5 — только опрос в tick
         pass
-    if not os.environ.get("DOCKWATCH_SCREENSHOT"):
+    if not (os.environ.get("DOCKWATCH_SCREENSHOT") or os.environ.get("DOCKWATCH_BENCH")):
         cfg0 = load_config()
         if not cfg0.get("setup_done"):
             if cfg0.get("usb") or cfg0.get("seen"):  # уже пользуются — мастер не навязываем
@@ -5882,7 +5926,40 @@ def qt_app(mode):
     timer = QTimer()
     timer.timeout.connect(poll_snap)
     timer.start(100)
-    if os.environ.get("DOCKWATCH_SCREENSHOT"):
+    if os.environ.get("DOCKWATCH_BENCH"):
+        def bench():
+            """DOCKWATCH_BENCH=1: время кадра в каждом виде (для поиска тормозов и проверки в CI)."""
+            from PySide6.QtGui import QImage
+            img = QImage(view.size(), QImage.Format_ARGB32_Premultiplied)
+            prof = None
+            if os.environ.get("DOCKWATCH_BENCH_PROFILE"):
+                import cProfile
+                prof = cProfile.Profile()
+            for v in ("normal", "top", "3d"):
+                view.set_view(v)
+                if prof and v == "3d":
+                    prof.enable()
+                view.v3["intro"] = None
+                ts = []
+                for i in range(int(os.environ.get("DOCKWATCH_BENCH_FRAMES", "30"))):
+                    view.v3["yaw"] = -28.0 + i * 7  # 3D: каждый кадр новый ракурс (без кэша картинки)
+                    t0 = time.perf_counter()
+                    view.render(img)
+                    ts.append((time.perf_counter() - t0) * 1000)
+                if prof and v == "3d":
+                    prof.disable()
+                    import pstats
+                    st = pstats.Stats(prof)
+                    st.sort_stats("tottime").print_stats(22)
+                    st.print_callers("readlink|_io.open|scandir")
+                ts.sort()
+                print(f"bench {v:6s}: median {ts[len(ts) // 2]:6.1f} ms  p90 {ts[int(len(ts) * 0.9)]:6.1f} ms  max {ts[-1]:6.1f} ms", flush=True)
+            view.set_view("normal")
+            app.quit()
+        sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
+        view.resize(int(sz[0]), int(sz[1]))
+        QTimer.singleShot(1500, bench)
+    elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
         QTimer.singleShot(400, lambda: (view.grab().save(os.environ["DOCKWATCH_SCREENSHOT"]), app.quit()))
