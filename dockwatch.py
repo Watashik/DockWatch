@@ -2813,7 +2813,7 @@ def tui():
 def qt_app(mode):
     tray_mode = mode in ("app", "tray")
     try:
-        from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+        from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
         from PySide6.QtNetwork import QLocalServer, QLocalSocket
         from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient,
                                    QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient, QTransform, QImage)
@@ -3004,11 +3004,22 @@ def qt_app(mode):
         def dark(self):
             return BGC.lightness() < 100  # логотипы с обоев белые — на светлых темах рисуем надпись
 
+        def interacting(self):
+            """Пользователь сейчас крутит 3D (или идёт инерция/въезд камеры) — нужна высокая частота кадров."""
+            return self.view3d and (bool(self.v3["drag"]) or abs(self.v3["vel"]) > 1 or self.v3["intro"] is not None)
+
+        def changeEvent(self, e):
+            if e.type() == QEvent.ActivationChange and not self.isActiveWindow():
+                self.__dict__["focus_lost"] = time.monotonic()
+            super().changeEvent(e)
+
         def animating(self):
-            if not load_config().get("animations", True):
+            if not load_config().get("animations", True) or self.isMinimized():
                 return False
             now = time.monotonic()
-            v3busy = self.view3d and (self.anim_on or self.v3["drag"] or abs(self.v3["vel"]) > 1 or self.v3["intro"] is not None
+            # автовращение 3D — только пока окно активно (и 8 с после ухода фокуса): в фоне не жжём процессор
+            idle_ok = self.isActiveWindow() or now - self.__dict__.get("focus_lost", now) < 8
+            v3busy = self.view3d and ((self.anim_on and idle_ok) or self.v3["drag"] or abs(self.v3["vel"]) > 1 or self.v3["intro"] is not None
                                       or abs(self.v3["lid"] - self.v3["lid_t"]) > 0.5)
             return bool(self.cal) or bool(self.ask) or v3busy or self.showcase or bool(self.help_t) or any(now - t < 1.3 for t in self.lit.values()) or \
                 any(now - t < 0.2 for t in self.kb_up.values()) or now - self.flash[1] < 0.2
@@ -3492,7 +3503,7 @@ def qt_app(mode):
             dock = self.s.get("dock") if (self.s.get("docked") and not self.s.get("dock_hidden")) else None  # в 3D док — только когда ноут в нём
             top_y, bot_y = 70.0, H - 40.0           # 3D на всё окно (интерфейс поверх); центр чуть ниже шапки
             avail_h = max(160.0, bot_y - top_y)
-            FIT = {"sc": 1.0, "cx": 0.0, "cy": 0.0}
+            FIT = {"sc": 1.0, "cx": 0.0, "cy": 0.0, "mx": 0.0, "my": 0.0, "mz": 0.0}
             yaw, pitch = math.radians(st["yaw"]), math.radians(st["pitch"])
             cyw, syw, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
             F = 1100.0
@@ -3504,10 +3515,12 @@ def qt_app(mode):
                 z1 = -x_ * syw + z_ * cyw
                 return (x1, y_ * cp - z1 * sp, y_ * sp + z1 * cp)
 
-            def proj(v):
-                x2, y2, z2 = rot((v[0] - FIT.get("mx", 0), v[1] - yoff - FIT.get("my", 0), v[2] - FIT.get("mz", 0)))
-                k = F / max(60.0, F - z2)
-                return QPointF(FIT["cx"] + x2 * k * FIT["sc"], FIT["cy"] - y2 * k * FIT["sc"]), z2
+            def proj(v):  # горячая функция (тысячи вызовов за кадр): поворот встроен, без лишних вызовов
+                x_ = v[0] - FIT["mx"]; y_ = v[1] - yoff - FIT["my"]; z_ = v[2] - FIT["mz"]
+                z1 = -x_ * syw + z_ * cyw
+                z2 = y_ * sp + z1 * cp
+                k = F / max(60.0, F - z2) * FIT["sc"]
+                return QPointF(FIT["cx"] + (x_ * cyw + z_ * syw) * k, FIT["cy"] - (y_ * cp - z1 * sp) * k), z2
 
             light = (-0.35, 0.85, 0.45)
             ln = math.sqrt(sum(c * c for c in light)); light = tuple(c / ln for c in light)
@@ -4051,11 +4064,6 @@ def qt_app(mode):
                 q.setPen(Qt.NoPen); q.setBrush(QBrush(g_)); q.drawPath(path)
             # видимые грани — от дальних к ближним
             draw = []
-            gz = {}  # глубина центра каждого объекта: дальние объекты рисуем первыми (ноут, док, мышь…)
-            for f_ in faces:
-                for p_ in f_[0]:
-                    gz.setdefault(f_[6], []).append(rot((p_[0] - FIT["mx"], p_[1] - FIT["my"], p_[2] - FIT["mz"]))[2])
-            gz = {k: sum(v) / len(v) for k, v in gz.items()}
             # порядок объектов: если их габариты разделены по оси X/Y/Z — сначала тот, что дальше от камеры
             # (надёжнее сравнения центров, из-за которого док «просвечивал» при наклоне)
             import functools
@@ -4065,6 +4073,9 @@ def qt_app(mode):
                     b_ = bb.setdefault(f_[6], [list(p_), list(p_)])
                     for k in range(3):
                         b_[0][k] = min(b_[0][k], p_[k]); b_[1][k] = max(b_[1][k], p_[k])
+            # глубина центра габаритов каждого объекта (раньше — среднее по всем вершинам, лишний проход)
+            gz = {k: rot(((b_[0][0] + b_[1][0]) / 2 - FIT["mx"], (b_[0][1] + b_[1][1]) / 2 - FIT["my"],
+                          (b_[0][2] + b_[1][2]) / 2 - FIT["mz"]))[2] for k, b_ in bb.items()}
             x2, y2, z2 = 0.0, 0.0, F  # камера в мировых координатах
             yy_ = y2 * cp + z2 * sp; z1_ = -y2 * sp + z2 * cp
             cam = (x2 * cyw - z1_ * syw + FIT["mx"], yy_ + FIT["my"] + yoff, x2 * syw + z1_ * cyw + FIT["mz"])
@@ -4091,15 +4102,17 @@ def qt_app(mode):
                 return -1 if gz[a_] < gz[b_] else 1
             order = sorted(bb, key=functools.cmp_to_key(gcmp))
             gz = {g_: i for i, g_ in enumerate(order)}
+            lx_, ly_, lz_ = light
             for pts, n, color, tex, layer, shell, group in faces:
-                pr = [proj(p_) for p_ in pts]
-                c3 = [sum(v[i] for v in pts) / len(pts) for i in range(3)]
+                np_ = len(pts)
                 nr = rot(n)
-                cr = rot((c3[0] - FIT["mx"], c3[1] - yoff - FIT["my"], c3[2] - FIT["mz"]))
-                if nr[0] * (0 - cr[0]) + nr[1] * (0 - cr[1]) + nr[2] * (F - cr[2]) <= 0:
-                    continue  # грань смотрит от нас
-                shade = 0.62 + 0.55 * max(0.0, sum(n[i] * light[i] for i in range(3)))
-                draw.append(((gz.get(group, 0), layer, sum(z for _, z in pr) / len(pr)), [p_ for p_, _ in pr], color, shade, tex, shell))
+                cr = rot((sum(v[0] for v in pts) / np_ - FIT["mx"], sum(v[1] for v in pts) / np_ - yoff - FIT["my"],
+                          sum(v[2] for v in pts) / np_ - FIT["mz"]))
+                if -nr[0] * cr[0] - nr[1] * cr[1] + nr[2] * (F - cr[2]) <= 0:
+                    continue  # грань смотрит от нас — отсекаем до проекции (раньше проецировали все)
+                pr = [proj(p_) for p_ in pts]
+                shade = 0.62 + 0.55 * max(0.0, n[0] * lx_ + n[1] * ly_ + n[2] * lz_)
+                draw.append(((gz.get(group, 0), layer, sum(z for _, z in pr) / np_), [p_ for p_, _ in pr], color, shade, tex, shell))
             for g_, sub_, dz_, fn_, c_, sh_, t_, s_ in extra_draw(proj):  # вентилятор — внутри ноутбука
                 draw.append(((gz.get(g_, 0), sub_, dz_), fn_, c_, sh_, t_, s_))
             draw.sort(key=lambda d: d[0])
@@ -5880,8 +5893,12 @@ def qt_app(mode):
     def anim_tick():
         if view.isVisible() and view.animating():
             view.update()
+            want = 16 if view.interacting() else 50  # крутят мышкой — сколько успеваем; иначе 20 кадров/с
         else:
             view.anim_t = time.monotonic()
+            want = 50
+        if anim.interval() != want:
+            anim.setInterval(want)
 
     ctx.update({"view": view, "tray": lambda: tray, "calibrate": cal_start, "report": make_report, "wizard": wizard, "settings": settings, "builder": port_builder, "app": app, "notify": notify,
                 "QtWidgets": __import__("PySide6.QtWidgets", fromlist=["x"]), "QtGui": __import__("PySide6.QtGui", fromlist=["x"]), "Qt": Qt})
