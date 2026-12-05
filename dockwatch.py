@@ -6084,7 +6084,12 @@ def qt_app(mode):
     def anim_tick():
         if view.isVisible() and view.animating():
             view.update()
-            want = 16 if view.interacting() else 50  # крутят мышкой — сколько успеваем; иначе 20 кадров/с
+            now_ = time.monotonic()
+            other = bool(view.cal or view.ask or view.help_t or view.showcase) or any(now_ - t < 1.3 for t in view.lit.values()) or \
+                any(now_ - t < 0.2 for t in view.kb_up.values()) or now_ - view.flash[1] < 0.2 or view.kb_down
+            # крутят мышкой — сколько успеваем; медленное автовращение 3D — 10 кадров/с (0.7° за кадр, глазу хватает,
+            # а процессора вдвое меньше); остальные анимации — 20 кадров/с
+            want = 16 if view.interacting() else 100 if (view.view3d and not other) else 50
         else:
             view.anim_t = time.monotonic()
             want = 50
