@@ -4305,17 +4305,31 @@ def qt_app(mode):
                 self.__dict__["wp_key"], self.__dict__["wp_img"] = key, img
             return self.__dict__["wp_img"]
 
+        TEX_BUDGET = 64 << 20  # кэш текстур 3D: не больше 64 МБ (раньше — до 90 картинок по ~4 МБ)
+
         def tex_image(self, sig, w_, h_, fn):
-            cache = self.__dict__.setdefault("texcache", {})
+            from collections import OrderedDict
+            cache = self.__dict__.get("texcache")
+            if cache is None:
+                cache = self.__dict__["texcache"] = OrderedDict()
+                self.__dict__["texbytes"] = 0
             hit = cache.get(sig)
-            if hit is None:
-                img = QImage(int(w_), int(h_), QImage.Format_ARGB32_Premultiplied)
-                img.fill(Qt.transparent)
-                p2 = QPainter(img); p2.setRenderHint(QPainter.Antialiasing); fn(p2, w_, h_); p2.end()
-                if len(cache) > 90:  # старые состояния (нажатые клавиши, прошлые минуты) выбрасываем
-                    cache.clear()
-                cache[sig] = hit = img
-            return hit
+            if hit is not None:
+                cache.move_to_end(sig)  # недавно нужная — в конец очереди на выброс
+                return hit
+            img = QImage(max(1, int(w_)), max(1, int(h_)), QImage.Format_ARGB32_Premultiplied)
+            img.fill(Qt.transparent)
+            p2 = QPainter(img); p2.setRenderHint(QPainter.Antialiasing)
+            try:
+                fn(p2, w_, h_)
+            finally:
+                p2.end()
+            cache[sig] = img
+            self.__dict__["texbytes"] += img.sizeInBytes()
+            while self.__dict__["texbytes"] > self.TEX_BUDGET and len(cache) > 1:
+                _, old = cache.popitem(last=False)  # давно не использованные (нажатые клавиши, прошлые минуты)
+                self.__dict__["texbytes"] -= old.sizeInBytes()
+            return img
 
         def tower(self, q, r):
             q.setPen(QPen(EDGE, 1.5)); q.setBrush(BODY_LO); q.drawRoundedRect(r, 6, 6)
