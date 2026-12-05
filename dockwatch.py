@@ -5269,7 +5269,7 @@ def qt_app(mode):
         icon = QIcon(os.path.join(HERE, "data", "dockwatch.svg"))
     app.setWindowIcon(icon)
     # одна копия: повторный запуск (иконка, команда в терминале) просто показывает окно уже запущенной
-    sock_name = f"dockwatch-{user_tag()}"
+    sock_name = os.environ.get("DOCKWATCH_SOCKET") or f"dockwatch-{user_tag()}"  # своё имя — для тестов рядом с рабочим экземпляром
     if tray_mode and not (os.environ.get("DOCKWATCH_SCREENSHOT") or os.environ.get("DOCKWATCH_BENCH")):
         probe = QLocalSocket()
         probe.connectToServer(sock_name)
@@ -6000,9 +6000,14 @@ def qt_app(mode):
         menu.addSeparator()
         menu.addAction(tr("m_quit"), app.quit)
 
-    if tray_mode and QSystemTrayIcon.isSystemTrayAvailable():
+    def make_tray():
+        nonlocal tray
+        if tray is not None:
+            return True
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return False
         tray = QSystemTrayIcon(tray_icon(view.s["busy"], view.s["docked"]))
-        menu = QMenu()
+        menu = QMenu(view)
         populate(menu)
         menu.aboutToShow.connect(lambda: populate(menu))
         tray.setContextMenu(menu)
@@ -6010,6 +6015,27 @@ def qt_app(mode):
         tray.activated.connect(lambda r: (view.setVisible(not view.isVisible()), view.raise_())
                                if r == QSystemTrayIcon.Trigger else None)
         tray.show()
+        app.setQuitOnLastWindowClosed(False)  # есть трей — закрытие окна прячет его туда
+        return True
+
+    if tray_mode and make_tray():
+        pass
+    elif tray_mode:
+        # трея пока нет: при входе в систему автозапуск часто опережает панель — ждём её до минуты.
+        # Пока трея нет, закрытие окна завершает программу (иначе она осталась бы работать невидимой).
+        app.setQuitOnLastWindowClosed(True)
+        if mode != "tray":
+            view.show()
+        t_start = time.monotonic()
+
+        def retry_tray():
+            if make_tray() or time.monotonic() - t_start > 60:
+                tray_retry.stop()
+            if tray is None and mode == "tray" and time.monotonic() - t_start > 10 and not view.isVisible():
+                view.show()  # трей так и не появился — показываем окно, чтобы программа не висела невидимой
+        tray_retry = QTimer(view)
+        tray_retry.timeout.connect(retry_tray)
+        tray_retry.start(2000)
     else:
         view.show()
     if tray_mode:
