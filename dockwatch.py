@@ -4480,12 +4480,22 @@ def qt_app(mode):
                        QFontMetricsF(f).elidedText(line, Qt.ElideRight, maxw))
 
         def paintEvent(self, ev):
-            if PERF:
-                t0 = time.perf_counter()
+            t0 = time.perf_counter()
+            try:
                 self._paint(ev)
+            except Exception as e:  # ошибка в одном кадре не должна ломать окно навсегда
+                import traceback
+                msg = traceback.format_exc()
+                if msg != self.__dict__.get("paint_err"):  # одну и ту же ошибку не печатаем каждый кадр
+                    self.__dict__["paint_err"] = msg
+                    print("dockwatch: paint error\n" + msg, file=sys.stderr)
+                tb = e.__traceback__.tb_next  # кадр _paint: незавершённый QPainter мешает следующим кадрам
+                for v_ in (tb.tb_frame.f_locals.values() if tb else ()):
+                    if isinstance(v_, QPainter) and v_.isActive():
+                        v_.end()
+                del e, tb
+            if PERF:
                 perf_log("paint", t0)
-                return
-            self._paint(ev)
 
         def _paint(self, ev):
             q = QPainter(self)
@@ -5960,6 +5970,15 @@ def qt_app(mode):
             if os.environ.get("DOCKWATCH_BENCH_PROFILE"):
                 import cProfile
                 prof = cProfile.Profile()
+            if os.environ.get("DOCKWATCH_BENCH_FAULT"):  # проверка: упавший кадр не ломает следующие
+                real_, n_ = view._view_3d, [0]
+
+                def faulty(*a_, **k_):
+                    n_[0] += 1
+                    if n_[0] == 1:
+                        raise RuntimeError("bench fault injection")
+                    return real_(*a_, **k_)
+                view._view_3d = faulty
             for v in ("normal", "top", "3d"):
                 view.set_view(v)
                 if prof and v == "3d":

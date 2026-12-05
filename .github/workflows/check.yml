@@ -18,6 +18,18 @@ jobs:
           python dockwatch.py json > /dev/null
       - name: Unit tests
         run: python -m unittest discover -v tests
+      - name: Render benchmark + broken-frame recovery (offscreen Qt)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          DOCKWATCH_BENCH: "1"
+          DOCKWATCH_BENCH_FAULT: "1"
+          DOCKWATCH_BENCH_FRAMES: "10"
+        run: |
+          sudo apt-get install -y -qq libegl1 libxkbcommon0 libfontconfig1 > /dev/null
+          pip install -q PySide6
+          timeout 300 python dockwatch.py gui 2>&1 | tee bench.txt
+          grep -q "bench 3d" bench.txt || { echo "::error title=bench::3D view did not render after a failed frame"; exit 1; }
+          echo "::notice title=bench::$(grep bench bench.txt | tr '\n' ' ')"
   windows:
     runs-on: windows-latest
     steps:
