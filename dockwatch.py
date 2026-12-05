@@ -3788,7 +3788,7 @@ def qt_app(mode):
                 dc = QColor(48, 48, 54)
                 # размеры — по 3D-скану настоящего 40AJ (мм): плита 310×130, высота 17 сзади → 8 спереди;
                 # башня 72×122, верх 57 → 43 мм над столом, начинается на 15 мм позади плиты
-                xp0 = -Wm / 2 + 1; xp1 = xp0 + 310
+                xp0 = -Wm / 2 + 1; xp1 = xp0 + max(310.0, Wm - 2)  # плита — на всю ширину ноутбука
                 zpb = -Dm / 2 - 10; zpf = zpb + 130
                 hpb, hpf = 17.0, 8.0
                 hb = hpb - (hpb - hpf) * 10 / 130                 # подъём задней кромки ноутбука
@@ -4063,18 +4063,139 @@ def qt_app(mode):
                     qq.setPen(Qt.NoPen); qq.setBrush(QColor(55, 55, 62)); qq.drawPolygon(QPolygonF(lab))
                 return [("laptop", 0.5, pj((fx, 6, fz))[1], (lambda qq, a=fx, b=fz, c=fr_: paint_fan(qq, a, b, c)), None, 1, None, False)
                         for fx, fz, fr_ in fans_c]
-            # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
-            if tilt_a:  # наклон ноутбука в доке
-                faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True)) + tuple(f_[2:])) if f_[6] in ("laptop", "lid") else f_ for f_ in faces]
-                labels[:] = [(tl(p3), t_, c_) for p3, t_, c_ in labels]
-            allp = [p_ for f_ in faces[:n_core] if f_[4] != 0.5 for p_ in f_[0]]
-            mx = sum(p_[0] for p_ in allp) / len(allp); my = sum(p_[1] for p_ in allp) / len(allp) - yoff
-            mz = sum(p_[2] for p_ in allp) / len(allp)
-            R = max(math.sqrt((p_[0] - mx) ** 2 + (p_[1] - yoff - my) ** 2 + (p_[2] - mz) ** 2) for p_ in allp)
-            FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"],
-                       cx=W / 2, cy=top_y + avail_h / 2)
-            cy = FIT["cy"]
+            def prism_z(outline, z0_, z1_, col, grp, cap0=True, cap1=True):
+                """Призма: контур в плоскости XY (против часовой), вытянут вдоль Z от z0_ до z1_ (z0_ < z1_)."""
+                n_ = len(outline)
+                for i in range(n_):
+                    (ax, ay), (bx, by) = outline[i], outline[(i + 1) % n_]
+                    nx_, ny_ = by - ay, ax - bx
+                    ln_ = math.hypot(nx_, ny_) or 1
+                    faces.append(([(ax, ay, z1_), (bx, by, z1_), (bx, by, z0_), (ax, ay, z0_)], (nx_ / ln_, ny_ / ln_, 0), col, None, 1, False, grp))
+                if cap1:
+                    faces.append(([(x_, y_, z1_) for x_, y_ in outline], (0, 0, 1), col, None, 1, False, grp))
+                if cap0:
+                    faces.append(([(x_, y_, z0_) for x_, y_ in reversed(outline)], (0, 0, -1), col, None, 1, False, grp))
+
+            def rrect(cx_, cy_, w_, h_, r_, n_=4):
+                """Скруглённый прямоугольник (против часовой) — контур для prism_z."""
+                pts_ = []
+                for qx, qy, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+                    ox, oy = cx_ + qx * (w_ / 2 - r_), cy_ + qy * (h_ / 2 - r_)
+                    for k in range(n_ + 1):
+                        a_ = math.radians(a0 + 90 * k / n_)
+                        pts_.append((ox + r_ * math.cos(a_), oy + r_ * math.sin(a_)))
+                return pts_
+
+            def oval(cx_, cy_, rx, ry, n_=16):
+                return [(cx_ + rx * math.cos(2 * math.pi * i / n_), cy_ + ry * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
+
+            # расцветки наушников по названию (BT-имя) и выбранной в настройках расцветке
+            HEADSETS = [
+                (r"nothing headphone \(a\)", {"white": ("#f2f2ef", "#f7f7f5", "#e4e4e1", "#f4f4f2", "#d71921"),
+                                              "black": ("#26262a", "#1c1c1f", "#2e2e33", "#222226", None),
+                                              "pink": ("#f2f2ef", "#f4a7c7", "#e4e4e1", "#f4f4f2", None),
+                                              "yellow": ("#f2f2ef", "#f6cf1a", "#e4e4e1", "#f4f4f2", None)}),
+                (r"nothing headphone", {"grey": ("#c7cacf", "#e9eaec", "#2b2b2f", "#2b2b2f", "#d71921"),
+                                        "black": ("#2a2a2e", "#3a3a40", "#1f1f22", "#1f1f22", "#d71921")}),
+                (r"airpods max", {"silver": ("#d9dadc", "#e6e7e9", "#cfd2d6", "#e9eaec", None)}),
+                (r"wh-1000|sony", {"black": ("#2a2a2c", "#323235", "#202022", "#262628", None)}),
+            ]
+
+            def headset_model(nm, hx, hz):
+                """Наушники стоят как надетые: чашки (скруглённый прямоугольник) амбушюрами друг к другу, дуга сверху."""
+                cfg_ = load_config()
+                body, dome, cush, band, accent = "#2c2c31", "#3a3a40", "#1f1f22", "#26262a", None
+                for rx_, ways in HEADSETS:
+                    if re.search(rx_, nm.lower()):
+                        want = (cfg_.get("periph_color") or {}).get(nm, "")
+                        body, dome, cush, band, accent = ways.get(want) or next(iter(ways.values()))
+                        break
+                def C(hex_):  # alpha 254 — гладкая поверхность без тёмных рёбер между гранями
+                    c_ = QColor(hex_); c_.setAlpha(254); return c_
+                cw, ch_, base = 54.0, 66.0, 3.0          # чашка: ширина × высота, над столом
+                gap, shell, cus = 112.0, 15.0, 13.0      # между амбушюрами, толщина корпуса и амбушюры (тонкие, как у Nothing)
+                cyc = base + ch_ / 2
+                for side in (-1, 1):
+                    zin = hz + side * gap / 2            # внутренняя плоскость амбушюры
+                    zc0, zc1 = sorted((zin, zin + side * cus))
+                    prism_z(rrect(hx, cyc, cw - 6, ch_ - 6, 17), zc0, zc1, C(cush), f"hsc{side}")           # амбушюра
+                    zs0, zs1 = sorted((zin + side * cus, zin + side * (cus + shell)))
+                    prism_z(rrect(hx, cyc, cw, ch_, 20), zs0, zs1, C(body), f"hss{side}")                    # корпус чашки
+                    zo = zin + side * (cus + shell)
+                    zd0, zd1 = sorted((zo, zo + side * 1.8))
+                    prism_z(oval(hx, cyc + 5, cw * 0.27, ch_ * 0.36), zd0, zd1, C(dome), f"hsd{side}")      # «таблетка», почти вровень
+                    if accent and side == 1:                                                                    # красная метка
+                        za0, za1 = sorted((zo, zo + side * 1.5))
+                        prism_z(rrect(hx + cw * 0.28, cyc - ch_ * 0.3, 7, 7, 1, 1), za0, za1, C(accent), "hsacc")
+                    zm = zin + side * (cus + shell / 2)
+                    box(hx - 2, hx + 2, base + ch_ - 2, base + ch_ + 14, zm - 1.5, zm + 1.5, C("#a3a8ae"), group=f"hsa{side}")  # дужка
+                # дуга оголовья: полуокружность в плоскости YZ над чашками
+                R_, yc_, bw, th = gap / 2 + cus + shell / 2, base + ch_ + 14, 22.0, 4.5
+                N_ = 12
+                for i in range(N_):
+                    a0, a1 = math.pi * i / N_, math.pi * (i + 1) / N_
+                    def pt(a_, r_, x_):
+                        return (x_, yc_ + r_ * math.sin(a_), hz + r_ * math.cos(a_))
+                    am = (a0 + a1) / 2
+                    nrm = (0, math.sin(am), math.cos(am))
+                    ro, ri = R_ + th / 2, R_ - th / 2
+                    xl_, xr_ = hx - bw / 2, hx + bw / 2
+                    faces.append(([pt(a0, ro, xl_), pt(a0, ro, xr_), pt(a1, ro, xr_), pt(a1, ro, xl_)], nrm, C(band), None, 1, False, "hsband"))
+                    faces.append(([pt(a1, ri, xl_), pt(a1, ri, xr_), pt(a0, ri, xr_), pt(a0, ri, xl_)], tuple(-v for v in nrm), C(band).darker(115), None, 1, False, "hsband"))
+                    faces.append(([pt(a0, ri, xr_), pt(a1, ri, xr_), pt(a1, ro, xr_), pt(a0, ro, xr_)], (1, 0, 0), C(band).darker(108), None, 1, False, "hsband"))
+                    faces.append(([pt(a0, ro, xl_), pt(a1, ro, xl_), pt(a1, ri, xl_), pt(a0, ri, xl_)], (-1, 0, 0), C(band).darker(108), None, 1, False, "hsband"))
+
+            def ext_keyboard(qq, w_, h_, rgb):
+                """Полноразмерная раскладка ANSI 104: F-ряд, основной блок, навигация, цифровой блок; RGB под клавишами."""
+                U = w_ / 23.2
+                if rgb:  # подсветка видна в щелях между клавишами «скелетной» клавиатуры
+                    g_ = QLinearGradient(0, 0, w_, 0)
+                    for i, c_ in enumerate(("#ff2d55", "#ff9500", "#ffd60a", "#34c759", "#00c7be", "#0a84ff", "#bf5af2", "#ff2d55")):
+                        g_.setColorAt(i / 7, QColor(c_))
+                    qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g_)); qq.drawRect(QRectF(U * 0.25, U * 0.25, w_ - U * 0.5, h_ - U * 0.5))
+                    qq.setBrush(QColor(12, 12, 14, 215)); qq.drawRect(QRectF(U * 0.25, U * 0.25, w_ - U * 0.5, h_ - U * 0.5))  # тусклая
+                rows = [
+                    [("Esc", 1), (None, 1)] + [(f"F{i}", 1) for i in range(1, 5)] + [(None, .5)] + [(f"F{i}", 1) for i in range(5, 9)] +
+                    [(None, .5)] + [(f"F{i}", 1) for i in range(9, 13)],
+                    [(c_, 1) for c_ in "`1234567890-="] + [("⌫", 2)],
+                    [("Tab", 1.5)] + [(c_, 1) for c_ in "QWERTYUIOP[]"] + [("\\", 1.5)],
+                    [("Caps", 1.75)] + [(c_, 1) for c_ in "ASDFGHJKL;'"] + [("Enter", 2.25)],
+                    [("Shift", 2.25)] + [(c_, 1) for c_ in "ZXCVBNM,./"] + [("Shift", 2.75)],
+                    [("Ctrl", 1.25), ("⊞", 1.25), ("Alt", 1.25), ("", 6.25), ("Alt", 1.25), ("Fn", 1.25), ("☰", 1.25), ("Ctrl", 1.25)],
+                ]
+                nav = [["Prt", "Scr", "Pse"], ["Ins", "Hm", "PU"], ["Del", "End", "PD"], [], [None, "↑", None], ["←", "↓", "→"]]
+                num = [[], ["Num", "/", "*", "-"], ["7", "8", "9", "+"], ["4", "5", "6", None], ["1", "2", "3", "↵"], ["0", None, ".", None]]
+                f_ = font(max(6, int(U * 0.26)))
+                qq.setFont(f_)
+
+                def cap(x_, y_, wu, hu, txt):
+                    r_ = QRectF(x_ + U * 0.04, y_ + U * 0.04, wu * U - U * 0.08, hu * U - U * 0.08)  # узкие щели — подсветка только полосками
+                    qq.setPen(QPen(QColor(8, 8, 10), 1.5)); qq.setBrush(QColor(22, 22, 25)); qq.drawRoundedRect(r_, U * 0.12, U * 0.12)
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(38, 38, 43))      # верх клавиши светлее — объём
+                    qq.drawRoundedRect(r_.adjusted(U * 0.1, U * 0.06, -U * 0.1, -U * 0.16), U * 0.1, U * 0.1)
+                    if txt:
+                        qq.setPen(QColor(225, 225, 232)); qq.drawText(r_.adjusted(U * 0.14, U * 0.08, 0, 0), Qt.AlignLeft | Qt.AlignTop, txt)
+                y0 = U * 0.35
+                for ri, row in enumerate(rows):
+                    y_ = y0 + (ri + (0.4 if ri else 0)) * U
+                    x_ = U * 0.35
+                    for txt, wu in row:
+                        if txt is not None:
+                            cap(x_, y_, wu, 1, txt)
+                        x_ += wu * U
+                    xn = U * 0.35 + 15.4 * U
+                    for k, t_ in enumerate(nav[ri]):
+                        if t_ is not None:
+                            cap(xn + k * U, y_, 1, 1, t_)
+                    xp = xn + 3.4 * U
+                    for k, t_ in enumerate(num[ri]):
+                        if t_ is None:
+                            continue
+                        tall = t_ in ("+", "↵")
+                        cap(xp + k * U, y_, 2 if t_ == "0" else 1, 2 if tall else 1, t_)
+
             # ---- периферия рядом с ноутбуком: мышь справа, клавиатура спереди, наушники слева
+            n_lab = len(labels)  # подписи до периферии — их наклоняем вместе с ноутбуком в доке
             per, seen_k = [], set()
             for name_, bat_, *rest_ in (self.s.get("net") or {}).get("bt", []):
                 ic = rest_[0] if rest_ else ""
@@ -4103,7 +4224,8 @@ def qt_app(mode):
 
                     def foot(a_):                        # подошва; z− — перёд мыши (кнопки, к экрану), он чуть уже
                         ca_, sa_ = math.cos(a_), math.sin(a_)
-                        return W2 * (0.88 if sa_ < 0 else 1.0) * ca_, L2 * sa_
+                        waist = 1 - 0.09 * math.exp(-((sa_ + 0.05) / 0.32) ** 2)  # «талия» под пальцы по бокам
+                        return W2 * (0.88 if sa_ < 0 else 1.0) * waist * ca_, L2 * sa_
 
                     def hgt(r_, a_):                     # купол, горб сдвинут к хвосту (z+)
                         u, v = r_ * math.cos(a_), r_ * math.sin(a_)
@@ -4140,33 +4262,33 @@ def qt_app(mode):
                         box(mx_ - 9, mx_ + 9, ytab + hl_, ytab + hl_ + 0.6, mz_ + 22, mz_ + 27, QColor(40, 40, 46), group="mouse")
                     labels.append(((mx_, ytab + 48, mz_), "🖱 " + tag, QColor(200, 200, 210)))
                 elif kd == "keyboard":
-                    kx0, kx1, kz0, kz1 = -Wm * 0.46, Wm * 0.46, Dm / 2 + 45, Dm / 2 + 150
-
-                    def ext_kb(qq, w_, h_):
-                        cols, rows_ = 18, 6
-                        for r_ in range(rows_):
-                            for c_ in range(cols):
-                                qq.setPen(QPen(KEY_EDGE, 1)); qq.setBrush(KEYC)
-                                qq.drawRoundedRect(QRectF(10 + c_ * (w_ - 20) / cols, 10 + r_ * (h_ - 20) / rows_,
-                                                          (w_ - 20) / cols - 4, (h_ - 20) / rows_ - 4), 3, 3)
-                    box(kx0, kx1, 0, 10, kz0, kz1, QColor(34, 34, 38), {"top": (900, 900 * (kz1 - kz0) / (kx1 - kx0), ext_kb,
-                                                                             ("extkb", THEME["name"]), [])}, group="kb")
-                    labels.append((((kx0 + kx1) / 2, 20, kz1), "⌨ " + tag, QColor(200, 200, 210)))
+                    # полноразмерная клавиатура (HATOR Starfall: 104 клавиши, «скелет» на металлической пластине, RGB)
+                    kw_, kd_ = 436.0, 130.0
+                    kx0, kx1 = -kw_ / 2, kw_ / 2
+                    kz0 = Dm / 2 + 40; kz1 = kz0 + kd_
+                    rgb_ = any(k in name_.upper() for k in ("HATOR", "SINO", "RGB", "GAMING"))
+                    box(kx0, kx1, 0, 18, kz0, kz1, QColor(30, 30, 34), {"top": (1090, 325, lambda qq, w_, h_: ext_keyboard(qq, w_, h_, rgb_),
+                                                                         ("extkb2", THEME["name"], rgb_), [])}, group="kb")
+                    labels.append(((kx0 + 30, 24, kz1), "⌨ " + tag, QColor(200, 200, 210)))
                 elif kd == "headset":
-                    hx, hz = -Wm / 2 - 75, 0.0
-                    for dz_ in (-38, 38):
-                        n_ = 14
-                        ring_ = [(hx + 22 * math.cos(2 * math.pi * i / n_), hz + dz_ + 22 * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
-                        for i in range(n_):
-                            (ax, az), (bx, bz) = ring_[i], ring_[(i + 1) % n_]
-                            nx_, nz_ = (az - bz), (bx - ax); ln_ = math.hypot(nx_, nz_) or 1
-                            faces.append(([(ax, 16, az), (bx, 16, bz), (bx, 0, bz), (ax, 0, az)], (nx_ / ln_, 0, nz_ / ln_),
-                                          QColor(36, 36, 42), None, 1, False, f"hs{dz_}"))
-                        faces.append(([(x_, 16, z_) for x_, z_ in ring_], (0, 1, 0), QColor(50, 50, 58), None, 1, False, f"hs{dz_}"))
-                    self.__dict__["band3d"] = (hx, hz)
-                    labels.append(((hx, 48, hz), "🎧 " + tag, QColor(200, 200, 210)))
-            if "headset" not in seen_k:
-                self.__dict__["band3d"] = None
+                    headset_model(name_, -Wm / 2 - 130, 0.0)
+                    labels.append(((-Wm / 2 - 130, 162, 0.0), "🎧 " + tag, QColor(200, 200, 210)))  # верх оголовья
+            self.__dict__["band3d"] = None  # оголовье теперь — часть модели наушников
+            # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
+            if tilt_a:  # наклон ноутбука в доке
+                faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True)) + tuple(f_[2:])) if f_[6] in ("laptop", "lid") else f_ for f_ in faces]
+                labels[:n_lab] = [(tl(p3), t_, c_) for p3, t_, c_ in labels[:n_lab]]
+            allp = [p_ for f_ in faces if f_[4] != 0.5 for p_ in f_[0]]  # вместе с периферией — чтобы она влезала в окно
+            # центр — середина габаритов самого ноутбука (с крышкой); раньше среднее всех вершин уводило модель вбок
+            # туда, где геометрия гуще (порты, детали дока)
+            lapp = [p_ for f_ in faces[:n_core] if f_[6] in ("laptop", "lid") and f_[4] != 0.5 for p_ in f_[0]] or allp
+            mx = (min(p_[0] for p_ in lapp) + max(p_[0] for p_ in lapp)) / 2
+            my = (min(p_[1] for p_ in allp) + max(p_[1] for p_ in allp)) / 2 - yoff
+            mz = (min(p_[2] for p_ in allp) + max(p_[2] for p_ in allp)) / 2  # по глубине — вся сцена (клавиатура спереди)
+            R = max(math.sqrt((p_[0] - mx) ** 2 + (p_[1] - yoff - my) ** 2 + (p_[2] - mz) ** 2) for p_ in allp)
+            FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"],
+                       cx=W / 2, cy=top_y + avail_h / 2)
+            cy = FIT["cy"]
             q.save()
             # тень на «полу» (только когда смотрим сверху)
             fy_ = -16.5 if dock else -0.5
