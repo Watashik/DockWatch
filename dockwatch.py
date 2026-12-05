@@ -279,6 +279,10 @@ TR = {
     "al_unstable": {"uk": "⚠ {x} відпадає: {n}× за 2 хв — схоже на поганий кабель, розхитаний порт або брак живлення",
                     "ru": "⚠ {x} отваливается: {n}× за 2 мин — похоже на плохой кабель, разболтанный порт или нехватку питания",
                     "en": "⚠ {x} keeps dropping: {n}× in 2 min — likely a bad cable, a loose port or not enough power"},
+    "n_usb_power": {"uk": "USB-хаб без живлення перевантажений", "ru": "USB-хаб без питания перегружен", "en": "Unpowered USB hub overloaded"},
+    "al_hub": {"uk": "🔋 {x}: пристрої просять {n} мА, а порт дає лише {c} мА — можуть відпадати; потрібен хаб із блоком живлення",
+               "ru": "🔋 {x}: устройства просят {n} мА, а порт даёт только {c} мА — могут отваливаться; нужен хаб с блоком питания",
+               "en": "🔋 {x}: devices ask for {n} mA but the port gives only {c} mA — they may drop out; use a powered hub"},
     "n_dock": {"uk": "Док без живлення", "ru": "Док без питания", "en": "Dock without power"},
     "n_forgot": {"uk": "«Не забудьте флешку»", "ru": "«Не забудьте флешку»", "en": "“Don't forget your drive”"},
     "n_calibration": {"uk": "Калібрування завершено", "ru": "Калибровка завершена", "en": "Calibration finished"},
@@ -618,8 +622,26 @@ def usb_devices():
             "speed": rd(f"{p}/speed"), "cls": rd(f"{p}/bDeviceClass"),
             "ifcls": rd(ifc[0]) if ifc else "", "removable": rd(f"{p}/removable"), "ifaces": ifaces,
             "serial": rd(f"{p}/serial"), "version": rd(f"{p}/version").strip(),
+            "ma": int(re.sub(r"\D", "", rd(f"{p}/bMaxPower")) or 0),            # заявленный максимум тока, мА
+            "selfpow": bool(int(rd(f"{p}/bmAttributes", "0") or "0", 16) & 0x40),  # своё питание (хаб с блоком)
         }
     return devs
+
+
+def hub_overload(devs):
+    """Пассивные хабы (без своего питания), на которые навешано больше, чем отдаёт порт: [(имя, мА, предел)]."""
+    out = []
+    for name, d in devs.items():
+        if d.get("cls") != "09" or d.get("selfpow") or "-" not in name or name.endswith("-0"):
+            continue
+        kids = [c for n_, c in devs.items() if n_.startswith(name + ".") and "." not in n_[len(name) + 1:]]
+        if not kids:
+            continue
+        cap = 900 if d.get("speed") in ("5000", "10000", "20000") else 500
+        load = sum(c.get("ma", 0) for c in kids)
+        if load > cap:
+            out.append((d.get("product") or "USB hub", load, cap))
+    return out
 
 
 def usb_slow(d):
@@ -2137,7 +2159,7 @@ def snapshot(cfg=None):
                 p["led_color"] = lc.get("full", "#ffffff") if pct >= lc.get("full_at", 90) else lc.get("low", "#ff3b30")
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
-            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap,
+            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs),
             "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(), "desktop": desktop,
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
@@ -2177,6 +2199,11 @@ def alerts(s, prev, st, cfg):
         if k not in told:
             told.add(k)
             out.append(("slow_usb", tr("al_slow", x=nm)))
+    over_told = st.setdefault("over_told", set())
+    for nm, load, cap in s.get("hub_overload", []):
+        if nm not in over_told:
+            over_told.add(nm)
+            out.append(("usb_power", tr("al_hub", x=nm, n=load, c=cap)))
     # одно и то же устройство то пропадает, то появляется: разболтанный порт, плохой кабель, не хватает питания
     flap, flap_told = st.setdefault("flap", {}), st.setdefault("flap_told", {})
     for k in set(prev.get("devs") or {}) - set(s.get("devs") or {}):
@@ -2228,7 +2255,7 @@ def maker_of(laptop):
     return next((m for k, m in MAKERS if k in words), "")
 
 
-NOTIFY_CATS = ("plug", "ask", "temp", "charge", "battery", "slow_usb", "unstable", "dock", "forgot", "calibration")
+NOTIFY_CATS = ("plug", "ask", "temp", "charge", "battery", "slow_usb", "unstable", "usb_power", "dock", "forgot", "calibration")
 
 
 def system_dark():

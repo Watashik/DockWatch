@@ -179,3 +179,17 @@ class Desktop(unittest.TestCase):
             self.assertEqual(sum(1 for x in p["ports"] if x["kind"] == "usb"), 6)  # типовые 4 сзади + 2 спереди
         finally:
             dw.phys_usb_ports, dw.dmi, dw.IS_WIN = saved
+
+
+class UsbPower(unittest.TestCase):
+    def test_hub_overload(self):
+        devs = {
+            "3-1": {"cls": "09", "selfpow": False, "speed": "480", "product": "Cheap hub", "ma": 100},
+            "3-1.1": {"cls": "00", "ma": 500}, "3-1.2": {"cls": "00", "ma": 200},
+            "3-1.2.1": {"cls": "00", "ma": 500},  # внук — не прямой потомок, не считаем
+            "3-2": {"cls": "09", "selfpow": True, "speed": "480", "product": "Powered hub", "ma": 0},
+            "3-2.1": {"cls": "00", "ma": 900},
+        }
+        self.assertEqual(dw.hub_overload(devs), [("Cheap hub", 700, 500)])
+        devs["3-1"]["speed"] = "5000"  # USB 3: 900 мА — хватает
+        self.assertEqual(dw.hub_overload(devs), [])
