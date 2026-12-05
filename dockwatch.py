@@ -716,46 +716,9 @@ def gpu_group(cards=None):
             "title": {lg: f"{name} · {TR['b_gpu'][lg]}" for lg in LANGS}}, ports
 
 
-def generic_desktop():
-    """Автосхема ПК без профиля: задняя панель материнки (USB, LAN, аудио) и передняя панель."""
-    d = dmi(("sys_vendor", "product_name", "board_vendor", "board_name"))
-    board = d.get("board_name") or d.get("product_name") or "PC"
-    vendor = (d.get("board_vendor") or d.get("sys_vendor") or "").split()[0] if (d.get("board_vendor") or d.get("sys_vendor")) else ""
-    rear = [{"id": "eth", "kind": "rj45", "mark": "⊞", "label": "LAN", "role": "eth"}]
-    rear += [{"id": f"usb{i}", "kind": "usb", "mark": "SS", "label": f"USB {i}"} for i in range(1, 5)]
-    rear += [{"id": "a_in", "kind": "audio", "label": "Line In", "mark": "🎧", "color": "#4a90e2"},
-             {"id": "a_out", "kind": "audio", "label": "Line Out", "mark": "🎧", "role": "jack", "color": "#5cb85c"},
-             {"id": "a_mic", "kind": "audio", "label": "Mic", "mark": "🎤", "color": "#e87fb0"}]
-    front = [{"id": "f_usb1", "kind": "usb", "mark": "SS", "label": "USB F1"}, {"id": "f_usb2", "kind": "usb", "mark": "SS", "label": "USB F2"},
-             {"id": "f_audio", "kind": "audio", "label": "🎧", "mark": "🎧"}, {"id": "f_mic", "kind": "audio", "label": "🎤", "mark": "🎤"}]
-    for g, lst in (("rear", rear), ("front", front)):
-        for i, p_ in enumerate(lst):
-            p_.update(g=g, x=round((i + 0.5) / len(lst), 3))
-    return {"id": "auto", "name": f"{vendor} {board}".strip(), "auto": True, "desktop": True, "theme": "generic",
-            "brand": vendor.upper() if len(vendor) <= 4 else vendor.title(), "footer": f"{vendor} {board}".strip(),
-            "match": {"dmi": [board]}, "note": "Auto-generated desktop: check against the motherboard manual.",
-            "groups": [{"id": "rear", "row": 1, "w": 0.68, "height": 62,
-                        "title": {lg: f"{board} · {TR['b_rear'][lg]}" for lg in LANGS}},
-                       {"id": "front", "row": 2, "w": 0.5, "height": 62, "title": TR["b_fpanel"]}],
-            "ports": rear + front, "usb": {}}
-
-
-def brand_of(d=None):
-    d = d or dmi()
-    text = " ".join(d.values())
-    for kw, brand, theme in BRANDS:
-        if kw.lower() in text.lower():
-            return brand, theme
-    return (d.get("sys_vendor") or "Laptop").split()[0].title(), "generic"
-
-
-def generic_profile():
-    """Автосхема для ноутбука без профиля: порты из того, что видит система (USB/USB-C с привязкой,
-    HDMI, LAN, аудио, кард-ридер, камера), разложенные по бокам. Основа для своего профиля (make-profile)."""
-    d = dmi()
-    brand, theme = brand_of(d)
-    model = d["product_version"] if d["product_version"] and d["product_version"].lower() not in ("none", "default string") else d["product_name"]
-    # физические USB-порты: USB 2 и USB 3 одного разъёма склеиваем через peer
+def phys_usb_ports():
+    """Физические USB-разъёмы (Linux): USB 2 и USB 3 одного разъёма склеены через peer; panel — где он на корпусе
+    по данным прошивки (ACPI _PLD: left/right/front/back/top…, часто пусто)."""
     phys, seen = [], set()
     for hub in sorted(glob.glob("/sys/bus/usb/devices/usb[0-9]*")):
         bus = os.path.basename(hub)[3:]
@@ -774,6 +737,71 @@ def generic_profile():
             typec = os.path.exists(f"{pdir}/connector") or (peer and os.path.exists(
                 f"/sys/bus/usb/devices/usb{peer.split('-')[0]}/{peer.split('-')[0]}-0:1.0/usb{peer.split('-')[0]}-port{peer.split('-')[1]}/connector"))
             phys.append({"keys": [name] + ([peer] if peer else []), "panel": panel, "typec": bool(typec)})
+    return phys
+
+
+def generic_desktop():
+    """Автосхема ПК без профиля: задняя панель материнки (USB, LAN, аудио) и передняя панель."""
+    d = dmi(("sys_vendor", "product_name", "board_vendor", "board_name"))
+    board = d.get("board_name") or d.get("product_name") or "PC"
+    vendor = (d.get("board_vendor") or d.get("sys_vendor") or "").split()[0] if (d.get("board_vendor") or d.get("sys_vendor")) else ""
+    rear = [{"id": "eth", "kind": "rj45", "mark": "⊞", "label": "LAN", "role": "eth"}]
+    usb_map, front_usb = {}, None
+    phys = phys_usb_ports() if not IS_WIN else []
+    if any(p_["panel"] in ("front", "top", "back") for p_ in phys):
+        # прошивка говорит, где какой разъём — раскладываем и сразу привязываем, без калибровки
+        front_usb = []
+        n_r = n_f = 0
+        for p_ in phys:
+            fr = p_["panel"] in ("front", "top")
+            if fr:
+                n_f += 1
+                pid = f"f_usb{n_f}"
+                front_usb.append({"id": pid, "kind": "usbc" if p_["typec"] else "usb", "mark": "⇆" if p_["typec"] else "SS",
+                                  "label": ("USB-C F" if p_["typec"] else "USB F") + str(n_f)})
+            else:
+                n_r += 1
+                pid = f"usb{n_r}"
+                rear.append({"id": pid, "kind": "usbc" if p_["typec"] else "usb", "mark": "⇆" if p_["typec"] else "SS",
+                             "label": ("USB-C " if p_["typec"] else "USB ") + str(n_r)})
+            for k in p_["keys"]:
+                usb_map[f"lap:{k}"] = pid
+    else:
+        rear += [{"id": f"usb{i}", "kind": "usb", "mark": "SS", "label": f"USB {i}"} for i in range(1, 5)]
+    rear += [{"id": "a_in", "kind": "audio", "label": "Line In", "mark": "🎧", "color": "#4a90e2"},
+             {"id": "a_out", "kind": "audio", "label": "Line Out", "mark": "🎧", "role": "jack", "color": "#5cb85c"},
+             {"id": "a_mic", "kind": "audio", "label": "Mic", "mark": "🎤", "color": "#e87fb0"}]
+    if front_usb is None:
+        front_usb = [{"id": "f_usb1", "kind": "usb", "mark": "SS", "label": "USB F1"}, {"id": "f_usb2", "kind": "usb", "mark": "SS", "label": "USB F2"}]
+    front = front_usb + [{"id": "f_audio", "kind": "audio", "label": "🎧", "mark": "🎧"}, {"id": "f_mic", "kind": "audio", "label": "🎤", "mark": "🎤"}]
+    for g, lst in (("rear", rear), ("front", front)):
+        for i, p_ in enumerate(lst):
+            p_.update(g=g, x=round((i + 0.5) / len(lst), 3))
+    return {"id": "auto", "name": f"{vendor} {board}".strip(), "auto": True, "desktop": True, "theme": "generic",
+            "brand": vendor.upper() if len(vendor) <= 4 else vendor.title(), "footer": f"{vendor} {board}".strip(),
+            "match": {"dmi": [board]}, "note": "Auto-generated desktop: check against the motherboard manual.",
+            "groups": [{"id": "rear", "row": 1, "w": 0.68, "height": 62,
+                        "title": {lg: f"{board} · {TR['b_rear'][lg]}" for lg in LANGS}},
+                       {"id": "front", "row": 2, "w": 0.5, "height": 62, "title": TR["b_fpanel"]}],
+            "ports": rear + front, "usb": usb_map}
+
+
+def brand_of(d=None):
+    d = d or dmi()
+    text = " ".join(d.values())
+    for kw, brand, theme in BRANDS:
+        if kw.lower() in text.lower():
+            return brand, theme
+    return (d.get("sys_vendor") or "Laptop").split()[0].title(), "generic"
+
+
+def generic_profile():
+    """Автосхема для ноутбука без профиля: порты из того, что видит система (USB/USB-C с привязкой,
+    HDMI, LAN, аудио, кард-ридер, камера), разложенные по бокам. Основа для своего профиля (make-profile)."""
+    d = dmi()
+    brand, theme = brand_of(d)
+    model = d["product_version"] if d["product_version"] and d["product_version"].lower() not in ("none", "default string") else d["product_name"]
+    phys = phys_usb_ports()
     hdmi = [os.path.basename(c).split("-", 1)[1] for c in glob.glob("/sys/class/drm/card*-HDMI-A-*")]
     lan = any("/usb" not in os.path.realpath(f"{n}/device") for n in glob.glob("/sys/class/net/en*") if os.path.exists(f"{n}/device"))
     sd = bool(glob.glob("/sys/bus/pci/drivers/rtsx_pci/0000:*") or glob.glob("/sys/bus/pci/drivers/sdhci-pci/0000:*")

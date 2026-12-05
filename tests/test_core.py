@@ -135,3 +135,29 @@ class Cache(unittest.TestCase):
         self.assertEqual(dw.ttl_cache("t-test", 60, f), 1)
         self.assertEqual(dw.ttl_cache("t-test", 60, f), 1)
         self.assertEqual(dw.ttl_cache("t-test", 0, f), 2)
+
+
+class Desktop(unittest.TestCase):
+    def test_desktop_layout_from_firmware_panels(self):
+        saved = (dw.phys_usb_ports, dw.dmi, dw.IS_WIN)
+        try:
+            dw.IS_WIN = False
+            dw.dmi = lambda keys=None: {"sys_vendor": "ASUS", "product_name": "", "board_vendor": "ASUSTeK", "board_name": "PRIME B450M-A"}
+            dw.phys_usb_ports = lambda: [
+                {"keys": ["1-1", "2-1"], "panel": "back", "typec": False},
+                {"keys": ["1-2"], "panel": "back", "typec": True},
+                {"keys": ["1-5", "2-5"], "panel": "front", "typec": False},
+            ]
+            p = dw.generic_desktop()
+            ids = {x["id"]: x for x in p["ports"]}
+            self.assertTrue(p["desktop"])
+            self.assertEqual(ids["usb2"]["kind"], "usbc")
+            self.assertEqual(ids["f_usb1"]["g"], "front")
+            self.assertEqual(p["usb"]["lap:2-5"], "f_usb1")
+            self.assertEqual(p["usb"]["lap:2-1"], "usb1")
+            dw.phys_usb_ports = lambda: [{"keys": ["1-1"], "panel": "", "typec": False}]  # прошивка молчит
+            p = dw.generic_desktop()
+            self.assertEqual(p["usb"], {})
+            self.assertEqual(sum(1 for x in p["ports"] if x["kind"] == "usb"), 6)  # типовые 4 сзади + 2 спереди
+        finally:
+            dw.phys_usb_ports, dw.dmi, dw.IS_WIN = saved
