@@ -192,6 +192,11 @@ TR = {
     "s_scale": {"uk": "Масштаб", "ru": "Масштаб", "en": "Scale"},
     "s_sound": {"uk": "Звук при підключенні", "ru": "Звук при подключении", "en": "Sound on plug/unplug"},
     "s_anim": {"uk": "Анімації", "ru": "Анимации", "en": "Animations"},
+    "s_idle_poll": {"uk": "Опитування у фоні", "ru": "Опрос в фоне", "en": "Background polling"},
+    "s_idle_poll_hint": {"uk": "коли вікно сховане в трей; підключення помітні одразу в будь-якому разі",
+                         "ru": "когда окно спрятано в трей; подключения заметны сразу в любом случае",
+                         "en": "while the window is hidden in the tray; plugging in is noticed instantly anyway"},
+    "s_every_s": {"uk": "кожні {n} с", "ru": "каждые {n} с", "en": "every {n} s"},
     "s_port": {"uk": "Порт", "ru": "Порт", "en": "Port"},
     "s_name": {"uk": "Назва", "ru": "Название", "en": "Name"},
     "s_device": {"uk": "Пристрій", "ru": "Устройство", "en": "Device"},
@@ -5279,6 +5284,9 @@ def qt_app(mode):
         theme.setCurrentIndex(max(0, ["auto", *THEMES].index(cfg.get("theme", "auto")) if cfg.get("theme") in ("auto", *THEMES) else 0))
         scale = QDoubleSpinBox(); scale.setRange(0.8, 1.6); scale.setSingleStep(0.05); scale.setValue(float(cfg.get("ui_scale", 1.0)))
         form.addRow(tr("m_lang"), lang); form.addRow(tr("s_theme"), theme); form.addRow(tr("s_scale"), scale)
+        idle = QComboBox(); [idle.addItem(tr("s_every_s", n=n_), n_) for n_ in (1, 3, 5, 10)]
+        idle.setCurrentIndex(max(0, [1, 3, 5, 10].index(cfg.get("idle_poll", 3)) if cfg.get("idle_poll", 3) in (1, 3, 5, 10) else 1))
+        idle.setToolTip(tr("s_idle_poll_hint")); form.addRow(tr("s_idle_poll"), idle)
         checks = {}
         opts = [("show_stats", "m_stats"), ("hide_dock", "m_hidedock"), ("sound", "s_sound"), ("animations", "s_anim"),
                 ("follow_system", "s_follow"), ("plug_anim", "s_plug")]
@@ -5328,6 +5336,7 @@ def qt_app(mode):
         cfg["notify"] = {cat: c.isChecked() for cat, c in ncats.items()}
         cfg["alerts"] = True  # правила считаются всегда (события в журнале), отключаются только уведомления
         cfg["theme"] = theme.currentData(); cfg["ui_scale"] = round(scale.value(), 2)
+        cfg["idle_poll"] = idle.currentData()
         for i, (pid, _) in enumerate(ports):
             v = (pt.item(i, 1).text() if pt.item(i, 1) else "").strip()
             cfg["labels"].pop(pid, None) if not v else cfg["labels"].__setitem__(pid, v)
