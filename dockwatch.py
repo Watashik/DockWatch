@@ -1052,7 +1052,11 @@ def mem_slots():
     if "v" not in _MEMSLOTS:
         out = []
         try:
-            txt = subprocess.run(["udevadm", "info", "-e"], capture_output=True, text=True, timeout=5).stdout
+            # свойства памяти висят на устройстве DMI — спрашиваем только его (4 мс вместо ~300 мс на всю базу)
+            txt = subprocess.run(["udevadm", "info", "-q", "property", "-p", "/devices/virtual/dmi/id"],
+                                 capture_output=True, text=True, timeout=5).stdout
+            if "MEMORY_DEVICE_" not in txt:
+                txt = subprocess.run(["udevadm", "info", "-e"], capture_output=True, text=True, timeout=5).stdout
             n = re.search(r"MEMORY_ARRAY_NUM_DEVICES=(\d+)", txt)
             sizes = {int(i): int(v) for i, v in re.findall(r"MEMORY_DEVICE_(\d+)_SIZE=(\d+)", txt)}
             out = [sizes.get(i, 0) for i in range(int(n.group(1)) if n else (max(sizes) + 1 if sizes else 0))]
@@ -1688,14 +1692,17 @@ def media_state():
     m = {"mic_muted": led("platform::micmute"), "spk_muted": led("platform::mute"),
          "mic_vol": None, "spk_vol": None, "mic_users": [], "cam_present": False, "cam_users": [], "cam_name": ""}
     for kind, key in (("source", "mic"), ("sink", "spk")):
-        mu = _pactl_json(f"get-{kind}-mute", f"@DEFAULT_{kind.upper()}@")
-        if isinstance(mu, dict) and "mute" in mu:
-            m[f"{key}_muted"] = bool(mu["mute"])
-        vol = _pactl_json(f"get-{kind}-volume", f"@DEFAULT_{kind.upper()}@")
+        # mute и громкость — из общего списка устройств (он же нужен audio_jack/usb_audio_state): меньше вызовов pactl
+        dname = _pactl((f"get-default-{kind}",), False)
+        dev = next((x for x in (_pactl_json("list", kind + "s") or []) if x.get("name") == dname), None)
+        if not dev:
+            continue
+        if "mute" in dev:
+            m[f"{key}_muted"] = bool(dev["mute"])
         try:
-            ch = next(iter(vol["volume"].values()))
+            ch = next(iter(dev["volume"].values()))
             m[f"{key}_vol"] = int(str(ch["value_percent"]).rstrip("%"))
-        except (TypeError, KeyError, StopIteration, ValueError):
+        except (TypeError, KeyError, StopIteration, ValueError, AttributeError):
             pass
     srcs = {x["index"]: x["name"] for x in (_pactl_json("list", "sources") or [])}
     for o in _pactl_json("list", "source-outputs") or []:
