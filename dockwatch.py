@@ -705,12 +705,12 @@ def gpu_group(cards=None):
     c = cards[0]
     name, kinds = GPU_DB.get(c["id"].lower(), (c.get("name") or "GPU", ["dvi", "hdmi", "dp"]))
     lab = {"dvi": "DVI", "hdmi": "HDMI", "dp": "DP", "vga": "VGA"}
-    conn = {"dvi": "DVI", "hdmi": "HDMI-A", "dp": "DP", "vga": "VGA"}
+    conn = {"dvi": ("DVI", "DVI-D", "DVI-I"), "hdmi": ("HDMI-A",), "dp": ("DP",), "vga": ("VGA",)}  # имена Windows и Linux
     cnt, ports = {}, []
     for i, k in enumerate(kinds):
         cnt[k] = cnt.get(k, 0) + 1
         ports.append({"id": f"gpu_{k}{cnt[k]}", "kind": k, "label": lab[k] if kinds.count(k) == 1 else f"{lab[k]} {cnt[k]}",
-                      "mark": lab[k], "video": True, "drm": [f"{conn[k]}-{cnt[k]}"], "g": "gpu",
+                      "mark": lab[k], "video": True, "drm": [f"{c_}-{cnt[k]}" for c_ in conn[k]], "g": "gpu",
                       "x": round((i + 0.5) / len(kinds), 3)})
     return {"id": "gpu", "row": 1, "w": 0.32, "height": 62,
             "title": {lg: f"{name} · {TR['b_gpu'][lg]}" for lg in LANGS}}, ports
@@ -1283,12 +1283,27 @@ def mode_text(conn, fallback):
     return f"{w}×{h} · {hz:.0f} Hz" + (f" · ×{sc:g}" if sc and abs(sc - 1) > 0.01 else "")
 
 
+def _igpu_cards():
+    """Номера DRM-карт встроенной графики (Intel), если в системе есть ещё и дискретная: их разъёмы — на материнке."""
+    def key():
+        cards = {}
+        for c in glob.glob("/sys/class/drm/card[0-9]"):
+            v = rd(f"{c}/device/vendor")
+            if v:
+                cards[os.path.basename(c)] = v
+        return {c for c, v in cards.items() if v == "0x8086"} if any(v != "0x8086" for v in cards.values()) else set()
+    return ttl_cache("igpu_cards", 300, key)
+
+
 def video_outputs():
     out = {}
+    igpu = _igpu_cards()
     for p in sorted(glob.glob("/sys/class/drm/card*-*")):
-        conn = os.path.basename(p).split("-", 1)[1]
+        card, conn = os.path.basename(p).split("-", 1)
         if conn.startswith(("eDP", "LVDS", "Writeback", "DSI")):
             continue
+        if card in igpu:
+            conn = "MB-" + conn  # монитор в разъёме материнки (встроенная графика), а не видеокарты
         try:
             with open(f"{p}/edid", "rb") as f:
                 raw = f.read()
