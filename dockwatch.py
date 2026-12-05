@@ -1936,6 +1936,19 @@ def _cached_gpu():
     return _GPU["v"]
 
 
+def hw_signature():
+    """Дешёвая (~1 мс) подпись подключённого: USB-устройства, мониторы, сеть, питание. Меняется — нужен опрос."""
+    parts = []
+    try:
+        parts.append(",".join(sorted(os.listdir("/sys/bus/usb/devices"))))
+    except OSError:
+        pass
+    for f in sorted(glob.glob("/sys/class/drm/card*-*/status")) + sorted(glob.glob("/sys/class/power_supply/*/online")) + \
+            sorted(glob.glob("/sys/class/net/*/carrier")) + sorted(glob.glob("/sys/devices/platform/dock.*/docked")):
+        parts.append(rd(f))
+    return "|".join(parts)
+
+
 def snapshot(cfg=None):
     cfg = cfg or load_config()
     devs = usb_devices()
@@ -6010,10 +6023,27 @@ def qt_app(mode):
                 snapq.put_nowait(s_)
             except Exception as e:  # опрос не должен ронять программу
                 print("snapshot:", e, file=sys.stderr)
-            refresh_ev.wait(max(0.2, 1.0 - (time.monotonic() - t0)))
+            # окно открыто — раз в секунду; спрятано в трей — раз в 3 с (подключения ловит hw_watch сразу)
+            period = 1.0 if state.get("visible", True) else float(load_config().get("idle_poll", 3))
+            refresh_ev.wait(max(0.2, period - (time.monotonic() - t0)))
     threading.Thread(target=snap_worker, daemon=True, name="dockwatch-snapshot").start()
 
+    def hw_watch():
+        """Сторож подключений: раз в 0.5 с сравнивает дешёвую подпись железа и будит опрос при изменении."""
+        last = None
+        while True:
+            try:
+                sig = hw_signature()
+                if last is not None and sig != last:
+                    refresh_ev.set()
+                last = sig
+            except Exception as e:
+                print("hw_watch:", e, file=sys.stderr)
+            time.sleep(0.5)
+    threading.Thread(target=hw_watch, daemon=True, name="dockwatch-hwwatch").start()
+
     def poll_snap():
+        state["visible"] = view.isVisible() and not view.isMinimized()  # для фонового опроса (Qt — только из GUI-потока)
         try:
             s_ = snapq.get_nowait()
         except queue.Empty:
@@ -6297,6 +6327,13 @@ if IS_WIN:
 
     def docked_flag():  # noqa: F811
         return None
+
+    def hw_signature():  # noqa: F811
+        """Windows: список USB (cfgmgr32, мгновенно) + питание от сети — для сторожа подключений."""
+        ids = _usb_ids()
+        st = _SPS()
+        ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st))
+        return ",".join(sorted(ids or ())) + f"|{st.ACLineStatus}"
 
     def _win_video():
         r = _ps("$id=Get-CimInstance -Namespace root\\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue; "
