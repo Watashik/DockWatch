@@ -3068,6 +3068,7 @@ def qt_app(mode):
             for k_ in ("yaw", "pitch", "zoom", "lid_t"):
                 if isinstance(c0_.get("v3", {}).get(k_), (int, float)):
                     self.v3[k_] = float(c0_["v3"][k_])
+            self.v3["yaw"] = (self.v3["yaw"] + 180) % 360 - 180  # в старых настройках мог накопиться угол в тысячи градусов
             self.v3["lid"] = self.v3["lid_t"]; self.v3["yaw0"] = self.v3["yaw"]
             self.kb_down, self.kb_up, self.kb_keys = set(), {}, {}  # нажатые клавиши (коды evdev) для вида сверху
             self.flash = (None, 0.0)  # какая кнопка окна только что нажата (для отклика)
@@ -3258,7 +3259,11 @@ def qt_app(mode):
                 toggle_edit(False)
             if self.view3d and not was3d:
                 st = self.v3; now = time.monotonic()
-                st.update(t=now, vel=0.0, intro=now if self.anim_on else None, yaw0=st["yaw"] if abs(st["yaw"] + 28) > 1 else -28.0)
+                # угол — в пределах одного оборота от точки въезда (-150°): автовращение накручивает тысячи градусов,
+                # и въезд камеры прокручивал их все за 1.6 с («модель крутится как бешеная»)
+                y0 = st["yaw"] if abs(st["yaw"] + 28) > 1 else -28.0
+                y0 = (y0 + 180) % 360 - 180
+                st.update(t=now, vel=0.0, intro=now if self.anim_on else None, yaw0=y0, yaw=y0)
                 if not self.anim_on:
                     st["intro"] = None
                 c_ = load_config()
@@ -3595,7 +3600,7 @@ def qt_app(mode):
             if st.get("intro") is not None:  # въезд камеры и открытие крышки при входе в 3D
                 k = min(1.0, (now - st["intro"]) / 1.6)
                 e = 1 - (1 - k) ** 3
-                st["yaw"] = -150 + (st["yaw0"] + 150) * e
+                st["yaw"] = st["yaw0"] - 122 * (1 - e)  # всегда одинаковый плавный доворот к последнему ракурсу
                 st["pitch"] = 6 + (24 - 6) * e
                 st["lid"] = 112 * min(1.0, max(0.0, (k - 0.15) / 0.85)) ** 0.8
                 if k >= 1:
@@ -3605,6 +3610,8 @@ def qt_app(mode):
                     st["yaw"] += st["vel"] * dt; st["vel"] *= 0.9 ** (dt * 60)
                 elif self.showcase or (anim and now - st["input"] > 5):
                     st["yaw"] += (14 if self.showcase else 7) * dt  # плавное вращение, когда не трогают
+                if abs(st["yaw"]) > 720:
+                    st["yaw"] = (st["yaw"] + 180) % 360 - 180  # не копим обороты
                 st["lid"] += (st["lid_t"] - st["lid"]) * min(1.0, dt * 6)
             lap = self.s.get("laptop") or {}
             top = top_spec(lap)
