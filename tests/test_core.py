@@ -57,6 +57,21 @@ class Logic(unittest.TestCase):
         self.assertEqual([c for c, _ in a], ["temp"])
         self.assertEqual(dw.alerts(dict(base, ts=1), base, st, cfg), [])  # не повторяется
 
+    def test_unstable_connection(self):
+        cfg = {"alerts": True, "alert_temp": 90}
+        on = {"ts": 0, "sensors": {"temps": {}}, "power": {"ac": True, "status": "Full", "pct": "100"},
+              "slow_usb": [], "dock_nopower": False, "devs": {"046d:c52b:": "Unifying Receiver"}}
+        off = dict(on, devs={})
+        st, got = {}, []
+        for i in range(4):  # отвалился и вернулся 3 раза за минуту
+            got += dw.alerts(dict(off, ts=i * 20 + 10), dict(on, ts=i * 20), st, cfg)
+            got += dw.alerts(dict(on, ts=i * 20 + 15), dict(off, ts=i * 20 + 10), st, cfg)
+        cats = [c for c, _ in got]
+        self.assertEqual(cats.count("unstable"), 1)  # одно предупреждение, без повторов
+        self.assertIn("Unifying Receiver", next(t for c, t in got if c == "unstable"))
+        st2 = {}
+        self.assertEqual(dw.alerts(dict(off, ts=500), dict(on, ts=0), st2, cfg), [])  # одно отключение — не повод
+
     def test_auto_usb_typec_and_elimination(self):
         lap = {"id": "t", "groups": [{"id": "left"}, {"id": "right"}],
                "ports": [{"id": "c", "kind": "usbc", "g": "left", "typec": "port1"},

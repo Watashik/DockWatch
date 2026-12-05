@@ -274,6 +274,11 @@ TR = {
                  "en": "Charger connected but battery draining"},
     "n_battery": {"uk": "Низький заряд батареї", "ru": "Низкий заряд батареи", "en": "Low battery"},
     "n_slow_usb": {"uk": "Повільний USB (USB 3 як USB 2)", "ru": "Медленный USB (USB 3 как USB 2)", "en": "Slow USB (USB 3 at USB 2 speed)"},
+    "n_unstable": {"uk": "Нестабільне підключення (пристрій відпадає)", "ru": "Нестабильное подключение (устройство отваливается)",
+                   "en": "Unstable connection (device keeps dropping)"},
+    "al_unstable": {"uk": "⚠ {x} відпадає: {n}× за 2 хв — схоже на поганий кабель, розхитаний порт або брак живлення",
+                    "ru": "⚠ {x} отваливается: {n}× за 2 мин — похоже на плохой кабель, разболтанный порт или нехватку питания",
+                    "en": "⚠ {x} keeps dropping: {n}× in 2 min — likely a bad cable, a loose port or not enough power"},
     "n_dock": {"uk": "Док без живлення", "ru": "Док без питания", "en": "Dock without power"},
     "n_forgot": {"uk": "«Не забудьте флешку»", "ru": "«Не забудьте флешку»", "en": "“Don't forget your drive”"},
     "n_calibration": {"uk": "Калібрування завершено", "ru": "Калибровка завершена", "en": "Calibration finished"},
@@ -2005,6 +2010,7 @@ def snapshot(cfg=None):
     slow = []
     unmapped = []
     periph = []
+    devmap = {}  # все USB-устройства {ключ: имя} — для правила «нестабильное подключение»
     for d in usb:
         nm = d["product"] or d["maker"] or d["vid"] + ":" + d["pid"]
         if d["maker"] and d["product"] and d["maker"].split()[0].lower() not in d["product"].lower() and len(d["maker"]) < 16:
@@ -2014,6 +2020,7 @@ def snapshot(cfg=None):
             cfg["seen"][k] = nm
             seen_dirty = True
         nm = cfg["names"].get(k) or nm
+        devmap[k] = nm
         item = f"{usb_icon(d)} {nm}"
         modes = phone_modes(d)
         if modes:
@@ -2130,7 +2137,7 @@ def snapshot(cfg=None):
                 p["led_color"] = lc.get("full", "#ffffff") if pct >= lc.get("full_at", 90) else lc.get("low", "#ff3b30")
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
-            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow,
+            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap,
             "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(), "desktop": desktop,
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
@@ -2170,6 +2177,14 @@ def alerts(s, prev, st, cfg):
         if k not in told:
             told.add(k)
             out.append(("slow_usb", tr("al_slow", x=nm)))
+    # одно и то же устройство то пропадает, то появляется: разболтанный порт, плохой кабель, не хватает питания
+    flap, flap_told = st.setdefault("flap", {}), st.setdefault("flap_told", {})
+    for k in set(prev.get("devs") or {}) - set(s.get("devs") or {}):
+        q = [t for t in flap.get(k, []) if now - t < 120] + [now]
+        flap[k] = q
+        if len(q) >= 3 and now - flap_told.get(k, -1e9) > 600:
+            flap_told[k] = now
+            out.append(("unstable", tr("al_unstable", x=prev["devs"][k], n=len(q))))
     if s.get("dock_nopower"):
         st.setdefault("nopower_since", now)
         if now - st["nopower_since"] > 15 and not st.get("nopower_told"):  # не сразу: зарядка включается не мгновенно
@@ -2213,7 +2228,7 @@ def maker_of(laptop):
     return next((m for k, m in MAKERS if k in words), "")
 
 
-NOTIFY_CATS = ("plug", "ask", "temp", "charge", "battery", "slow_usb", "dock", "forgot", "calibration")
+NOTIFY_CATS = ("plug", "ask", "temp", "charge", "battery", "slow_usb", "unstable", "dock", "forgot", "calibration")
 
 
 def system_dark():
