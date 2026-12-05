@@ -4112,30 +4112,38 @@ def qt_app(mode):
                     continue  # грань смотрит от нас — отсекаем до проекции (раньше проецировали все)
                 pr = [proj(p_) for p_ in pts]
                 shade = 0.62 + 0.55 * max(0.0, n[0] * lx_ + n[1] * ly_ + n[2] * lz_)
-                draw.append(((gz.get(group, 0), layer, sum(z for _, z in pr) / np_), [p_ for p_, _ in pr], color, shade, tex, shell))
+                draw.append(((gz.get(group, 0), layer, sum(z for _, z in pr) / np_), QPolygonF([p_ for p_, _ in pr]), color, shade, tex, shell))
             for g_, sub_, dz_, fn_, c_, sh_, t_, s_ in extra_draw(proj):  # вентилятор — внутри ноутбука
                 draw.append(((gz.get(g_, 0), sub_, dz_), fn_, c_, sh_, t_, s_))
             draw.sort(key=lambda d: d[0])
             self.rects = {}
+            pen_edge, pen_glass = QPen(EDGE, 1), QPen(QColor(150, 170, 190, 150), 1.2)
+            shades = {}  # цвет грани с учётом освещения — сотни граней одного цвета, не создаём QColor/QPen заново
             for _, poly, color, shade, tex, shell in draw:
                 if callable(poly):  # особый объект (вентилятор)
                     poly(q)
                     continue
-                col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)),
-                             color.alpha())
-                if shell and self.xray:  # «стекло»: только контуры корпуса
-                    col.setAlpha(0)
-                q.setPen(QPen(col, 1) if color.alpha() == 254 else
-                         QPen(EDGE if not (shell and self.xray) else QColor(150, 170, 190, 150), 1 if not (shell and self.xray) else 1.2))
+                glass = shell and self.xray  # «стекло»: только контуры корпуса
+                key_ = (color.rgba(), int(shade * 64), glass)
+                hit_ = shades.get(key_)
+                if hit_ is None:
+                    col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)),
+                                 color.alpha())
+                    if glass:
+                        col.setAlpha(0)
+                    pen_ = QPen(col, 1) if color.alpha() == 254 else (pen_glass if glass else pen_edge)
+                    shades[key_] = hit_ = (col, pen_)
+                col, pen_ = hit_
+                q.setPen(pen_)
                 if col.alpha() > 0 or shell:  # рентген-карта — только текстура, без рамки
-                    q.setBrush(col); q.drawPolygon(QPolygonF(poly))
+                    q.setBrush(col); q.drawPolygon(poly)
                 if tex and not (shell and self.xray):
                     w_, h_, fn, sig, centers = tex
                     t_ = QTransform()
                     if QTransform.quadToQuad(QPolygonF([QPointF(0, 0), QPointF(w_, 0), QPointF(w_, h_), QPointF(0, h_)]),
-                                             QPolygonF(poly), t_):
-                        span = max(math.hypot(poly[1].x() - poly[0].x(), poly[1].y() - poly[0].y()),
-                                   math.hypot(poly[3].x() - poly[0].x(), poly[3].y() - poly[0].y())) * self.scale
+                                             poly, t_):
+                        span = max(math.hypot(poly.at(1).x() - poly.at(0).x(), poly.at(1).y() - poly.at(0).y()),
+                                   math.hypot(poly.at(3).x() - poly.at(0).x(), poly.at(3).y() - poly.at(0).y())) * self.scale
                         kq = next((k_ for k_ in (0.35, 0.5, 0.7, 1.0) if span <= max(w_, h_) * k_ * 1.15), 1.4)  # текстура под размер на экране
 
                         def fnk(qq, w2, h2, fn=fn, kq=kq):
@@ -5963,6 +5971,10 @@ def qt_app(mode):
                     t0 = time.perf_counter()
                     view.render(img)
                     ts.append((time.perf_counter() - t0) * 1000)
+                if os.environ.get("DOCKWATCH_BENCH_SAVE"):  # последний кадр каждого вида — для сравнения картинок
+                    view.v3["yaw"] = -28.0
+                    view.render(img)
+                    img.save(os.path.join(os.environ["DOCKWATCH_BENCH_SAVE"], f"bench-{v}.png"))
                 if prof and v == "3d":
                     prof.disable()
                     import pstats
