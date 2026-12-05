@@ -4091,10 +4091,10 @@ def qt_app(mode):
 
             # расцветки наушников по названию (BT-имя) и выбранной в настройках расцветке
             HEADSETS = [
-                (r"nothing headphone \(a\)", {"white": ("#f2f2ef", "#f7f7f5", "#e4e4e1", "#f4f4f2", "#d71921"),
+                (r"nothing headphone \(a\)", {"white": ("#f2f2ef", "#f7f7f5", "#d9d9d6", "#f4f4f2", "#d71921"),
                                               "black": ("#26262a", "#1c1c1f", "#2e2e33", "#222226", None),
                                               "pink": ("#f2f2ef", "#f4a7c7", "#e4e4e1", "#f4f4f2", None),
-                                              "yellow": ("#f2f2ef", "#f6cf1a", "#e4e4e1", "#f4f4f2", None)}),
+                                              "yellow": ("#f2f2ef", "#f6cf1a", "#d9d9d6", "#f4f4f2", None)}),
                 (r"nothing headphone", {"grey": ("#c7cacf", "#e9eaec", "#2b2b2f", "#2b2b2f", "#d71921"),
                                         "black": ("#2a2a2e", "#3a3a40", "#1f1f22", "#1f1f22", "#d71921")}),
                 (r"airpods max", {"silver": ("#d9dadc", "#e6e7e9", "#cfd2d6", "#e9eaec", None)}),
@@ -4112,38 +4112,45 @@ def qt_app(mode):
                         break
                 def C(hex_):  # alpha 254 — гладкая поверхность без тёмных рёбер между гранями
                     c_ = QColor(hex_); c_.setAlpha(254); return c_
-                cw, ch_, base = 54.0, 66.0, 3.0          # чашка: ширина × высота, над столом
-                gap, shell, cus = 112.0, 15.0, 13.0      # между амбушюрами, толщина корпуса и амбушюры (тонкие, как у Nothing)
+                # пропорции по референсу Nothing Headphone (1)/(a): скруглённо-квадратная чашка, толстая овальная амбушюра,
+                # большая «таблетка» снаружи, ножка-шарнир сверху, широкое оголовье с мягкими «рукавами» по бокам
+                cw, ch_, base = 58.0, 70.0, 3.0          # чашка: ширина × высота, над столом
+                gap, shell, cus = 112.0, 20.0, 15.0      # между амбушюрами, толщина корпуса и амбушюры
                 cyc = base + ch_ / 2
+                dark = C("#1d1d20")
                 for side in (-1, 1):
                     zin = hz + side * gap / 2            # внутренняя плоскость амбушюры
                     zc0, zc1 = sorted((zin, zin + side * cus))
-                    prism_z(rrect(hx, cyc, cw - 6, ch_ - 6, 17), zc0, zc1, C(cush), f"hsc{side}")           # амбушюра
+                    prism_z(rrect(hx, cyc, cw - 10, ch_ - 6, (cw - 10) / 2 - 0.5), zc0, zc1, C(cush), f"hsc{side}")  # овальная амбушюра
                     zs0, zs1 = sorted((zin + side * cus, zin + side * (cus + shell)))
-                    prism_z(rrect(hx, cyc, cw, ch_, 20), zs0, zs1, C(body), f"hss{side}")                    # корпус чашки
+                    prism_z(rrect(hx, cyc, cw, ch_, cw * 0.3), zs0, zs1, C(body), f"hss{side}")                    # корпус чашки
                     zo = zin + side * (cus + shell)
-                    zd0, zd1 = sorted((zo, zo + side * 1.8))
-                    prism_z(oval(hx, cyc + 5, cw * 0.27, ch_ * 0.36), zd0, zd1, C(dome), f"hsd{side}")      # «таблетка», почти вровень
-                    if accent and side == 1:                                                                    # красная метка
-                        za0, za1 = sorted((zo, zo + side * 1.5))
-                        prism_z(rrect(hx + cw * 0.28, cyc - ch_ * 0.3, 7, 7, 1, 1), za0, za1, C(accent), "hsacc")
+                    zd0, zd1 = sorted((zo, zo + side * 2.5))
+                    prism_z(rrect(hx, cyc + 2, cw * 0.62, ch_ * 0.74, cw * 0.31 - 0.5), zd0, zd1, C(dome), f"hsd{side}")  # «таблетка»
+                    if accent and side == 1:                                                                         # красная метка
+                        za0, za1 = sorted((zo + side * 2.5, zo + side * 3.2))
+                        prism_z(rrect(hx - cw * 0.12, cyc + ch_ * 0.08, 5, 5, 0.8, 1), za0, za1, C(accent), "hsacc")
                     zm = zin + side * (cus + shell / 2)
-                    box(hx - 2, hx + 2, base + ch_ - 2, base + ch_ + 14, zm - 1.5, zm + 1.5, C("#a3a8ae"), group=f"hsa{side}")  # дужка
-                # дуга оголовья: полуокружность в плоскости YZ над чашками
-                R_, yc_, bw, th = gap / 2 + cus + shell / 2, base + ch_ + 14, 22.0, 4.5
-                N_ = 12
+                    box(hx - 1.6, hx + 1.6, base + ch_ - 1, base + ch_ + 12, zm - 1.6, zm + 1.6, dark, group=f"hsa{side}")  # ножка-шарнир
+                # оголовье: широкая плоская дуга, у концов толще («рукава»), посередине тоньше
+                R_, yc_, bw = gap / 2 + cus + shell / 2, base + ch_ + 12, 24.0
+                N_ = 14
                 for i in range(N_):
                     a0, a1 = math.pi * i / N_, math.pi * (i + 1) / N_
+                    am = (a0 + a1) / 2
+                    sleeve = am < math.radians(58) or am > math.radians(122)
+                    th = 8.0 if sleeve else 4.5
+                    col_ = C(band) if sleeve else C(band).darker(112)
+
                     def pt(a_, r_, x_):
                         return (x_, yc_ + r_ * math.sin(a_), hz + r_ * math.cos(a_))
-                    am = (a0 + a1) / 2
                     nrm = (0, math.sin(am), math.cos(am))
                     ro, ri = R_ + th / 2, R_ - th / 2
                     xl_, xr_ = hx - bw / 2, hx + bw / 2
-                    faces.append(([pt(a0, ro, xl_), pt(a0, ro, xr_), pt(a1, ro, xr_), pt(a1, ro, xl_)], nrm, C(band), None, 1, False, "hsband"))
-                    faces.append(([pt(a1, ri, xl_), pt(a1, ri, xr_), pt(a0, ri, xr_), pt(a0, ri, xl_)], tuple(-v for v in nrm), C(band).darker(115), None, 1, False, "hsband"))
-                    faces.append(([pt(a0, ri, xr_), pt(a1, ri, xr_), pt(a1, ro, xr_), pt(a0, ro, xr_)], (1, 0, 0), C(band).darker(108), None, 1, False, "hsband"))
-                    faces.append(([pt(a0, ro, xl_), pt(a1, ro, xl_), pt(a1, ri, xl_), pt(a0, ri, xl_)], (-1, 0, 0), C(band).darker(108), None, 1, False, "hsband"))
+                    faces.append(([pt(a0, ro, xl_), pt(a0, ro, xr_), pt(a1, ro, xr_), pt(a1, ro, xl_)], nrm, col_, None, 1, False, "hsband"))
+                    faces.append(([pt(a1, ri, xl_), pt(a1, ri, xr_), pt(a0, ri, xr_), pt(a0, ri, xl_)], tuple(-v for v in nrm), col_.darker(115), None, 1, False, "hsband"))
+                    faces.append(([pt(a0, ri, xr_), pt(a1, ri, xr_), pt(a1, ro, xr_), pt(a0, ro, xr_)], (1, 0, 0), col_.darker(106), None, 1, False, "hsband"))
+                    faces.append(([pt(a0, ro, xl_), pt(a1, ro, xl_), pt(a1, ri, xl_), pt(a0, ri, xl_)], (-1, 0, 0), col_.darker(106), None, 1, False, "hsband"))
 
             def ext_keyboard(qq, w_, h_, rgb):
                 """Полноразмерная раскладка ANSI 104: F-ряд, основной блок, навигация, цифровой блок; RGB под клавишами."""
@@ -4272,7 +4279,7 @@ def qt_app(mode):
                     labels.append(((kx0 + 30, 24, kz1), "⌨ " + tag, QColor(200, 200, 210)))
                 elif kd == "headset":
                     headset_model(name_, -Wm / 2 - 130, 0.0)
-                    labels.append(((-Wm / 2 - 130, 162, 0.0), "🎧 " + tag, QColor(200, 200, 210)))  # верх оголовья
+                    labels.append(((-Wm / 2 - 130, 168, 0.0), "🎧 " + tag, QColor(200, 200, 210)))  # верх оголовья
             self.__dict__["band3d"] = None  # оголовье теперь — часть модели наушников
             # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
             if tilt_a:  # наклон ноутбука в доке
