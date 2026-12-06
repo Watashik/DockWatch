@@ -1,0 +1,93 @@
+{
+  "id": "framework-laptop-13",
+  "name": "Framework Laptop 13",
+  "match": {
+    "dmi": [
+      "Laptop 13 (",
+      "Laptop (11th Gen",
+      "Laptop (12th Gen",
+      "Laptop (13th Gen"
+    ]
+  },
+  "theme": "framework",
+  "brand": "Framework",
+  "footer": "Framework Laptop 13",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://guides.frame.work/Guide/Framework+Laptop+13+(AMD+Ryzen%E2%84%A2+AI+300+Series)+DIY+Edition+Quick+Start+Guide/404"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.6,
+      "height": 62,
+      "title": {
+        "uk": "Framework Laptop 13 · лівий бік",
+        "ru": "Framework Laptop 13 · левый бок",
+        "en": "Framework Laptop 13 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.4,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_bay1",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.18,
+      "mark": "⇆",
+      "label": "Bay 1"
+    },
+    {
+      "id": "l_bay2",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.42,
+      "mark": "⇆",
+      "label": "Bay 2"
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.72,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_bay3",
+      "kind": "usbc",
+      "g": "right",
+      "x": 0.58,
+      "mark": "⇆",
+      "label": "Bay 3"
+    },
+    {
+      "id": "r_bay4",
+      "kind": "usbc",
+      "g": "right",
+      "x": 0.82,
+      "mark": "⇆",
+      "label": "Bay 4"
+    }
+  ],
+  "top": {
+    "size": [
+      297,
+      229
+    ],
+    "color": "#c4c6c9"
+  }
+}

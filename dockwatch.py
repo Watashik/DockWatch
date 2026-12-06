@@ -435,6 +435,9 @@ TR = {
     "bright_na": {"uk": "☀ Яскравість: монітор не підтримує DDC/CI або немає ddcutil", "ru": "☀ Яркость: монитор не поддерживает DDC/CI или нет ddcutil",
                   "en": "☀ Brightness: no DDC/CI support or ddcutil missing"},
     "v3d_title": {"uk": "3D · крутіть мишею", "ru": "3D · крутите мышкой", "en": "3D · drag to rotate"},
+    "v3d_hint_pc": {"uk": "Тягніть — обертати · колесо — масштаб · подвійний клік — скинути · наведіть на порт — що в ньому",
+                    "ru": "Тяните — вращать · колесо — масштаб · двойной клик — сброс · наведите на порт — что в нём",
+                    "en": "Drag to rotate · wheel to zoom · double-click to reset · hover a port to see what is in it"},
     "v3d_hint": {"uk": "Тягніть — обертати · колесо — масштаб · Shift+колесо — кришка · X — рентген · подвійний клік — скинути",
                  "ru": "Тяните — вращать · колесо — масштаб · Shift+колесо — крышка · X — рентген · двойной клик — сброс",
                  "en": "Drag — rotate · wheel — zoom · Shift+wheel — lid · X — x-ray · double-click — reset"},
@@ -3387,7 +3390,7 @@ def qt_app(mode):
                 q.setPen(Qt.NoPen); q.setBrush(QBrush(g)); q.drawEllipse(QPointF(0, 0), 46, 30)
                 if kind == "card":
                     q.translate(0, -5.5)
-            ring = (self.s["ports"].get(pid, {}).get("color") if pid and kind == "audio" else None)
+            ring = (self.s["ports"].get(pid, {}).get("color") if pid and kind in ("audio", "ps2") else None)
             q.setPen(QPen(QColor(ring) if ring else PORT_EDGE, 2.4 if ring else 1.6)); q.setBrush(HOLE); q.drawPath(path)
             q.setPen(Qt.NoPen); q.setBrush(accent(kind) if busy else PIN); q.drawPath(inner)
             if kind == "vga":
@@ -3773,6 +3776,10 @@ def qt_app(mode):
             lap = self.s.get("laptop") or {}
             top = top_spec(lap)
             Wm, Dm = top["size"]
+            pc = bool(self.s.get("desktop"))
+            if pc:
+                self.xray = False                 # рентген — только у ноутбуков
+                Wm, Dm = 190.0, 420.0             # корпус Midi-Tower: ширина × глубина, мм
             Hb = 24.0 if Wm > 345 else 21.0  # чуть толще настоящего — чтобы порты на боках было видно
             dock = self.s.get("dock") if (self.s.get("docked") and not self.s.get("dock_hidden")) else None  # в 3D док — только когда ноут в нём
             top_y, bot_y = 70.0, H - 40.0           # 3D на всё окно (интерфейс поверх); центр чуть ниже шапки
@@ -3905,6 +3912,8 @@ def qt_app(mode):
                 qq.restore()
 
             body_c = QColor(BODY).lighter(165) if BGC.lightness() < 100 else QColor(BODY)  # тёмный корпус на тёмном фоне — чуть светлее
+            if top.get("color"):  # цвет корпуса модели из профиля (серебристый алюминий, белый, синий…)
+                body_c = QColor(top["color"])
             now_ = time.monotonic()
             mk_ = self.s.get("media") or {}
             deck_sig = ("deck", THEME["name"], lap.get("id"), mk_.get("kbd"), frozenset(self.kb_down),
@@ -3921,15 +3930,18 @@ def qt_app(mode):
                     hl = math.sqrt(max(0.0, 1 - (k / 5.5) ** 2)) * r_
                     qq.drawRoundedRect(QRectF(cx_ - hl, cy2 + k * r_ / 5.5 - 3, 2 * hl, 6), 3, 3)
                 qq.setBrush(QColor(200, 200, 205, 40)); qq.drawRoundedRect(QRectF(w_ * 0.3, h_ * 0.62, w_ * 0.22, h_ * 0.16), 6, 6)
-            box(-Wm / 2 + 3, Wm / 2 - 3, 0, 3, -Dm / 2 + 3, Dm / 2 - 3, body_c.darker(130),
-                {"bottom": (Wm * 3, Dm * 3, bottom_tex, ("bottom", THEME["name"]), [])}, shell=True)  # скос и дно
-            box(-Wm / 2, Wm / 2, 3, Hb, -Dm / 2, Dm / 2, body_c, {
-                "top": (840, 840 * Dm / Wm, deck, deck_sig, []),
-                "left": side_tex("laptop", "left", Dm * 3, Hb * 3), "right": side_tex("laptop", "right", Dm * 3, Hb * 3),
-                "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hb * 3)}, shell=True)
-            box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
-                "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
-                "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf, shell=True, group="lid")
+            if pc:
+                self.pc_tower(box, faces, ports, side_of, Wm, Dm)
+            else:
+                box(-Wm / 2 + 3, Wm / 2 - 3, 0, 3, -Dm / 2 + 3, Dm / 2 - 3, body_c.darker(130),
+                    {"bottom": (Wm * 3, Dm * 3, bottom_tex, ("bottom", THEME["name"]), [])}, shell=True)  # скос и дно
+                box(-Wm / 2, Wm / 2, 3, Hb, -Dm / 2, Dm / 2, body_c, {
+                    "top": (840, 840 * Dm / Wm, deck, deck_sig, []),
+                    "left": side_tex("laptop", "left", Dm * 3, Hb * 3), "right": side_tex("laptop", "right", Dm * 3, Hb * 3),
+                    "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hb * 3)}, shell=True)
+                box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
+                    "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
+                    "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf, shell=True, group="lid")
             tilt_a = 0.0  # в доке ноутбук лежит с наклоном: зад поднят толстой частью дока, перёд — на тонкой плите
 
             def tl(v, normal=False):
@@ -4471,7 +4483,7 @@ def qt_app(mode):
             my = (min(p_[1] for p_ in allp) + max(p_[1] for p_ in allp)) / 2 - yoff
             mz = (min(p_[2] for p_ in allp) + max(p_[2] for p_ in allp)) / 2  # по глубине — вся сцена (клавиатура спереди)
             R = max(math.sqrt((p_[0] - mx) ** 2 + (p_[1] - yoff - my) ** 2 + (p_[2] - mz) ** 2) for p_ in allp)
-            FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"],
+            FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"] * (0.82 if pc else 1.0),
                        cx=W / 2, cy=top_y + avail_h / 2)
             cy = FIT["cy"]
             q.save()
@@ -4581,7 +4593,7 @@ def qt_app(mode):
                         q.restore()
                         self.port3d += [(t_.map(c), pid) for c, pid in centers]
             # ---- кабели из занятых портов: выходят наружу и уходят по столу
-            if load_config().get("cables3d", True):
+            if load_config().get("cables3d", True) and not pc:  # у корпуса ПК кабели пока не рисуем
                 p3 = top.get("ports3d", {})
                 ytab = -hb if dock else 0.0
                 for pt in ports.values():
@@ -4713,6 +4725,104 @@ def qt_app(mode):
             for c, pid in self.port3d:  # для «куда вставили?» и подсказок
                 self.rects[pid] = QRectF(c.x() - 12, c.y() - 12, 24, 24)
             return bot_y
+
+        def pc_tower(self, box, faces, ports, side_of, Wm, Dm):
+            """Корпус Midi-Tower (по фото ПК владельца): спереди заглушка 5,25", полоска портов, кнопки; сзади БП сверху,
+            вертикальная панель портов материнки (как стоит в корпусе), вытяжной вентилятор, планки слотов с видеокартой."""
+            Hc = 400.0
+            body = QColor(26, 26, 29)
+            front = [pt for pt in ports.values() if side_of.get(pt["g"]) == "front"]
+            rear = [pt for pt in ports.values() if side_of.get(pt["g"]) == "back"]
+            gpu = [pt for pt in ports.values() if pt["g"] == "gpu"]
+            rows_ = max([g.get("rows", 1) for g in self.s["groups"] if side_of.get(g["id"]) == "back"] or [1])
+            busy_sig = tuple((pt["id"], pt["busy"]) for pt in front + rear + gpu)
+
+            # координаты на текстурах (доли ширины/высоты грани) — для подсветки и наведения на порты
+            def front_pos(pt):
+                return 0.16 + 0.68 * pt["x"], 0.31
+            io_x0, io_x1, io_y0, io_y1 = 0.12, 0.36, 0.30, 0.64   # панель портов материнки: сзади слева (со стороны платы)
+
+            def rear_pos(pt):  # в корпусе панель стоит вертикально: «лево→право» платы — сверху вниз, ряды — поперёк
+                return io_x1 - (io_x1 - io_x0) * (pt.get("y", 0) + 0.5) / rows_, io_y0 + (io_y1 - io_y0) * (0.04 + 0.92 * pt["x"])
+
+            def gpu_pos(pt):
+                return 0.16 + 0.42 * pt["x"], 0.69
+
+            def front_tex(qq, w_, h_):
+                qq.setPen(Qt.NoPen); qq.setBrush(QColor(20, 20, 23)); qq.drawRect(QRectF(0, 0, w_, h_))
+                qq.setBrush(QColor(32, 32, 36)); qq.setPen(QPen(QColor(12, 12, 14), 3))
+                qq.drawRoundedRect(QRectF(w_ * 0.08, h_ * 0.05, w_ * 0.84, h_ * 0.16), 6, 6)        # заглушка отсека 5,25"
+                qq.setBrush(QColor(14, 14, 16)); qq.setPen(QPen(QColor(50, 50, 56), 2))
+                qq.drawRoundedRect(QRectF(w_ * 0.1, h_ * 0.27, w_ * 0.8, h_ * 0.08), h_ * 0.04, h_ * 0.04)  # полоска портов
+                for pt in front:
+                    fx, fy = front_pos(pt)
+                    self.connector(qq, pt["kind"], QPointF(w_ * fx, h_ * fy), pt["busy"], 1.6, pt["id"])
+                c_ = QPointF(w_ * 0.62, h_ * 0.52)                                                     # кнопка питания
+                qq.setPen(QPen(QColor(120, 120, 128), 4)); qq.setBrush(QColor(60, 60, 66)); qq.drawEllipse(c_, w_ * 0.11, w_ * 0.11)
+                qq.setPen(QPen(QColor(170, 170, 176), 3)); qq.setBrush(Qt.NoBrush)
+                qq.drawArc(QRectF(c_.x() - 16, c_.y() - 16, 32, 32), 120 * 16, 300 * 16); qq.drawLine(c_ + QPointF(0, -20), c_ + QPointF(0, -4))
+                qq.setPen(QPen(QColor(120, 120, 128), 3)); qq.setBrush(QColor(60, 60, 66)); qq.drawEllipse(QPointF(w_ * 0.62, h_ * 0.64), w_ * 0.05, w_ * 0.05)  # сброс
+                qq.setPen(Qt.NoPen); qq.setBrush(QColor(60, 220, 120)); qq.drawEllipse(QPointF(w_ * 0.62, h_ * 0.71), 5, 5)  # питание
+                qq.setBrush(QColor(255, 70, 50) if self.s.get("busy") else QColor(70, 30, 28)); qq.drawEllipse(QPointF(w_ * 0.62, h_ * 0.745), 5, 5)  # диск
+                qq.setBrush(QColor(36, 36, 40)); qq.drawRoundedRect(QRectF(w_ * 0.08, h_ * 0.82, w_ * 0.84, h_ * 0.13), 8, 8)  # решётка внизу
+                qq.setPen(QPen(QColor(16, 16, 18), 3))
+                for k in range(9):
+                    yy = h_ * (0.835 + k * 0.012); qq.drawLine(QPointF(w_ * 0.12, yy), QPointF(w_ * 0.88, yy))
+
+            def fan(qq, c_, r_):
+                qq.setPen(QPen(QColor(70, 70, 76), 3)); qq.setBrush(QColor(10, 10, 12)); qq.drawEllipse(c_, r_, r_)
+                qq.setPen(QPen(QColor(48, 48, 54), 2.5))
+                for k in range(1, 5):
+                    qq.drawEllipse(c_, r_ * k / 5, r_ * k / 5)
+                qq.drawLine(c_ - QPointF(r_, 0), c_ + QPointF(r_, 0)); qq.drawLine(c_ - QPointF(0, r_), c_ + QPointF(0, r_))
+
+            def rear_tex(qq, w_, h_):
+                qq.setPen(Qt.NoPen); qq.setBrush(QColor(30, 30, 34)); qq.drawRect(QRectF(0, 0, w_, h_))
+                # блок питания сверху: вентилятор, разъём C14, выключатель
+                qq.setBrush(QColor(44, 44, 48)); qq.setPen(QPen(QColor(16, 16, 18), 3)); qq.drawRect(QRectF(w_ * 0.04, h_ * 0.02, w_ * 0.92, h_ * 0.22))
+                fan(qq, QPointF(w_ * 0.36, h_ * 0.13), h_ * 0.085)
+                qq.setBrush(QColor(12, 12, 14)); qq.setPen(QPen(QColor(80, 80, 86), 2))
+                qq.drawRoundedRect(QRectF(w_ * 0.70, h_ * 0.07, w_ * 0.14, h_ * 0.07), 4, 4)
+                qq.setBrush(QColor(20, 20, 22)); qq.drawRect(QRectF(w_ * 0.72, h_ * 0.16, w_ * 0.09, h_ * 0.045))
+                # панель портов материнки (I/O shield) — вертикально
+                qq.setBrush(QColor(52, 54, 58)); qq.setPen(QPen(QColor(18, 18, 20), 3))
+                qq.drawRect(QRectF(w_ * (io_x0 - 0.02), h_ * (io_y0 - 0.015), w_ * (io_x1 - io_x0 + 0.04), h_ * (io_y1 - io_y0 + 0.03)))
+                for pt in rear:
+                    fx, fy = rear_pos(pt)
+                    qq.save(); qq.translate(w_ * fx, h_ * fy); qq.rotate(-90)
+                    self.connector(qq, pt["kind"], QPointF(0, 0), pt["busy"], 1.15, pt["id"])
+                    qq.restore()
+                fan(qq, QPointF(w_ * 0.68, h_ * 0.45), h_ * 0.09)                                       # вытяжной вентилятор
+                # планки слотов расширения; в первой — выходы видеокарты
+                for k in range(4):
+                    yy = h_ * (0.69 + k * 0.045)
+                    qq.setBrush(QColor(60, 62, 66) if k else QColor(70, 72, 78)); qq.setPen(QPen(QColor(16, 16, 18), 2))
+                    qq.drawRect(QRectF(w_ * 0.08, yy - h_ * 0.017, w_ * 0.62, h_ * 0.034))
+                for pt in gpu:
+                    fx, fy = gpu_pos(pt)
+                    self.connector(qq, pt["kind"], QPointF(w_ * fx, h_ * fy), pt["busy"], 1.0, pt["id"])
+
+            def side_tex_(qq, w_, h_):  # боковая крышка с решёткой напротив процессора
+                qq.setPen(Qt.NoPen); qq.setBrush(QColor(24, 24, 27)); qq.drawRect(QRectF(0, 0, w_, h_))
+                qq.setBrush(QColor(12, 12, 14))
+                for i in range(7):
+                    for j in range(7):
+                        qq.drawEllipse(QPointF(w_ * (0.30 + i * 0.05), h_ * (0.30 + j * 0.035)), 5, 5)
+
+            fw, fh = 600, 600 * Hc / Wm
+            rw, rh = 600, 600 * Hc / Wm
+            front_centers = [(QPointF(fw * front_pos(pt)[0], fh * front_pos(pt)[1]), pt["id"]) for pt in front]
+            rear_centers = [(QPointF(rw * rear_pos(pt)[0], rh * rear_pos(pt)[1]), pt["id"]) for pt in rear] + \
+                [(QPointF(rw * gpu_pos(pt)[0], rh * gpu_pos(pt)[1]), pt["id"]) for pt in gpu]
+            box(-Wm / 2, Wm / 2, 0, Hc, -Dm / 2, Dm / 2, body, {
+                "front": (fw, fh, front_tex, ("pcf", busy_sig, self.s.get("busy")), front_centers),
+                "back": (rw, rh, rear_tex, ("pcr", busy_sig, rows_), rear_centers),
+                "left": (900, 900 * Hc / Dm, side_tex_, ("pcs",), []),
+                "right": (900, 900 * Hc / Dm, side_tex_, ("pcs",), [])}, group="laptop")
+            for fx_ in (-1, 1):                                                                  # ножки
+                for fz_ in (-1, 1):
+                    box(fx_ * (Wm / 2 - 22) - 12, fx_ * (Wm / 2 - 22) + 12, -8, 0, fz_ * (Dm / 2 - 30) - 14, fz_ * (Dm / 2 - 30) + 14,
+                        QColor(14, 14, 16), group="laptop")
 
         def wallpaper(self, w_, h_, path=None):
             path = path or wallpaper_path()
@@ -5034,22 +5144,25 @@ def qt_app(mode):
                     q.setPen(QPen(LED_ON if on_ else EDGE, 1.2)); q.setBrush(KEYC); q.drawRoundedRect(self.photobtn, 13, 13)
                     q.setFont(font(11, bold=on_)); q.setPen(TXT if on_ else DIM)
                     q.drawText(self.photobtn, Qt.AlignCenter, "🖼 " + tr("x_photo"))
-                self.showbtn = QRectF(26 + (290 if self.photobtn else 160), y + 24, 130, 26)  # «витрина»
+                pc_ = bool(self.s.get("desktop"))
+                self.showbtn = QRectF(26 + (0 if pc_ else 290 if self.photobtn else 160), y + 24, 130, 26)  # «витрина»
                 q.setPen(QPen(EDGE, 1.2)); q.setBrush(KEYC); q.drawRoundedRect(self.showbtn, 13, 13)
                 q.setFont(font(11)); q.setPen(DIM); q.drawText(self.showbtn, Qt.AlignCenter, "▶ " + tr("showcase"))
-                self.xraybtn = QRectF(26, y + 24, 150, 26)  # переключатель «рентгена»
-                q.setPen(QPen(LED_ON if self.xray else EDGE, 1.2)); q.setBrush(KEYC)
-                q.drawRoundedRect(self.xraybtn, 13, 13)
-                q.setFont(font(11, bold=self.xray)); q.setPen(TXT if self.xray else DIM)
-                q.drawText(self.xraybtn, Qt.AlignCenter, "◎ " + tr("xray"))
+                self.xraybtn = None if pc_ else QRectF(26, y + 24, 150, 26)  # переключатель «рентгена» (у ПК его нет)
+                if self.xraybtn is not None:
+                    q.setPen(QPen(LED_ON if self.xray else EDGE, 1.2)); q.setBrush(KEYC)
+                    q.drawRoundedRect(self.xraybtn, 13, 13)
+                    q.setFont(font(11, bold=self.xray)); q.setPen(TXT if self.xray else DIM)
+                    q.drawText(self.xraybtn, Qt.AlignCenter, "◎ " + tr("xray"))
                 q.setFont(font(11))
-                q.drawText(QRectF(24, H - 104, W - 280, 18), Qt.AlignLeft, tr("v3d_hint"))
+                q.drawText(QRectF(24, H - 104, W - 280, 18), Qt.AlignLeft, tr("v3d_hint_pc" if pc_ else "v3d_hint"))
                 y = H - 80
             elif self.topview:
                 # вид сверху ужимается по высоте, чтобы под ним поместились списки и не залезть на подвал
                 y = self.top_view(q, y, W, max(0.6, min(1.5, (H - y - 96) / 470)))
             for row in ([] if (self.topview or self.view3d) else rows_of([g for g in self.s["groups"] if not g.get("bezel")])):
-                h = 26 + 32 * kz
+                row_h1 = 22 + 30 * kz  # высота одного ряда разъёмов в многорядной группе (задняя панель материнки)
+                h = max([26 + 32 * kz] + [row_h1 * g["rows"] + 8 for g in row if g.get("rows", 1) > 1])
                 tower_w = 84 * (1 + (kz - 1) * 0.5) if any(g.get("tower") for g in row) else 0
                 gap = 14
                 avail = CW - 48 - tower_w - gap * (len(row) - 1)
@@ -5066,12 +5179,22 @@ def qt_app(mode):
                     r = QRectF(x, y + 20, gw, h)
                     self.grects[g["id"]] = (r, g.get("owner"))
                     self.body(q, r, g)
+                    multi = g.get("rows", 1) > 1
                     for pt in self.s["ports"].values():
                         if pt["g"] != g["id"]:
                             continue
                         cx, cy = r.left() + r.width() * pt["x"], r.center().y() + 3
+                        if multi:  # стопки разъёмов, как на настоящей задней панели: y — номер ряда (может быть дробным)
+                            cy = r.top() + 4 + row_h1 * (pt.get("y", 0) + 0.5) - 5 * kz
                         busy = pt["busy"]
-                        self.connector(q, pt["kind"], QPointF(cx, cy), busy, kz, pt["id"])
+                        self.connector(q, pt["kind"], QPointF(cx, cy), busy, kz * (0.82 if multi else 1), pt["id"])
+                        if multi:
+                            if busy and self.plug_anim and pt["id"] in self.lit:
+                                self.plug(q, QPointF(cx, cy), kz, time.monotonic() - self.lit[pt["id"]], pt["kind"])
+                            q.setFont(font(9, bold=busy)); q.setPen(accent(pt["kind"]) if busy else DIM)
+                            q.drawText(QRectF(cx - 46, cy + 11 * kz, 92, 13), Qt.AlignCenter, pt["label"])
+                            self.rects[pt["id"]] = QRectF(cx - 32 * kz, cy - row_h1 / 2, 64 * kz, row_h1)
+                            continue
                         if busy and self.plug_anim and pt["id"] in self.lit:
                             self.plug(q, QPointF(cx, cy), kz, time.monotonic() - self.lit[pt["id"]], pt["kind"])
                         q.setFont(font(10)); q.setPen(INK)
@@ -5190,9 +5313,9 @@ def qt_app(mode):
             f_ = font(19); q.setFont(f_); q.setPen(TXT if self.gear_hover else DIM)
             q.drawText(self.gear, Qt.AlignCenter, "⚙")
             # кнопка «вид сверху»: значок — ноутбук сверху
-            pc_off = -10000 if self.s.get("desktop") else 0  # у ПК нет вида сверху и 3D
-            if pc_off and (self.topview or self.view3d):
-                self.topview = self.view3d = False
+            pc_off = -10000 if self.s.get("desktop") else 0  # у ПК нет вида сверху (3D есть — корпус)
+            if pc_off and self.topview:
+                self.topview = False
             self.topbtn = QRectF(W - 100 + pc_off, fy - 60, 34, 34)
             q.setPen(QPen(RED if fl == "top" else LED_ON if self.topview else EDGE, 1.2))
             q.setBrush(KEYC.darker(140) if fl == "top" else KEYC)
@@ -5204,7 +5327,7 @@ def qt_app(mode):
             q.drawRect(QRectF(ic.center().x() - 3, ic.bottom() - 6, 6, 4))
             # кнопка «События»: значок — список, красная метка с числом новых
             # кнопка «3D»: значок — куб
-            self.v3btn = QRectF(W - 142 + pc_off, fy - 60, 34, 34)
+            self.v3btn = QRectF(W - 142, fy - 60, 34, 34)
             q.setPen(QPen(RED if fl == "3d" else LED_ON if self.view3d else EDGE, 1.2))
             q.setBrush(KEYC.darker(140) if fl == "3d" else KEYC)
             q.drawRoundedRect(self.v3btn.translated(0, 1) if fl == "3d" else self.v3btn, 7, 7)

@@ -1,0 +1,139 @@
+{
+  "id": "lenovo-thinkpad-t14-gen5",
+  "name": "Lenovo ThinkPad T14 Gen 5",
+  "match": {
+    "dmi": [
+      "ThinkPad T14 Gen 5"
+    ]
+  },
+  "theme": "thinkpad",
+  "brand": "ThinkPad",
+  "footer": "ThinkPad T14 Gen 5",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://laptopmedia.com/review/lenovo-thinkpad-t14-gen-5-intel-review-strong-build-quiet-fan-but-limited-storage/",
+    "https://psref.lenovo.com/Product/ThinkPad/ThinkPad_T14_Gen_5_Intel"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "title": {
+        "uk": "ThinkPad T14 Gen 5 · лівий бік",
+        "ru": "ThinkPad T14 Gen 5 · левый бок",
+        "en": "ThinkPad T14 Gen 5 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_tb1",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.1,
+      "mark": "⚡TB4",
+      "label": "TB4 ⚡",
+      "role": "power"
+    },
+    {
+      "id": "l_tb2",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.24,
+      "mark": "TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.42,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.6,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.8,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_sc",
+      "kind": "smartcard",
+      "g": "right",
+      "x": 0.2,
+      "mark": "",
+      "label": "Smart Card"
+    },
+    {
+      "id": "r_sim",
+      "kind": "sim",
+      "g": "right",
+      "x": 0.38,
+      "mark": "SIM",
+      "label": "SIM"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.5,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "r_eth",
+      "kind": "rj45",
+      "g": "right",
+      "x": 0.68,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.88,
+      "mark": "🔒",
+      "label": ""
+    }
+  ],
+  "top": {
+    "size": [
+      316,
+      224
+    ],
+    "color": "#1c1c1f",
+    "trackpoint": true,
+    "buttons": true
+  }
+}

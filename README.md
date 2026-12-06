@@ -1,7 +1,8 @@
 # DockWatch
 
-Live port map of your **docking station and laptop**, in ThinkPad style. It shows which connectors are in use,
+Live port map of your **docking station and laptop — or desktop PC**, in ThinkPad style. It shows which connectors are in use,
 what is plugged into each one, how much power and bandwidth it takes, and pops up a notification on plug/unplug.
+Runs on **Linux and Windows**.
 
 ![screenshot](docs/screenshot.png)
 
@@ -19,6 +20,18 @@ Top view (button next to ⚙): the laptop from above with its real keyboard, por
 keys light up as you press them, connected devices and events open in their own windows.
 
 ![Top view](docs/top-view.png)
+
+3D view (cube button or `3`): the laptop with its real keyboard and ports, the dock it sits in, and the peripherals around it —
+keyboard, mouse (with battery and DPI for SinoWealth mice like HATOR) and headphones modelled after the real devices.
+
+![3D view](docs/view-3d.png)
+
+**Desktop PCs**: the motherboard's rear panel laid out like the real I/O shield (stacked ports), the case front panel and the
+graphics card outputs — and a 3D tower case with the same ports on the back.
+
+| Rear and front panel (ECS H61H2-M2) | 3D tower |
+|---|---|
+| ![Desktop](docs/desktop.png) | ![Desktop 3D](docs/desktop-3d.png) |
 
 Screenshots in other languages: [українська](docs/screenshot-uk.png) · [русский](docs/screenshot-ru.png)
 
@@ -165,10 +178,20 @@ NetworkManager, bluez-utils, power-profiles-daemon. Only `/sys` and these user-l
 | Laptop | Lenovo IdeaPad Gaming 3 15ACH6 | `profiles/laptops/lenovo-ideapad-gaming-3-15ach6.json` |
 | Laptop | HP EliteBook Folio 1040 G3 | `profiles/laptops/hp-elitebook-folio-1040-g3.json` |
 | Laptop | Acer Nitro V 15 (ANV15-51) | `profiles/laptops/acer-nitro-v15-anv15-51.json` |
+| Laptop | Lenovo ThinkPad X1 Carbon Gen 12 | `profiles/laptops/lenovo-thinkpad-x1-carbon-gen12.json` |
+| Laptop | Lenovo ThinkPad T14 Gen 5 | `profiles/laptops/lenovo-thinkpad-t14-gen5.json` |
+| Laptop | Lenovo ThinkPad E14 Gen 6 | `profiles/laptops/lenovo-thinkpad-e14-gen6.json` |
+| Laptop | Lenovo Legion 5 16IRX9 | `profiles/laptops/lenovo-legion-5-16irx9.json` |
+| Laptop | Dell XPS 13 9340 | `profiles/laptops/dell-xps-13-9340.json` |
+| Laptop | ASUS ROG Zephyrus G14 (2024, GA403) | `profiles/laptops/asus-rog-zephyrus-g14-ga403.json` |
+| Laptop | ASUS TUF Gaming A15 (FA507) | `profiles/laptops/asus-tuf-gaming-a15-fa507.json` |
+| Laptop | HP EliteBook 840 G11 | `profiles/laptops/hp-elitebook-840-g11.json` |
+| Laptop | Framework Laptop 13 | `profiles/laptops/framework-laptop-13.json` |
 | Desktop | ECS H61H2-M2 (motherboard) | `profiles/laptops/ecs-h61h2-m2.json` |
 | Laptop | anything else | auto layout (see *Any laptop* above) |
 | Desktop | anything else | auto desktop layout (see *Desktop PCs* above) |
 
+The newer models are laid out from the manufacturers' spec sheets and reviews (sources are listed inside each profile).
 Only the ThinkPad L14 + 40AJ pair is verified on real hardware (`"verified": true`); for every other profile the window shows a compatibility warning next to its title until you calibrate it; the other laptops are laid out from photos and need
 `dockwatch calibrate` once. Docks also warn when they do not fit the chosen laptop: side docks list their `connector` and compatible `laptops` (laptop profiles declare `dock_connector`), USB-C docks need a laptop with USB-C. *Draft* profiles are made from spec sheets and not verified on real hardware; they are only selectable manually in the menu until someone confirms them.
 

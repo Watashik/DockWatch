@@ -1,0 +1,125 @@
+{
+  "id": "asus-rog-zephyrus-g14-ga403",
+  "name": "ASUS ROG Zephyrus G14 (2024, GA403)",
+  "match": {
+    "dmi": [
+      "GA403"
+    ]
+  },
+  "theme": "rog",
+  "brand": "ROG",
+  "footer": "ROG Zephyrus G14",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://www.tomshardware.com/laptops/gaming-laptops/asus-rog-zephyrus-g14-2024-review",
+    "https://www.myfixguide.com/asus-rog-zephyrus-g14-2024-ga403-review/"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.45,
+      "height": 62,
+      "title": {
+        "uk": "ROG Zephyrus G14 · лівий бік",
+        "ru": "ROG Zephyrus G14 · левый бок",
+        "en": "ROG Zephyrus G14 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.55,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      },
+      "vents": [
+        0.55,
+        0.96
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_dc",
+      "kind": "dc",
+      "g": "left",
+      "x": 0.08,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    },
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.24,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_usb4",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.4,
+      "mark": "40G",
+      "label": "USB4"
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.56,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.74,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_sd",
+      "kind": "sdslot",
+      "g": "right",
+      "x": 0.15,
+      "mark": "SD",
+      "label": "@card",
+      "role": "card"
+    },
+    {
+      "id": "r_usbc",
+      "kind": "usbc",
+      "g": "right",
+      "x": 0.34,
+      "mark": "⇆",
+      "label": "USB-C"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.52,
+      "mark": "SS",
+      "label": "USB 2"
+    }
+  ],
+  "top": {
+    "size": [
+      311,
+      220
+    ],
+    "color": "#4b4f56"
+  }
+}

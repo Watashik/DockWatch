@@ -1,0 +1,67 @@
+{
+  "id": "dell-xps-13-9340",
+  "name": "Dell XPS 13 9340",
+  "match": {
+    "dmi": [
+      "XPS 13 9340"
+    ]
+  },
+  "theme": "dell",
+  "brand": "XPS",
+  "footer": "Dell XPS 13 9340",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://www.ultrabookreview.com/66830-dell-xps-13-9340/",
+    "https://www.itpro.com/hardware/laptops/dell-xps-13-9340-review-compact-stylish-and-frustratingly-flawed"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "title": {
+        "uk": "Dell XPS 13 9340 · лівий бік",
+        "ru": "Dell XPS 13 9340 · левый бок",
+        "en": "Dell XPS 13 9340 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_tb",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.2,
+      "mark": "⚡TB4",
+      "label": "TB4 ⚡",
+      "role": "power"
+    },
+    {
+      "id": "r_tb",
+      "kind": "usbc",
+      "g": "right",
+      "x": 0.8,
+      "mark": "TB4",
+      "label": "TB4"
+    }
+  ],
+  "top": {
+    "size": [
+      295,
+      199
+    ],
+    "color": "#c9cacc"
+  }
+}

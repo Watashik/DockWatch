@@ -1,0 +1,113 @@
+{
+  "id": "hp-elitebook-840-g11",
+  "name": "HP EliteBook 840 G11",
+  "match": {
+    "dmi": [
+      "EliteBook 840 14 inch G11",
+      "EliteBook 840 G11"
+    ]
+  },
+  "theme": "hp",
+  "brand": "EliteBook",
+  "footer": "HP EliteBook 840 G11",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://laptopmedia.com/review/hp-elitebook-840-g11-review-long-battery-life-versatile-ports-quiet-cooling/",
+    "https://kaas.hpcloud.hp.com/pdf-public/pdf_10145544_en-US-1.pdf"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.57,
+      "height": 62,
+      "title": {
+        "uk": "HP EliteBook 840 G11 · лівий бік",
+        "ru": "HP EliteBook 840 G11 · левый бок",
+        "en": "HP EliteBook 840 G11 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.43,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.12,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.3,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_tb1",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.46,
+      "mark": "⚡TB4",
+      "label": "TB4 ⚡",
+      "role": "power"
+    },
+    {
+      "id": "l_tb2",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.6,
+      "mark": "TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "r_audio",
+      "kind": "audio",
+      "g": "right",
+      "x": 0.14,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.32,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.85,
+      "mark": "🔒",
+      "label": ""
+    }
+  ],
+  "top": {
+    "size": [
+      313,
+      215
+    ],
+    "color": "#c5c8cc"
+  }
+}

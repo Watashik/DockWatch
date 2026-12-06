@@ -1,0 +1,118 @@
+{
+  "id": "lenovo-thinkpad-x1-carbon-gen12",
+  "name": "Lenovo ThinkPad X1 Carbon Gen 12",
+  "match": {
+    "dmi": [
+      "ThinkPad X1 Carbon Gen 12"
+    ]
+  },
+  "theme": "thinkpad",
+  "brand": "ThinkPad",
+  "footer": "ThinkPad X1 Carbon Gen 12",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://www.howtogeek.com/lenovo-thinkpad-x1-carbon-gen-12-laptop-review/",
+    "https://www.thurrott.com/hardware/299171/lenovo-thinkpad-x1-carbon-gen-12-review"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.6,
+      "height": 62,
+      "title": {
+        "uk": "ThinkPad X1 Carbon Gen 12 · лівий бік",
+        "ru": "ThinkPad X1 Carbon Gen 12 · левый бок",
+        "en": "ThinkPad X1 Carbon Gen 12 · left side"
+      },
+      "vents": [
+        0.55,
+        0.96
+      ]
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.4,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_tb1",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.12,
+      "mark": "⚡TB4",
+      "label": "TB4 ⚡",
+      "role": "power"
+    },
+    {
+      "id": "l_tb2",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.3,
+      "mark": "TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.5,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "r_audio",
+      "kind": "audio",
+      "g": "right",
+      "x": 0.12,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.3,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "r_hdmi",
+      "kind": "hdmi",
+      "g": "right",
+      "x": 0.5,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.72,
+      "mark": "🔒",
+      "label": ""
+    }
+  ],
+  "top": {
+    "size": [
+      316,
+      223
+    ],
+    "color": "#1c1c1f",
+    "trackpoint": true,
+    "buttons": true
+  }
+}
