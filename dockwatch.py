@@ -6923,6 +6923,125 @@ if IS_WIN:
     def docked_flag():  # noqa: F811
         return None
 
+    # ---- мышь SinoWealth на Windows: тот же протокол через hid.dll (HidD_SetFeature / HidD_GetFeature), без прав админа
+    class _GUID(ctypes.Structure):
+        _fields_ = [("Data1", ctypes.c_ulong), ("Data2", ctypes.c_ushort), ("Data3", ctypes.c_ushort), ("Data4", ctypes.c_ubyte * 8)]
+
+    class _SPDID(ctypes.Structure):  # SP_DEVICE_INTERFACE_DATA
+        _fields_ = [("cbSize", ctypes.c_ulong), ("InterfaceClassGuid", _GUID), ("Flags", ctypes.c_ulong), ("Reserved", ctypes.c_void_p)]
+
+    class _HIDP_CAPS(ctypes.Structure):
+        _fields_ = [("Usage", ctypes.c_ushort), ("UsagePage", ctypes.c_ushort), ("InputReportByteLength", ctypes.c_ushort),
+                    ("OutputReportByteLength", ctypes.c_ushort), ("FeatureReportByteLength", ctypes.c_ushort),
+                    ("Reserved", ctypes.c_ushort * 17), ("rest", ctypes.c_ushort * 10)]
+
+    def _win_hid_paths(vidpid):
+        """Пути HID-интерфейсов с данным "vid_xxxx&pid_xxxx" (SetupAPI)."""
+        from ctypes import wintypes
+        hid, sapi = ctypes.windll.hid, ctypes.windll.setupapi
+        g = _GUID(); hid.HidD_GetHidGuid(ctypes.byref(g))
+        sapi.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+        info = sapi.SetupDiGetClassDevsW(ctypes.byref(g), None, None, 0x12)  # DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
+        out, i = [], 0
+        try:
+            while True:
+                d = _SPDID(); d.cbSize = ctypes.sizeof(_SPDID)
+                if not sapi.SetupDiEnumDeviceInterfaces(ctypes.c_void_p(info), None, ctypes.byref(g), i, ctypes.byref(d)):
+                    break
+                i += 1
+                need = wintypes.DWORD()
+                sapi.SetupDiGetDeviceInterfaceDetailW(ctypes.c_void_p(info), ctypes.byref(d), None, 0, ctypes.byref(need), None)
+                buf = ctypes.create_string_buffer(need.value)
+                ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0] = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6  # cbSize
+                if sapi.SetupDiGetDeviceInterfaceDetailW(ctypes.c_void_p(info), ctypes.byref(d), buf, need, None, None):
+                    path = ctypes.wstring_at(ctypes.addressof(buf) + 4)
+                    if vidpid in path.lower():
+                        out.append(path)
+        finally:
+            sapi.SetupDiDestroyDeviceInfoList(ctypes.c_void_p(info))
+        return out
+
+    def _win_sw_open():
+        """Vendor-коллекции приёмника: команды (feature-отчёт 5, 8 байт) и блок настроек (отчёт 8, 520 байт) —
+        Windows раскладывает их по разным коллекциям (COLxx). (h_cmd, h_blk, kind) или None."""
+        k32, hid = ctypes.windll.kernel32, ctypes.windll.hid
+        k32.CreateFileW.restype = ctypes.c_void_p
+        for vp, kind in (("vid_258a&pid_002f", "receiver"), ("vid_258a&pid_002e", "cable")):
+            h_cmd = h_blk = None
+            for path in _win_hid_paths(vp):
+                h = k32.CreateFileW(path, 0xC0000000, 3, None, 3, 0, None)  # чтение/запись, общий доступ, OPEN_EXISTING
+                if not h or h == ctypes.c_void_p(-1).value:
+                    continue
+                pp, keep = ctypes.c_void_p(), False
+                if hid.HidD_GetPreparsedData(ctypes.c_void_p(h), ctypes.byref(pp)):
+                    caps = _HIDP_CAPS()
+                    hid.HidP_GetCaps(pp, ctypes.byref(caps))
+                    hid.HidD_FreePreparsedData(pp)
+                    if caps.UsagePage == 0xFF00 and caps.FeatureReportByteLength == 8 and h_cmd is None:
+                        h_cmd, keep = h, True
+                    elif caps.UsagePage == 0xFF00 and caps.FeatureReportByteLength >= 520 and h_blk is None:
+                        h_blk, keep = h, True
+                if not keep:
+                    k32.CloseHandle(ctypes.c_void_p(h))
+            if h_cmd:
+                return h_cmd, h_blk, kind
+            if h_blk:
+                k32.CloseHandle(ctypes.c_void_p(h_blk))
+        return None
+
+    def sw_mouse_status(raw=False):  # noqa: F811
+        hid, k32 = ctypes.windll.hid, ctypes.windll.kernel32
+        try:
+            dev = _win_sw_open()
+        except (OSError, AttributeError):
+            return None
+        if not dev:
+            return None
+        h_cmd, h_blk, kind = dev
+        st = {"path": "hid", "kind": kind, "firmware": "", "linked": None, "battery": None, "charging": None, "error": ""}
+
+        def q(cmd, rid=5):
+            req = (ctypes.c_ubyte * 8)(5, cmd)
+            if not hid.HidD_SetFeature(ctypes.c_void_p(h_cmd), req, 8):
+                raise OSError("SetFeature failed")
+            time.sleep(0.06)
+            h, n = (h_cmd, 8) if rid == 5 else (h_blk, 520)
+            if not h:
+                raise OSError("no settings collection")
+            out = (ctypes.c_ubyte * n)(rid)
+            if not hid.HidD_GetFeature(ctypes.c_void_p(h), out, n):
+                raise OSError("GetFeature failed")
+            return bytes(out)
+        try:
+            r = q(SW_CMD_IDENT)
+            if r[1] == SW_CMD_IDENT:
+                st["firmware"] = bytes(b for b in r[2:6] if 32 <= b < 127).decode()
+            if kind == "receiver":
+                r = q(SW_CMD_LINK)
+                st["linked"] = r[1] == SW_CMD_LINK and r[2] == 1
+            if st["linked"] is not False:
+                r = q(SW_CMD_BATTERY)
+                if r[1] == SW_CMD_BATTERY:
+                    if r[2] == 0x11:
+                        st["battery"], st["charging"] = (r[3] if 0 < r[3] <= 100 else None), False
+                    elif r[2] == 0x10:
+                        st["charging"], st["battery"] = r[3] == 1, (100 if r[3] == 2 else None)
+            if kind == "receiver" and st["linked"] and h_blk:
+                blk = q(SW_CMD_BANK, 8)
+                st.update(sw_decode(blk))
+                if raw:
+                    st["bank"] = blk.hex(" ")
+        except OSError as e:
+            st["error"] = str(e)
+        finally:
+            for h in (h_cmd, h_blk):
+                if h:
+                    k32.CloseHandle(ctypes.c_void_p(h))
+        return st
+
+    def sw_mouse_cached():  # noqa: F811
+        return ttl_cache("sw_mouse", 60, sw_mouse_status)
+
     def hw_signature():  # noqa: F811
         """Windows: список USB (cfgmgr32, мгновенно) + питание от сети — для сторожа подключений."""
         ids = _usb_ids()
