@@ -26,7 +26,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 REPO = "Watashik/DockWatch"
 IS_WIN = sys.platform == "win32"
 WIN_FAST = {"on": False}  # Windows: первый снимок без медленных запросов (окно открывается сразу)
