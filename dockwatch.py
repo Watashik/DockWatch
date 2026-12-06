@@ -282,6 +282,7 @@ TR = {
     "al_mouse_bat": {"uk": "🪫 {x}: заряд {p}% — час поставити на зарядку", "ru": "🪫 {x}: заряд {p}% — пора поставить на зарядку",
                      "en": "🪫 {x}: battery {p}% — time to charge it"},
     "hz": {"uk": "Гц", "ru": "Гц", "en": "Hz"},
+    "s_hs_color": {"uk": "Колір навушників {x}", "ru": "Цвет наушников {x}", "en": "Colour of {x}"},
     "m_mouse": {"uk": "Миша…", "ru": "Мышь…", "en": "Mouse…"},
     "mouse_none": {"uk": "Мишу не знайдено", "ru": "Мышь не найдена", "en": "No mouse found"},
     "mouse_off": {"uk": "Миша вимкнена або спить — поворушіть нею", "ru": "Мышь выключена или спит — пошевелите ею",
@@ -2113,6 +2114,19 @@ def sw_mouse_text(st):
 def sw_mouse_cached():
     """Заряд мыши не чаще раза в минуту — опрос будит радиоканал и тратит её батарею."""
     return ttl_cache("sw_mouse", 60, sw_mouse_status) if not IS_WIN else None
+
+
+# расцветки наушников по названию (BT-имя) и выбранной в настройках расцветке
+HEADSETS = [  # (рег. выражение по BT-имени, {расцветка: (корпус, купол, амбушюры, оголовье, акцент)})
+    (r"nothing headphone \(a\)", {"white": ("#f2f2ef", "#f7f7f5", "#d9d9d6", "#f4f4f2", "#d71921"),
+                                  "black": ("#26262a", "#1c1c1f", "#2e2e33", "#222226", None),
+                                  "pink": ("#f2f2ef", "#f4a7c7", "#e4e4e1", "#f4f4f2", None),
+                                  "yellow": ("#f2f2ef", "#f6cf1a", "#d9d9d6", "#f4f4f2", None)}),
+    (r"nothing headphone", {"grey": ("#c7cacf", "#e9eaec", "#2b2b2f", "#2b2b2f", "#d71921"),
+                            "black": ("#2a2a2e", "#3a3a40", "#1f1f22", "#1f1f22", "#d71921")}),
+    (r"airpods max", {"silver": ("#d9dadc", "#e6e7e9", "#cfd2d6", "#e9eaec", None)}),
+    (r"wh-1000|sony", {"black": ("#2a2a2c", "#323235", "#202022", "#262628", None)}),
+]
 
 
 def hw_signature():
@@ -4260,17 +4274,6 @@ def qt_app(mode):
             def oval(cx_, cy_, rx, ry, n_=16):
                 return [(cx_ + rx * math.cos(2 * math.pi * i / n_), cy_ + ry * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
 
-            # расцветки наушников по названию (BT-имя) и выбранной в настройках расцветке
-            HEADSETS = [
-                (r"nothing headphone \(a\)", {"white": ("#f2f2ef", "#f7f7f5", "#d9d9d6", "#f4f4f2", "#d71921"),
-                                              "black": ("#26262a", "#1c1c1f", "#2e2e33", "#222226", None),
-                                              "pink": ("#f2f2ef", "#f4a7c7", "#e4e4e1", "#f4f4f2", None),
-                                              "yellow": ("#f2f2ef", "#f6cf1a", "#d9d9d6", "#f4f4f2", None)}),
-                (r"nothing headphone", {"grey": ("#c7cacf", "#e9eaec", "#2b2b2f", "#2b2b2f", "#d71921"),
-                                        "black": ("#2a2a2e", "#3a3a40", "#1f1f22", "#1f1f22", "#d71921")}),
-                (r"airpods max", {"silver": ("#d9dadc", "#e6e7e9", "#cfd2d6", "#e9eaec", None)}),
-                (r"wh-1000|sony", {"black": ("#2a2a2c", "#323235", "#202022", "#262628", None)}),
-            ]
 
             def headset_model(nm, hx, hz):
                 """Наушники стоят как надетые: чашки (скруглённый прямоугольник) амбушюрами друг к другу, дуга сверху."""
@@ -5807,6 +5810,15 @@ def qt_app(mode):
         for opt, key in opts:
             c = QCheckBox(tr(key)); c.setChecked(bool(cfg.get(opt))); form.addRow(c); checks[opt] = c
         auto = QCheckBox(tr("m_autostart")); auto.setChecked(autostart()); form.addRow(auto)
+        hs_combos = {}  # расцветка наушников для 3D-модели — для подключённых моделей с несколькими расцветками
+        for nm_, *_ in (view.s.get("net") or {}).get("bt", []):
+            ways = next((w for rx_, w in HEADSETS if re.search(rx_, nm_.lower())), None)
+            if ways and len(ways) > 1 and nm_ not in hs_combos:
+                cb = QComboBox(); [cb.addItem(k_, k_) for k_ in ways]
+                cur = (cfg.get("periph_color") or {}).get(nm_)
+                if cur in ways:
+                    cb.setCurrentIndex(list(ways).index(cur))
+                form.addRow(tr("s_hs_color", x=nm_), cb); hs_combos[nm_] = cb
         tabs.addTab(gen, tr("s_general"))
         # уведомления: общий выключатель и что именно присылать
         ntab = QWidget(); nform = QFormLayout(ntab)
@@ -5849,6 +5861,8 @@ def qt_app(mode):
         cfg["alerts"] = True  # правила считаются всегда (события в журнале), отключаются только уведомления
         cfg["theme"] = theme.currentData(); cfg["ui_scale"] = round(scale.value(), 2)
         cfg["idle_poll"] = idle.currentData()
+        for nm_, cb in hs_combos.items():
+            cfg.setdefault("periph_color", {})[nm_] = cb.currentData()
         for i, (pid, _) in enumerate(ports):
             v = (pt.item(i, 1).text() if pt.item(i, 1) else "").strip()
             cfg["labels"].pop(pid, None) if not v else cfg["labels"].__setitem__(pid, v)
