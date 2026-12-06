@@ -282,6 +282,22 @@ TR = {
     "al_mouse_bat": {"uk": "🪫 {x}: заряд {p}% — час поставити на зарядку", "ru": "🪫 {x}: заряд {p}% — пора поставить на зарядку",
                      "en": "🪫 {x}: battery {p}% — time to charge it"},
     "hz": {"uk": "Гц", "ru": "Гц", "en": "Hz"},
+    "m_mouse": {"uk": "Миша…", "ru": "Мышь…", "en": "Mouse…"},
+    "mouse_none": {"uk": "Мишу не знайдено", "ru": "Мышь не найдена", "en": "No mouse found"},
+    "mouse_off": {"uk": "Миша вимкнена або спить — поворушіть нею", "ru": "Мышь выключена или спит — пошевелите ею",
+                  "en": "The mouse is off or asleep — move it"},
+    "mouse_perm": {"uk": "Немає доступу до приймача. Один раз виконайте (README → Wireless SinoWealth mice):\n"
+                         "printf '%s\\n' 'KERNEL==\"hidraw*\", ATTRS{idVendor}==\"258a\", TAG+=\"uaccess\"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules",
+                   "ru": "Нет доступа к приёмнику. Один раз выполните (README → Wireless SinoWealth mice):\n"
+                         "printf '%s\\n' 'KERNEL==\"hidraw*\", ATTRS{idVendor}==\"258a\", TAG+=\"uaccess\"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules",
+                   "en": "No access to the receiver. Run once (README → Wireless SinoWealth mice):\n"
+                         "printf '%s\\n' 'KERNEL==\"hidraw*\", ATTRS{idVendor}==\"258a\", TAG+=\"uaccess\"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules"},
+    "mouse_bat": {"uk": "Заряд", "ru": "Заряд", "en": "Battery"},
+    "mouse_fw": {"uk": "Прошивка", "ru": "Прошивка", "en": "Firmware"},
+    "mouse_poll": {"uk": "Частота опитування", "ru": "Частота опроса", "en": "Polling rate"},
+    "mouse_ro": {"uk": "Поки лише перегляд. Зміна DPI, частоти й підсвітки — після перевірки протоколу на цій моделі.",
+                 "ru": "Пока только просмотр. Изменение DPI, частоты и подсветки — после проверки протокола на этой модели.",
+                 "en": "View only for now. Changing DPI, polling and lighting comes after the protocol is verified on this model."},
     "n_usb_power": {"uk": "USB-хаб без живлення перевантажений", "ru": "USB-хаб без питания перегружен", "en": "Unpowered USB hub overloaded"},
     "al_hub": {"uk": "🔋 {x}: пристрої просять {n} мА, а порт дає лише {c} мА — можуть відпадати; потрібен хаб із блоком живлення",
                "ru": "🔋 {x}: устройства просят {n} мА, а порт даёт только {c} мА — могут отваливаться; нужен хаб с блоком питания",
@@ -5306,6 +5322,8 @@ def qt_app(mode):
                             a.triggered.connect(lambda _=False, b=bus, v_=v: ddc_brightness(b, v_))
                     else:
                         a = m.addAction(tr("bright_na")); a.setEnabled(False)
+                if any(":".join(dk.split(":")[:2]) in ("258a:002f", "258a:002e") for dk in pt.get("devkeys", [])):
+                    m.addAction(tr("m_mouse"), mouse_window)  # мышь SinoWealth: заряд, DPI, частота
                 for dk in dict.fromkeys(pt.get("devkeys", [])):
                     m.addAction(tr("rename_dev") + f"  ({load_config()['seen'].get(dk, dk)})", lambda d=dk: rename("names", d))
                 m.addAction(tr("rename_port"), lambda p_=hit: rename("labels", p_))
@@ -6148,6 +6166,39 @@ def qt_app(mode):
                 port_builder()
         else:
             QMessageBox.information(view, "DockWatch", tr("base_found", x=lap.get("name", "")))
+
+    def mouse_window():
+        """Окно мыши SinoWealth: заряд, прошивка, ступени DPI (активная выделена), частота опроса. Пока только просмотр."""
+        from PySide6.QtWidgets import QHBoxLayout
+        st = sw_mouse_status()
+        dlg = QDialog(view); dlg.setWindowTitle("dockwatch — " + tr("m_mouse").rstrip("…"))
+        lay = QVBoxLayout(dlg)
+        if not st:
+            lay.addWidget(QLabel(tr("mouse_none")))
+        elif st.get("error") == "permission":
+            lab = QLabel(tr("mouse_perm")); lab.setWordWrap(True); lab.setTextInteractionFlags(Qt.TextSelectableByMouse); lay.addWidget(lab)
+        elif st.get("linked") is False:
+            lay.addWidget(QLabel(tr("mouse_off")))
+        else:
+            form = QFormLayout()
+            bat = (f"{st['battery']}%" if st.get("battery") is not None else "—") + (" · " + tr("Charging") if st.get("charging") else "")
+            form.addRow(tr("mouse_bat"), QLabel(bat))
+            form.addRow(tr("mouse_fw"), QLabel(st.get("firmware") or "—"))
+            if st.get("polling"):
+                form.addRow(tr("mouse_poll"), QLabel(f"{st['polling']} {tr('hz')}"))
+            if st.get("dpi_stages"):
+                row = QHBoxLayout()
+                for v in st["dpi_stages"]:
+                    lab = QLabel(str(v)); lab.setAlignment(Qt.AlignCenter); lab.setMinimumWidth(52)
+                    on = v == st.get("dpi")
+                    lab.setStyleSheet("border-radius:6px;padding:4px 6px;" + ("background:#d71921;color:white;font-weight:bold;" if on
+                                                                               else "border:1px solid #555;"))
+                    row.addWidget(lab)
+                w_ = QWidget(); w_.setLayout(row); form.addRow("DPI", w_)
+            lay.addLayout(form)
+            note = QLabel(tr("mouse_ro")); note.setWordWrap(True); note.setStyleSheet("color:#888;"); lay.addWidget(note)
+        bb = QDialogButtonBox(QDialogButtonBox.Close); bb.rejected.connect(dlg.reject); bb.accepted.connect(dlg.accept); lay.addWidget(bb)
+        dlg.exec()
 
     def do_eject(label, disks):
         err = next((e for e in (eject_disk(d) for d in disks) if e), "")
