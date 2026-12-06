@@ -98,6 +98,10 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   builder, and menu → *Send this laptop's layout to the database* uploads the (automatic or your) layout as a GitHub issue.
 - Right-click a drive: **Test speed** (real write/read MB/s, bypassing the cache). Menu → **Safely remove everything** before
   undocking. Right-click a monitor port: **brightness** over DDC/CI (needs `ddcutil` and access to `/dev/i2c-*`).
+- **Wireless SinoWealth mice** (HATOR, Redragon and other `258a:002f` receivers): battery, charging, current DPI and polling rate
+  next to the receiver and in the 3D label, low-battery alert (read-only for now). Needs access to the receiver's hidraw node once:
+  `printf '%s\n' 'KERNEL=="hidraw*", ATTRS{idVendor}=="258a", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules`
+  then `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw`. `dockwatch mouse` prints the raw state.
 - Top view shows connected **Bluetooth devices** (headphones, mouse, keyboard, gamepad, phone) with their battery.
 
 ## Views

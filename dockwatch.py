@@ -279,6 +279,9 @@ TR = {
     "al_unstable": {"uk": "⚠ {x} відпадає: {n}× за 2 хв — схоже на поганий кабель, розхитаний порт або брак живлення",
                     "ru": "⚠ {x} отваливается: {n}× за 2 мин — похоже на плохой кабель, разболтанный порт или нехватку питания",
                     "en": "⚠ {x} keeps dropping: {n}× in 2 min — likely a bad cable, a loose port or not enough power"},
+    "al_mouse_bat": {"uk": "🪫 {x}: заряд {p}% — час поставити на зарядку", "ru": "🪫 {x}: заряд {p}% — пора поставить на зарядку",
+                     "en": "🪫 {x}: battery {p}% — time to charge it"},
+    "hz": {"uk": "Гц", "ru": "Гц", "en": "Hz"},
     "n_usb_power": {"uk": "USB-хаб без живлення перевантажений", "ru": "USB-хаб без питания перегружен", "en": "Unpowered USB hub overloaded"},
     "al_hub": {"uk": "🔋 {x}: пристрої просять {n} мА, а порт дає лише {c} мА — можуть відпадати; потрібен хаб із блоком живлення",
                "ru": "🔋 {x}: устройства просят {n} мА, а порт даёт только {c} мА — могут отваливаться; нужен хаб с блоком питания",
@@ -953,8 +956,13 @@ def dev_key(d):
 def usb_icon(d):
     if {"mode_mtp", "mode_adb", "mode_tether"} & set(phone_modes(d)):
         return "📱"
+    if (d["vid"], d["pid"]) == ("258a", "002f"):
+        return "🖱"  # приёмник мыши SinoWealth (у VID 258a в целом — клавиатуры)
     if d["vid"] in VENDOR_ICON:
         return VENDOR_ICON[d["vid"]]
+    protos = {(i[0], i[2]) for i in d.get("ifaces", [])}
+    if ("03", "02") in protos and ("03", "01") not in protos:
+        return "🖱"  # HID-мышь
     cls = d["cls"] if d["cls"] not in ("00", "ef") else d["ifcls"]
     return USB_CLASS.get(cls, "🔌")
 
@@ -2038,13 +2046,47 @@ def sw_mouse_status(raw=False):
                 elif r[2] == 0x10:                 # по кабелю: 1 — заряжается, 2 — заряжена
                     st["charging"] = r[3] == 1
                     st["battery"] = 100 if r[3] == 2 else None
-        if raw and kind == "receiver" and st["linked"]:
-            st["bank"] = _sw_query(fd, SW_CMD_BANK, 8, 520).hex(" ")
+        if kind == "receiver" and st["linked"]:
+            blk = _sw_query(fd, SW_CMD_BANK, 8, 520)
+            st.update(sw_decode(blk))
+            if raw:
+                st["bank"] = blk.hex(" ")
     except OSError as e:
         st["error"] = str(e)
     finally:
         os.close(fd)
     return st
+
+
+def sw_decode(b):
+    """Блок настроек (отчёт 8): частота опроса, ступени DPI, активная ступень. Проверено на HATOR Pulsar 2 Pro
+    (ступени 500…16000 = (байт+1)×100) и совпадает с разметкой Redragon M690 PRO."""
+    if len(b) < 0x30 or b[0] != 8 or b[1] != SW_CMD_BANK:
+        return {}
+    n, act = b[0x0B] & 0x0F, (b[0x0B] >> 4) - 1
+    if not 1 <= n <= 8:
+        return {}
+    stages = [(int.from_bytes(b[0x0D + 2 * i:0x0F + 2 * i], "little") + 1) * 100 for i in range(n)]
+    out = {"dpi_stages": stages, "polling": {1: 125, 2: 250, 3: 500, 4: 1000}.get(b[0x0A] & 0x0F)}
+    if 0 <= act < n:
+        out["dpi"] = stages[act]
+    return out
+
+
+def sw_mouse_text(st):
+    """«🔋 32% · 1500 DPI · 1000 Гц» для списка устройств и подписи в 3D."""
+    if not st or st.get("error") or st.get("linked") is False:
+        return ""
+    parts = []
+    if st.get("battery") is not None:
+        parts.append(("🔌 " if st.get("charging") else "🔋 ") + f"{st['battery']}%")
+    elif st.get("charging"):
+        parts.append("🔌")
+    if st.get("dpi"):
+        parts.append(f"{st['dpi']} DPI")
+    if st.get("polling"):
+        parts.append(f"{st['polling']} {tr('hz')}")
+    return " · ".join(parts)
 
 
 def sw_mouse_cached():
@@ -2133,13 +2175,19 @@ def snapshot(cfg=None):
             item += " · " + " + ".join(tr(m) for m in modes)
         if speed_text(d["speed"]):
             item += f" · {speed_text(d['speed'])}"
+        if (d["vid"], d["pid"]) in SW_IDS:  # мышь SinoWealth (HATOR…): заряд, DPI, частота опроса
+            swm = sw_mouse_cached()
+            if sw_mouse_text(swm):
+                item += " · " + sw_mouse_text(swm)
         if usb_slow(d):
             item += " · " + tr("usb_slow")
             slow.append((k, nm))
         protos = {(i[0], i[2]) for i in d.get("ifaces", [])}
         low = nm.lower()
-        if ("03", "02") in protos or "mouse" in low:  # HID-мышь (в т.ч. приёмник)
-            periph.append({"kind": "mouse", "name": nm, "bat": None})
+        if ("03", "02") in protos or "mouse" in low or (d["vid"], d["pid"]) in SW_IDS:  # HID-мышь (в т.ч. приёмник)
+            swm = sw_mouse_cached() if (d["vid"], d["pid"]) in SW_IDS else None
+            periph.append({"kind": "mouse", "name": nm + (f" · {swm['dpi']} DPI" if swm and swm.get("dpi") else ""),
+                           "bat": swm.get("battery") if swm and not swm.get("error") else None})
         elif ("03", "01") in protos or "keyboard" in low:
             periph.append({"kind": "keyboard", "name": nm, "bat": None})
         elif any(i[0] == "01" for i in d.get("ifaces", [])) and not d["dock"]:
@@ -2283,6 +2331,15 @@ def alerts(s, prev, st, cfg):
         if k not in told:
             told.add(k)
             out.append(("slow_usb", tr("al_slow", x=nm)))
+    for p_ in s.get("periph", []):  # беспроводная мышь садится
+        b_ = p_.get("bat")
+        key_ = "mlow:" + p_.get("name", "").split(" · ")[0]
+        if b_ is not None and b_ <= 15:
+            if not st.get(key_):
+                st[key_] = True
+                out.append(("battery", tr("al_mouse_bat", x=p_["name"].split(" · ")[0], p=b_)))
+        elif b_ is not None and b_ >= 25:
+            st[key_] = False
     over_told = st.setdefault("over_told", set())
     for nm, load, cap in s.get("hub_overload", []):
         if nm not in over_told:
@@ -4303,7 +4360,7 @@ def qt_app(mode):
                 if kd:
                     per.append((kd, name_, bat_))
             for p_ in self.s.get("periph", []):
-                per.append((p_["kind"], p_["name"], None))
+                per.append((p_["kind"], p_["name"], p_.get("bat")))
             jack = next((pt for pt in ports.values() if pt.get("role") == "jack" and pt["items"]), None)
             if jack:
                 per.append(("headset", tr("headphones").split(" ", 1)[-1], None))

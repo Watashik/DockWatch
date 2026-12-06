@@ -193,3 +193,19 @@ class UsbPower(unittest.TestCase):
         self.assertEqual(dw.hub_overload(devs), [("Cheap hub", 700, 500)])
         devs["3-1"]["speed"] = "5000"  # USB 3: 900 мА — хватает
         self.assertEqual(dw.hub_overload(devs), [])
+
+
+class SinoWealthMouse(unittest.TestCase):
+    def test_decode_pulsar2pro_block(self):
+        # начало реального блока HATOR Pulsar 2 Pro Wireless (отчёт 8, банк 0x21)
+        head = bytes.fromhex("08 21 00 00 00 00 00 00 64 11 04 37 00 04 00 09 00 0e 00 17 00 27 00 4f 00 9f 00")
+        b = head + bytes(520 - len(head))
+        d = dw.sw_decode(b)
+        self.assertEqual(d["dpi_stages"], [500, 1000, 1500, 2400, 4000, 8000, 16000])
+        self.assertEqual(d["dpi"], 1500)
+        self.assertEqual(d["polling"], 1000)
+        self.assertEqual(dw.sw_decode(b"\x05\x21" + bytes(60)), {})  # не тот отчёт
+
+    def test_text(self):
+        self.assertIn("32%", dw.sw_mouse_text({"battery": 32, "charging": False, "dpi": 1500, "polling": 1000, "linked": True}))
+        self.assertEqual(dw.sw_mouse_text({"error": "permission"}), "")
