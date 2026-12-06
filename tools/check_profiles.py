@@ -41,5 +41,8 @@ for f in sorted(glob.glob(os.path.join(root, "*", "*.json"))):
             err(f"{pid}: x must be within 0..1")
         if port.get("role") and port["role"] not in ROLES:
             err(f"{pid}: unknown role {port['role']!r}")
+        vz = next((g.get("vents") for g in p.get("groups", []) if g.get("id") == port.get("g") and g.get("vents")), None)
+        if vz and vz[0] - 0.03 <= float(port.get("x", 0)) <= vz[1]:
+            err(f"{pid}: drawn over the vent grille of group {port.get('g')!r} ({vz})")
     print(f"{rel}: {'ok' if not errors else 'checked'} ({len(ids)} ports)")
 sys.exit(1 if errors else 0)
