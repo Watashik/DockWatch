@@ -3387,7 +3387,7 @@ def qt_app(mode):
                 q.setPen(Qt.NoPen); q.setBrush(QBrush(g)); q.drawEllipse(QPointF(0, 0), 46, 30)
                 if kind == "card":
                     q.translate(0, -5.5)
-            ring = (self.s["ports"].get(pid, {}).get("color") if pid and kind == "audio" else None)
+            ring = (self.s["ports"].get(pid, {}).get("color") if pid and kind in ("audio", "ps2") else None)
             q.setPen(QPen(QColor(ring) if ring else PORT_EDGE, 2.4 if ring else 1.6)); q.setBrush(HOLE); q.drawPath(path)
             q.setPen(Qt.NoPen); q.setBrush(accent(kind) if busy else PIN); q.drawPath(inner)
             if kind == "vga":
@@ -5049,7 +5049,8 @@ def qt_app(mode):
                 # вид сверху ужимается по высоте, чтобы под ним поместились списки и не залезть на подвал
                 y = self.top_view(q, y, W, max(0.6, min(1.5, (H - y - 96) / 470)))
             for row in ([] if (self.topview or self.view3d) else rows_of([g for g in self.s["groups"] if not g.get("bezel")])):
-                h = 26 + 32 * kz
+                row_h1 = 22 + 30 * kz  # высота одного ряда разъёмов в многорядной группе (задняя панель материнки)
+                h = max([26 + 32 * kz] + [row_h1 * g["rows"] + 8 for g in row if g.get("rows", 1) > 1])
                 tower_w = 84 * (1 + (kz - 1) * 0.5) if any(g.get("tower") for g in row) else 0
                 gap = 14
                 avail = CW - 48 - tower_w - gap * (len(row) - 1)
@@ -5066,12 +5067,22 @@ def qt_app(mode):
                     r = QRectF(x, y + 20, gw, h)
                     self.grects[g["id"]] = (r, g.get("owner"))
                     self.body(q, r, g)
+                    multi = g.get("rows", 1) > 1
                     for pt in self.s["ports"].values():
                         if pt["g"] != g["id"]:
                             continue
                         cx, cy = r.left() + r.width() * pt["x"], r.center().y() + 3
+                        if multi:  # стопки разъёмов, как на настоящей задней панели: y — номер ряда (может быть дробным)
+                            cy = r.top() + 4 + row_h1 * (pt.get("y", 0) + 0.5) - 5 * kz
                         busy = pt["busy"]
-                        self.connector(q, pt["kind"], QPointF(cx, cy), busy, kz, pt["id"])
+                        self.connector(q, pt["kind"], QPointF(cx, cy), busy, kz * (0.82 if multi else 1), pt["id"])
+                        if multi:
+                            if busy and self.plug_anim and pt["id"] in self.lit:
+                                self.plug(q, QPointF(cx, cy), kz, time.monotonic() - self.lit[pt["id"]], pt["kind"])
+                            q.setFont(font(9, bold=busy)); q.setPen(accent(pt["kind"]) if busy else DIM)
+                            q.drawText(QRectF(cx - 46, cy + 11 * kz, 92, 13), Qt.AlignCenter, pt["label"])
+                            self.rects[pt["id"]] = QRectF(cx - 32 * kz, cy - row_h1 / 2, 64 * kz, row_h1)
+                            continue
                         if busy and self.plug_anim and pt["id"] in self.lit:
                             self.plug(q, QPointF(cx, cy), kz, time.monotonic() - self.lit[pt["id"]], pt["kind"])
                         q.setFont(font(10)); q.setPen(INK)
