@@ -156,6 +156,16 @@ class Cache(unittest.TestCase):
 
 
 class Desktop(unittest.TestCase):
+    def test_profile_decides_not_chassis(self):
+        saved = dw.dmi
+        try:
+            dw.dmi = lambda keys=None: {"chassis_type": "3"}  # корпус «Desktop» (как у виртуалки CI)
+            self.assertFalse(dw.is_desktop({"id": "lenovo-thinkpad-l14-gen1"}))  # выбран профиль ноутбука
+            self.assertTrue(dw.is_desktop({"id": "ecs-h61h2-m2", "desktop": True}))
+            self.assertTrue(dw.is_desktop())  # профиля нет — по корпусу
+        finally:
+            dw.dmi = saved
+
     def test_desktop_layout_from_firmware_panels(self):
         saved = (dw.phys_usb_ports, dw.dmi, dw.IS_WIN)
         try:
@@ -209,3 +219,34 @@ class SinoWealthMouse(unittest.TestCase):
     def test_text(self):
         self.assertIn("32%", dw.sw_mouse_text({"battery": 32, "charging": False, "dpi": 1500, "polling": 1000, "linked": True}))
         self.assertEqual(dw.sw_mouse_text({"error": "permission"}), "")
+
+
+class Detect(unittest.TestCase):
+    CASES = [  # (product_version, product_name) → профиль (или None — не должен совпасть ни с чем из новых)
+        (("ThinkPad X1 Carbon Gen 12", "21KC0012US"), "lenovo-thinkpad-x1-carbon-gen12"),
+        (("ThinkPad T14 Gen 5", "21ML005JGE"), "lenovo-thinkpad-t14-gen5"),
+        (("ThinkPad T14s Gen 5", "21LS001QGE"), None),
+        (("ThinkPad E14 Gen 6", "21M3002KGE"), "lenovo-thinkpad-e14-gen6"),
+        (("Legion 5 16IRX9", "83DG"), "lenovo-legion-5-16irx9"),
+        (("", "XPS 13 9340"), "dell-xps-13-9340"),
+        (("1.0", "ROG Zephyrus G14 GA403UV_GA403UV"), "asus-rog-zephyrus-g14-ga403"),
+        (("1.0", "ASUS TUF Gaming A15 FA507UV_FA507UV"), "asus-tuf-gaming-a15-fa507"),
+        (("", "HP EliteBook 840 14 inch G11 Notebook PC"), "hp-elitebook-840-g11"),
+        (("", "HP EliteBook 840 14 inch G10 Notebook PC"), None),
+        (("A6", "Laptop 13 (AMD Ryzen 7040Series)"), "framework-laptop-13"),
+    ]
+
+    def test_dmi_matching(self):
+        saved = dw.dmi
+        try:
+            for (ver, name), want in self.CASES:
+                dw.dmi = lambda keys=None, v=ver, n=name: {"product_version": v, "product_name": n, "product_family": "",
+                                                           "sys_vendor": "", "board_vendor": "", "board_name": ""}
+                _, lap = dw.detect_profiles({"dock": ""}, {})
+                got = lap["id"] if lap else None
+                if want is None:
+                    self.assertNotIn(got, [w for _, w in self.CASES if w], f"{name!r} matched {got}")
+                else:
+                    self.assertEqual(got, want, f"{ver!r} / {name!r}")
+        finally:
+            dw.dmi = saved

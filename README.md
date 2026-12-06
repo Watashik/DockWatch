@@ -114,7 +114,8 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 - **Wireless SinoWealth mice** (HATOR, Redragon and other `258a:002f` receivers): battery, charging, current DPI and polling rate
   next to the receiver and in the 3D label, low-battery alert (read-only for now). Needs access to the receiver's hidraw node once:
   `printf '%s\n' 'KERNEL=="hidraw*", ATTRS{idVendor}=="258a", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules`
-  then `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw`. `dockwatch mouse` prints the raw state.
+  then `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw`. On Windows nothing is needed (hid.dll).
+  `dockwatch mouse` prints the raw state.
 - Top view shows connected **Bluetooth devices** (headphones, mouse, keyboard, gamepad, phone) with their battery.
 
 ## Views
@@ -196,6 +197,10 @@ Only the ThinkPad L14 + 40AJ pair is verified on real hardware (`"verified": tru
 `dockwatch calibrate` once. Docks also warn when they do not fit the chosen laptop: side docks list their `connector` and compatible `laptops` (laptop profiles declare `dock_connector`), USB-C docks need a laptop with USB-C. *Draft* profiles are made from spec sheets and not verified on real hardware; they are only selectable manually in the menu until someone confirms them.
 
 Docks are detected by the VID:PID of their internal USB hubs, laptops by DMI; both can be chosen manually in the menu.
+
+All laptops in the database, as the 3D view draws them (body colour, keyboard, ports on their sides):
+
+![Laptops in the database](docs/laptops.png)
 
 ### Adding your dock or laptop
 Profiles are plain JSON — copy an existing one:

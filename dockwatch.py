@@ -86,6 +86,7 @@ TR = {
     "laptop": {"uk": "Ноутбук", "ru": "Ноутбук", "en": "Laptop"},
     "on_dock": {"uk": "док", "ru": "док", "en": "dock"},
     "on_laptop": {"uk": "ноутбук", "ru": "ноутбук", "en": "laptop"},
+    "on_pc": {"uk": "ПК", "ru": "ПК", "en": "PC"},
     "monitor": {"uk": "монітор", "ru": "монитор", "en": "monitor"},
     "no_edid": {"uk": "без EDID", "ru": "без EDID", "en": "no EDID"},
     "in_dock": {"uk": "🔗 ноутбук стоїть у доці", "ru": "🔗 ноутбук стоит в доке", "en": "🔗 laptop is docked"},
@@ -192,6 +193,8 @@ TR = {
     "s_scale": {"uk": "Масштаб", "ru": "Масштаб", "en": "Scale"},
     "s_sound": {"uk": "Звук при підключенні", "ru": "Звук при подключении", "en": "Sound on plug/unplug"},
     "s_anim": {"uk": "Анімації", "ru": "Анимации", "en": "Animations"},
+    "s_periph3d": {"uk": "Периферія в 3D (клавіатура, миша, навушники)", "ru": "Периферия в 3D (клавиатура, мышь, наушники)",
+                   "en": "Peripherals in 3D (keyboard, mouse, headphones)"},
     "s_idle_poll": {"uk": "Опитування у фоні", "ru": "Опрос в фоне", "en": "Background polling"},
     "s_idle_poll_hint": {"uk": "коли вікно сховане в трей; підключення помітні одразу в будь-якому разі",
                          "ru": "когда окно спрятано в трей; подключения заметны сразу в любом случае",
@@ -282,6 +285,7 @@ TR = {
     "al_mouse_bat": {"uk": "🪫 {x}: заряд {p}% — час поставити на зарядку", "ru": "🪫 {x}: заряд {p}% — пора поставить на зарядку",
                      "en": "🪫 {x}: battery {p}% — time to charge it"},
     "hz": {"uk": "Гц", "ru": "Гц", "en": "Hz"},
+    "s_hs_color": {"uk": "Колір навушників {x}", "ru": "Цвет наушников {x}", "en": "Colour of {x}"},
     "m_mouse": {"uk": "Миша…", "ru": "Мышь…", "en": "Mouse…"},
     "mouse_none": {"uk": "Мишу не знайдено", "ru": "Мышь не найдена", "en": "No mouse found"},
     "mouse_off": {"uk": "Миша вимкнена або спить — поворушіть нею", "ru": "Мышь выключена или спит — пошевелите ею",
@@ -726,8 +730,10 @@ DESKTOP_CHASSIS = {"3", "4", "5", "6", "7", "13", "15", "16", "17", "23", "24", 
 
 
 def is_desktop(prof=None):
-    if prof is not None and "desktop" in prof:
-        return bool(prof["desktop"])
+    """ПК или ноутбук. У готового профиля решает сам профиль ("desktop": true); тип корпуса из DMI — только когда
+    профиля нет (раньше выбранный вручную профиль ноутбука на машине с корпусом «Desktop» рисовался как ПК)."""
+    if prof is not None:
+        return bool(prof.get("desktop"))
     return (dmi(("chassis_type",)).get("chassis_type") or "").strip() in DESKTOP_CHASSIS
 
 
@@ -2113,6 +2119,19 @@ def sw_mouse_cached():
     return ttl_cache("sw_mouse", 60, sw_mouse_status) if not IS_WIN else None
 
 
+# расцветки наушников по названию (BT-имя) и выбранной в настройках расцветке
+HEADSETS = [  # (рег. выражение по BT-имени, {расцветка: (корпус, купол, амбушюры, оголовье, акцент)})
+    (r"nothing headphone \(a\)", {"white": ("#f2f2ef", "#f7f7f5", "#d9d9d6", "#f4f4f2", "#d71921"),
+                                  "black": ("#26262a", "#1c1c1f", "#2e2e33", "#222226", None),
+                                  "pink": ("#f2f2ef", "#f4a7c7", "#e4e4e1", "#f4f4f2", None),
+                                  "yellow": ("#f2f2ef", "#f6cf1a", "#d9d9d6", "#f4f4f2", None)}),
+    (r"nothing headphone", {"grey": ("#c7cacf", "#e9eaec", "#2b2b2f", "#2b2b2f", "#d71921"),
+                            "black": ("#2a2a2e", "#3a3a40", "#1f1f22", "#1f1f22", "#d71921")}),
+    (r"airpods max", {"silver": ("#d9dadc", "#e6e7e9", "#cfd2d6", "#e9eaec", None)}),
+    (r"wh-1000|sony", {"black": ("#2a2a2c", "#323235", "#202022", "#262628", None)}),
+]
+
+
 def hw_signature():
     """Дешёвая (~1 мс) подпись подключённого: USB-устройства, мониторы, сеть, питание. Меняется — нужен опрос."""
     parts = []
@@ -2224,7 +2243,7 @@ def snapshot(cfg=None):
             ports[pid].setdefault("devkeys", []).append(dev_key(d))
             ports[pid]["rate"] += spd
         else:
-            loose.append(f"{item}  [{tr('on_dock') if d['dock'] else tr('on_laptop')} · {d['key']}]")
+            loose.append(f"{item}  [{tr('on_dock') if d['dock'] else tr('on_pc') if desktop else tr('on_laptop')} · {d['key']}]")
             if not d["dock"] and d["key"].startswith("lap:"):
                 unmapped.append({"name": d["name"], "key": d["key"], "label": nm})
             loose_stats.append(stat)
@@ -3085,7 +3104,7 @@ def qt_app(mode):
     try:
         from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
         from PySide6.QtNetwork import QLocalServer, QLocalSocket
-        from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient,
+        from PySide6.QtGui import (QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient,
                                    QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient, QTransform, QImage)
         from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                        QFormLayout, QHeaderView, QInputDialog, QLabel, QMenu, QMessageBox, QSpinBox, QSystemTrayIcon,
@@ -3964,7 +3983,6 @@ def qt_app(mode):
                 tilt_a = math.atan2(hb, Dm)                       # перёд ноутбука лежит на столе
                 tw = 72.0
                 xt0, xt1 = xp0 - tw - 2, xp0 - 2   # зазор, чтобы башня и ноутбук не пересекались
-                xl, xr = xt0, xp1
                 zb = zpb - 15; zt = zb + 122
                 z1, z2 = zb + 122 * 0.56, zb + 122 * 0.86          # блок питания | слайдер | передняя ступенька
 
@@ -4069,7 +4087,6 @@ def qt_app(mode):
                 return QColor(80, 160, 255) if t < 50 else QColor(255, 170, 60) if t < 70 else QColor(255, 70, 50)
             XR = {**XRAY_L14, **(top.get("xray") or {})}
             fans_c = [(W_(f_[0]), Z_(f_[1]), Wm * f_[2]) for f_ in XR["fans"]]
-            fan_c = fans_c[0]  # по фото L14 без крышки  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
             if self.xray:
                 # внутренности — одна плоская «рентген-карта» внутри корпуса (без мерцания пересекающихся коробок);
                 # раскладка с фото L14 Gen 1 снизу (отражено): плата сзади, батарея спереди слева, SSD спереди справа
@@ -4218,7 +4235,6 @@ def qt_app(mode):
                 def paint_fan(qq, fx, fz, fr_):  # крыльчатка «улитки»: много изогнутых лопастей и ступица с наклейкой
                     ring = [pj((fx + fr_ * math.cos(a_), 6, fz + fr_ * math.sin(a_)))[0] for a_ in [i * math.pi / 16 for i in range(32)]]
                     qq.setPen(QPen(QColor(90, 90, 98, 220), 1.2)); qq.setBrush(QColor(12, 12, 14, 150)); qq.drawPolygon(QPolygonF(ring))
-                    ctr = pj((fx, 6, fz))[0]
                     qq.setPen(QPen(QColor(170, 170, 180, 220), 1.6))
                     for i in range(27):
                         a_ = math.radians(self.fan_a + i * 360 / 27)
@@ -4258,17 +4274,6 @@ def qt_app(mode):
             def oval(cx_, cy_, rx, ry, n_=16):
                 return [(cx_ + rx * math.cos(2 * math.pi * i / n_), cy_ + ry * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
 
-            # расцветки наушников по названию (BT-имя) и выбранной в настройках расцветке
-            HEADSETS = [
-                (r"nothing headphone \(a\)", {"white": ("#f2f2ef", "#f7f7f5", "#d9d9d6", "#f4f4f2", "#d71921"),
-                                              "black": ("#26262a", "#1c1c1f", "#2e2e33", "#222226", None),
-                                              "pink": ("#f2f2ef", "#f4a7c7", "#e4e4e1", "#f4f4f2", None),
-                                              "yellow": ("#f2f2ef", "#f6cf1a", "#d9d9d6", "#f4f4f2", None)}),
-                (r"nothing headphone", {"grey": ("#c7cacf", "#e9eaec", "#2b2b2f", "#2b2b2f", "#d71921"),
-                                        "black": ("#2a2a2e", "#3a3a40", "#1f1f22", "#1f1f22", "#d71921")}),
-                (r"airpods max", {"silver": ("#d9dadc", "#e6e7e9", "#cfd2d6", "#e9eaec", None)}),
-                (r"wh-1000|sony", {"black": ("#2a2a2c", "#323235", "#202022", "#262628", None)}),
-            ]
 
             def headset_model(nm, hx, hz):
                 """Наушники стоят как надетые: чашки (скруглённый прямоугольник) амбушюрами друг к другу, дуга сверху."""
@@ -4392,6 +4397,8 @@ def qt_app(mode):
             jack = next((pt for pt in ports.values() if pt.get("role") == "jack" and pt["items"]), None)
             if jack:
                 per.append(("headset", tr("headphones").split(" ", 1)[-1], None))
+            if not load_config().get("periph3d", True):  # настройка: модель без периферии вокруг
+                per = []
             for kd, name_, bat_ in per:
                 if kd in seen_k:
                     continue
@@ -4485,7 +4492,6 @@ def qt_app(mode):
             R = max(math.sqrt((p_[0] - mx) ** 2 + (p_[1] - yoff - my) ** 2 + (p_[2] - mz) ** 2) for p_ in allp)
             FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"] * (0.82 if pc else 1.0),
                        cx=W / 2, cy=top_y + avail_h / 2)
-            cy = FIT["cy"]
             q.save()
             # тень на «полу» (только когда смотрим сверху)
             fy_ = -16.5 if dock else -0.5
@@ -4593,7 +4599,7 @@ def qt_app(mode):
                         q.restore()
                         self.port3d += [(t_.map(c), pid) for c, pid in centers]
             # ---- кабели из занятых портов: выходят наружу и уходят по столу
-            if load_config().get("cables3d", True) and not pc:  # у корпуса ПК кабели пока не рисуем
+            if load_config().get("cables3d", True):
                 p3 = top.get("ports3d", {})
                 ytab = -hb if dock else 0.0
                 for pt in ports.values():
@@ -4602,7 +4608,12 @@ def qt_app(mode):
                     if pt.get("role") == "power" and pt["owner"] == "laptop" and dock:
                         continue
                     f_ = p3.get(pt["id"], pt["x"])
-                    if pt["owner"] == "laptop":
+                    if pc:  # корпус ПК: разъём на передней или задней стенке, кабель уходит к столу
+                        hit_ = (self.__dict__.get("pc_port3d") or {}).get(pt["id"])
+                        if not hit_:
+                            continue
+                        o3, dv = hit_
+                    elif pt["owner"] == "laptop":
                         sd = side_of.get(pt["g"])
                         if sd == "left":
                             o3, dv = (-Wm / 2, Hb / 2, -Dm / 2 + f_ * Dm), (-1, 0, 0)
@@ -4809,6 +4820,18 @@ def qt_app(mode):
                     for j in range(7):
                         qq.drawEllipse(QPointF(w_ * (0.30 + i * 0.05), h_ * (0.30 + j * 0.035)), 5, 5)
 
+            # мировые координаты разъёмов и направление выхода кабеля (для проводов в 3D)
+            p3 = {}
+            for pt in front:
+                fx, fy = front_pos(pt)
+                p3[pt["id"]] = ((-Wm / 2 + fx * Wm, Hc - fy * Hc, Dm / 2), (0, 0, 1))
+            for pt in rear:
+                fx, fy = rear_pos(pt)
+                p3[pt["id"]] = ((Wm / 2 - fx * Wm, Hc - fy * Hc, -Dm / 2), (0, 0, -1))  # задняя грань: лево текстуры = +x
+            for pt in gpu:
+                fx, fy = gpu_pos(pt)
+                p3[pt["id"]] = ((Wm / 2 - fx * Wm, Hc - fy * Hc, -Dm / 2), (0, 0, -1))
+            self.__dict__["pc_port3d"] = p3
             fw, fh = 600, 600 * Hc / Wm
             rw, rh = 600, 600 * Hc / Wm
             front_centers = [(QPointF(fw * front_pos(pt)[0], fh * front_pos(pt)[1]), pt["id"]) for pt in front]
@@ -5781,13 +5804,23 @@ def qt_app(mode):
         idle.setCurrentIndex(max(0, [1, 3, 5, 10].index(cfg.get("idle_poll", 3)) if cfg.get("idle_poll", 3) in (1, 3, 5, 10) else 1))
         idle.setToolTip(tr("s_idle_poll_hint")); form.addRow(tr("s_idle_poll"), idle)
         checks = {}
-        opts = [("show_stats", "m_stats"), ("hide_dock", "m_hidedock"), ("sound", "s_sound"), ("animations", "s_anim"),
+        cfg.setdefault("periph3d", True)
+        opts = [("show_stats", "m_stats"), ("hide_dock", "m_hidedock"), ("sound", "s_sound"), ("animations", "s_anim"), ("periph3d", "s_periph3d"),
                 ("follow_system", "s_follow"), ("plug_anim", "s_plug")]
         if lid_dot_writable():
             opts += [("lid_blink", "m_lid"), ("lid_on", "m_lid_on")]
         for opt, key in opts:
             c = QCheckBox(tr(key)); c.setChecked(bool(cfg.get(opt))); form.addRow(c); checks[opt] = c
         auto = QCheckBox(tr("m_autostart")); auto.setChecked(autostart()); form.addRow(auto)
+        hs_combos = {}  # расцветка наушников для 3D-модели — для подключённых моделей с несколькими расцветками
+        for nm_, *_ in (view.s.get("net") or {}).get("bt", []):
+            ways = next((w for rx_, w in HEADSETS if re.search(rx_, nm_.lower())), None)
+            if ways and len(ways) > 1 and nm_ not in hs_combos:
+                cb = QComboBox(); [cb.addItem(k_, k_) for k_ in ways]
+                cur = (cfg.get("periph_color") or {}).get(nm_)
+                if cur in ways:
+                    cb.setCurrentIndex(list(ways).index(cur))
+                form.addRow(tr("s_hs_color", x=nm_), cb); hs_combos[nm_] = cb
         tabs.addTab(gen, tr("s_general"))
         # уведомления: общий выключатель и что именно присылать
         ntab = QWidget(); nform = QFormLayout(ntab)
@@ -5830,6 +5863,8 @@ def qt_app(mode):
         cfg["alerts"] = True  # правила считаются всегда (события в журнале), отключаются только уведомления
         cfg["theme"] = theme.currentData(); cfg["ui_scale"] = round(scale.value(), 2)
         cfg["idle_poll"] = idle.currentData()
+        for nm_, cb in hs_combos.items():
+            cfg.setdefault("periph_color", {})[nm_] = cb.currentData()
         for i, (pid, _) in enumerate(ports):
             v = (pt.item(i, 1).text() if pt.item(i, 1) else "").strip()
             cfg["labels"].pop(pid, None) if not v else cfg["labels"].__setitem__(pid, v)
@@ -6387,7 +6422,6 @@ def qt_app(mode):
     def populate(menu, in_window=False):
         menu.clear()
         cfg = load_config()
-        me = os.path.abspath(__file__)
         if not in_window:
             menu.addAction(tr("m_show"), lambda: (view.show(), view.raise_(), view.activateWindow()))
         menu.addAction(tr("m_settings"), settings)
@@ -6893,6 +6927,125 @@ if IS_WIN:
 
     def docked_flag():  # noqa: F811
         return None
+
+    # ---- мышь SinoWealth на Windows: тот же протокол через hid.dll (HidD_SetFeature / HidD_GetFeature), без прав админа
+    class _GUID(ctypes.Structure):
+        _fields_ = [("Data1", ctypes.c_ulong), ("Data2", ctypes.c_ushort), ("Data3", ctypes.c_ushort), ("Data4", ctypes.c_ubyte * 8)]
+
+    class _SPDID(ctypes.Structure):  # SP_DEVICE_INTERFACE_DATA
+        _fields_ = [("cbSize", ctypes.c_ulong), ("InterfaceClassGuid", _GUID), ("Flags", ctypes.c_ulong), ("Reserved", ctypes.c_void_p)]
+
+    class _HIDP_CAPS(ctypes.Structure):
+        _fields_ = [("Usage", ctypes.c_ushort), ("UsagePage", ctypes.c_ushort), ("InputReportByteLength", ctypes.c_ushort),
+                    ("OutputReportByteLength", ctypes.c_ushort), ("FeatureReportByteLength", ctypes.c_ushort),
+                    ("Reserved", ctypes.c_ushort * 17), ("rest", ctypes.c_ushort * 10)]
+
+    def _win_hid_paths(vidpid):
+        """Пути HID-интерфейсов с данным "vid_xxxx&pid_xxxx" (SetupAPI)."""
+        from ctypes import wintypes
+        hid, sapi = ctypes.windll.hid, ctypes.windll.setupapi
+        g = _GUID(); hid.HidD_GetHidGuid(ctypes.byref(g))
+        sapi.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+        info = sapi.SetupDiGetClassDevsW(ctypes.byref(g), None, None, 0x12)  # DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
+        out, i = [], 0
+        try:
+            while True:
+                d = _SPDID(); d.cbSize = ctypes.sizeof(_SPDID)
+                if not sapi.SetupDiEnumDeviceInterfaces(ctypes.c_void_p(info), None, ctypes.byref(g), i, ctypes.byref(d)):
+                    break
+                i += 1
+                need = wintypes.DWORD()
+                sapi.SetupDiGetDeviceInterfaceDetailW(ctypes.c_void_p(info), ctypes.byref(d), None, 0, ctypes.byref(need), None)
+                buf = ctypes.create_string_buffer(need.value)
+                ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0] = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6  # cbSize
+                if sapi.SetupDiGetDeviceInterfaceDetailW(ctypes.c_void_p(info), ctypes.byref(d), buf, need, None, None):
+                    path = ctypes.wstring_at(ctypes.addressof(buf) + 4)
+                    if vidpid in path.lower():
+                        out.append(path)
+        finally:
+            sapi.SetupDiDestroyDeviceInfoList(ctypes.c_void_p(info))
+        return out
+
+    def _win_sw_open():
+        """Vendor-коллекции приёмника: команды (feature-отчёт 5, 8 байт) и блок настроек (отчёт 8, 520 байт) —
+        Windows раскладывает их по разным коллекциям (COLxx). (h_cmd, h_blk, kind) или None."""
+        k32, hid = ctypes.windll.kernel32, ctypes.windll.hid
+        k32.CreateFileW.restype = ctypes.c_void_p
+        for vp, kind in (("vid_258a&pid_002f", "receiver"), ("vid_258a&pid_002e", "cable")):
+            h_cmd = h_blk = None
+            for path in _win_hid_paths(vp):
+                h = k32.CreateFileW(path, 0xC0000000, 3, None, 3, 0, None)  # чтение/запись, общий доступ, OPEN_EXISTING
+                if not h or h == ctypes.c_void_p(-1).value:
+                    continue
+                pp, keep = ctypes.c_void_p(), False
+                if hid.HidD_GetPreparsedData(ctypes.c_void_p(h), ctypes.byref(pp)):
+                    caps = _HIDP_CAPS()
+                    hid.HidP_GetCaps(pp, ctypes.byref(caps))
+                    hid.HidD_FreePreparsedData(pp)
+                    if caps.UsagePage == 0xFF00 and caps.FeatureReportByteLength == 8 and h_cmd is None:
+                        h_cmd, keep = h, True
+                    elif caps.UsagePage == 0xFF00 and caps.FeatureReportByteLength >= 520 and h_blk is None:
+                        h_blk, keep = h, True
+                if not keep:
+                    k32.CloseHandle(ctypes.c_void_p(h))
+            if h_cmd:
+                return h_cmd, h_blk, kind
+            if h_blk:
+                k32.CloseHandle(ctypes.c_void_p(h_blk))
+        return None
+
+    def sw_mouse_status(raw=False):  # noqa: F811
+        hid, k32 = ctypes.windll.hid, ctypes.windll.kernel32
+        try:
+            dev = _win_sw_open()
+        except (OSError, AttributeError):
+            return None
+        if not dev:
+            return None
+        h_cmd, h_blk, kind = dev
+        st = {"path": "hid", "kind": kind, "firmware": "", "linked": None, "battery": None, "charging": None, "error": ""}
+
+        def q(cmd, rid=5):
+            req = (ctypes.c_ubyte * 8)(5, cmd)
+            if not hid.HidD_SetFeature(ctypes.c_void_p(h_cmd), req, 8):
+                raise OSError("SetFeature failed")
+            time.sleep(0.06)
+            h, n = (h_cmd, 8) if rid == 5 else (h_blk, 520)
+            if not h:
+                raise OSError("no settings collection")
+            out = (ctypes.c_ubyte * n)(rid)
+            if not hid.HidD_GetFeature(ctypes.c_void_p(h), out, n):
+                raise OSError("GetFeature failed")
+            return bytes(out)
+        try:
+            r = q(SW_CMD_IDENT)
+            if r[1] == SW_CMD_IDENT:
+                st["firmware"] = bytes(b for b in r[2:6] if 32 <= b < 127).decode()
+            if kind == "receiver":
+                r = q(SW_CMD_LINK)
+                st["linked"] = r[1] == SW_CMD_LINK and r[2] == 1
+            if st["linked"] is not False:
+                r = q(SW_CMD_BATTERY)
+                if r[1] == SW_CMD_BATTERY:
+                    if r[2] == 0x11:
+                        st["battery"], st["charging"] = (r[3] if 0 < r[3] <= 100 else None), False
+                    elif r[2] == 0x10:
+                        st["charging"], st["battery"] = r[3] == 1, (100 if r[3] == 2 else None)
+            if kind == "receiver" and st["linked"] and h_blk:
+                blk = q(SW_CMD_BANK, 8)
+                st.update(sw_decode(blk))
+                if raw:
+                    st["bank"] = blk.hex(" ")
+        except OSError as e:
+            st["error"] = str(e)
+        finally:
+            for h in (h_cmd, h_blk):
+                if h:
+                    k32.CloseHandle(ctypes.c_void_p(h))
+        return st
+
+    def sw_mouse_cached():  # noqa: F811
+        return ttl_cache("sw_mouse", 60, sw_mouse_status)
 
     def hw_signature():  # noqa: F811
         """Windows: список USB (cfgmgr32, мгновенно) + питание от сети — для сторожа подключений."""
