@@ -2,7 +2,7 @@
 
 Live port map of your **docking station and laptop — or desktop PC**, in ThinkPad style. It shows which connectors are in use,
 what is plugged into each one, how much power and bandwidth it takes, and pops up a notification on plug/unplug.
-Runs on **Linux and Windows**.
+Runs on **Linux and Windows**. What's new: [CHANGELOG](CHANGELOG.md).
 
 ![screenshot](docs/screenshot.png)
 

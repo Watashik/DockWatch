@@ -1,0 +1,43 @@
+# Changelog
+
+## 0.7.0
+
+**New**
+- **Windows version**: the same window, tray, 3D view and notifications, with data from WMI/WinAPI (no admin rights).
+  Builds as `DockWatch-windows.zip` (onedir, starts in about 2 s).
+- **Desktop PCs**: detected by the chassis type. The motherboard's rear panel is drawn like the real I/O shield (stacked
+  ports), plus the case front panel and the graphics card outputs (known cards by PCI ID). Monitors on the motherboard and on
+  the card are told apart. On Linux, USB ports are placed on the rear/front panel from the firmware's port locations.
+- **3D tower** for desktop PCs: front panel with its ports and buttons, PSU, the I/O shield standing vertically on the back,
+  expansion slots with the graphics card, cables from busy ports.
+- **Peripherals in 3D** modelled after real devices: a full-size keyboard with the real layout and per-row lighting
+  (HATOR Starfall), a mouse (HATOR Pulsar 2 Pro) and headphones chosen by name with colourways (Nothing Headphone (a)/(1),
+  AirPods Max, Sony). Can be turned off in Settings.
+- **Wireless SinoWealth mice** (HATOR, Redragon…): battery, charging, current DPI and polling rate on Linux and Windows,
+  a Mouse window and a low-battery alert.
+- **New alerts**: a device that keeps dropping out (bad cable / loose port / not enough power) and an unpowered USB hub
+  asked for more current than the port gives.
+- **12 more laptops**: ThinkPad X1 Carbon Gen 12, T14 Gen 5, E14 Gen 6, Dell XPS 13 9340, ASUS ROG Zephyrus G14 (2024),
+  ASUS TUF Gaming A15, Lenovo Legion 5 16IRX9, HP EliteBook 840 G11, Framework Laptop 13, ASUS Vivobook 15, Acer Aspire 5,
+  Lenovo IdeaPad Slim 3 15 — each with its body colour in 3D.
+- **Keyboard shortcuts**: `Ctrl+,` settings, `Ctrl+D` devices, `Ctrl+E` events, `Ctrl+S` picture, `F5` refresh.
+- Settings: background polling interval, headphone colourway, peripherals in 3D.
+
+**Faster and lighter**
+- Hardware polling about 5× cheaper (PipeWire state cached until `pactl subscribe` reports a change, slow sensors every 2 s),
+  first poll 570 → 220 ms, 3D frame ~39 → ~33 ms.
+- Hidden in the tray: full poll every 3 s, while a ~1 ms watcher still notices plugging in instantly.
+- The 3D view stops idle rotation when the window is minimized or not focused, and rotates at 10 fps when idle.
+
+**More reliable**
+- A damaged `config.json` is kept as `config.json.broken-<date>` instead of silently starting over; config writes are
+  synced to disk and no longer read from disk on every frame.
+- An error while drawing one frame no longer freezes the window.
+- 3D texture cache limited to 64 MB.
+- Tray icon appears even when the panel starts after DockWatch at login; without a tray, closing the window quits.
+- Windows: PowerShell queries have a real timeout (no more freezes), faster USB query.
+
+**Fixed**
+- Entering 3D no longer spins the model wildly for a couple of seconds.
+- On Windows the `1` `2` `3` view keys, `X` and the drawn keyboard in the top view did nothing.
+- A laptop profile chosen on a machine whose firmware reports a desktop chassis was drawn as a PC.
