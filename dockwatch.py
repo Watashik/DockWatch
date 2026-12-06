@@ -86,6 +86,7 @@ TR = {
     "laptop": {"uk": "Ноутбук", "ru": "Ноутбук", "en": "Laptop"},
     "on_dock": {"uk": "док", "ru": "док", "en": "dock"},
     "on_laptop": {"uk": "ноутбук", "ru": "ноутбук", "en": "laptop"},
+    "on_pc": {"uk": "ПК", "ru": "ПК", "en": "PC"},
     "monitor": {"uk": "монітор", "ru": "монитор", "en": "monitor"},
     "no_edid": {"uk": "без EDID", "ru": "без EDID", "en": "no EDID"},
     "in_dock": {"uk": "🔗 ноутбук стоїть у доці", "ru": "🔗 ноутбук стоит в доке", "en": "🔗 laptop is docked"},
@@ -2240,7 +2241,7 @@ def snapshot(cfg=None):
             ports[pid].setdefault("devkeys", []).append(dev_key(d))
             ports[pid]["rate"] += spd
         else:
-            loose.append(f"{item}  [{tr('on_dock') if d['dock'] else tr('on_laptop')} · {d['key']}]")
+            loose.append(f"{item}  [{tr('on_dock') if d['dock'] else tr('on_pc') if desktop else tr('on_laptop')} · {d['key']}]")
             if not d["dock"] and d["key"].startswith("lap:"):
                 unmapped.append({"name": d["name"], "key": d["key"], "label": nm})
             loose_stats.append(stat)
