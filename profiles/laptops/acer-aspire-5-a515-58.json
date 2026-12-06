@@ -1,0 +1,119 @@
+{
+  "id": "acer-aspire-5-a515-58",
+  "name": "Acer Aspire 5 (A515-58)",
+  "match": {
+    "dmi": [
+      "A515-58"
+    ]
+  },
+  "theme": "acer",
+  "brand": "Aspire",
+  "footer": "Acer Aspire 5",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://laptopmedia.com/review/acer-aspire-5-a515-58m-review-snappy-device-with-very-good-display-and-low-price/p2/",
+    "https://www.notebookcheck.net/Acer-Aspire-5-A515-58GM-review-The-office-laptop-with-a-wannabe-gaming-GPU.753486.0.html"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.4,
+      "height": 62,
+      "title": {
+        "uk": "Acer Aspire 5 · лівий бік",
+        "ru": "Acer Aspire 5 · левый бок",
+        "en": "Acer Aspire 5 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.6,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      },
+      "vents": [
+        0.55,
+        0.96
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_dc",
+      "kind": "dc",
+      "g": "left",
+      "x": 0.06,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    },
+    {
+      "id": "l_tb",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.2,
+      "mark": "⚡TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.36,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.52,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "r_audio",
+      "kind": "audio",
+      "g": "right",
+      "x": 0.12,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.28,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.85,
+      "mark": "🔒",
+      "label": ""
+    }
+  ],
+  "top": {
+    "size": [
+      361,
+      237
+    ],
+    "color": "#6b6e73",
+    "keyboard": {
+      "layout": "numpad"
+    }
+  }
+}

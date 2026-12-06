@@ -1,0 +1,122 @@
+{
+  "id": "lenovo-ideapad-slim-3-15-2023",
+  "name": "Lenovo IdeaPad Slim 3 15 (2023)",
+  "match": {
+    "dmi": [
+      "IdeaPad Slim 3 15IAH8",
+      "IdeaPad Slim 3 15AMN8",
+      "IdeaPad Slim 3 15IRU8"
+    ]
+  },
+  "theme": "lenovo",
+  "brand": "IdeaPad",
+  "footer": "IdeaPad Slim 3 15",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://www.xda-developers.com/lenovo-ideapad-slim-3-15-2023-review/",
+    "https://www.howtogeek.com/lenovo-ideapad-slim-3i-15-2023-review/"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "title": {
+        "uk": "IdeaPad Slim 3 15 · лівий бік",
+        "ru": "IdeaPad Slim 3 15 · левый бок",
+        "en": "IdeaPad Slim 3 15 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      },
+      "vents": [
+        0.55,
+        0.96
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_dc",
+      "kind": "dc",
+      "g": "left",
+      "x": 0.06,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.2,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.34,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_usbc",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.48,
+      "mark": "⇆",
+      "label": "USB-C"
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.64,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_sd",
+      "kind": "sdslot",
+      "g": "right",
+      "x": 0.15,
+      "mark": "SD",
+      "label": "@card",
+      "role": "card"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.3,
+      "mark": "SS",
+      "label": "USB 2"
+    }
+  ],
+  "top": {
+    "size": [
+      359,
+      235
+    ],
+    "color": "#b9bcc1",
+    "keyboard": {
+      "layout": "numpad"
+    }
+  }
+}
