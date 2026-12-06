@@ -12,6 +12,11 @@ jobs:
         run: python -m py_compile dockwatch.py tools/check_profiles.py
       - name: Profiles
         run: python tools/check_profiles.py
+      - name: Static check (pyflakes; Windows overrides of Linux functions are intentional)
+        run: |
+          pip install -q pyflakes
+          out=$(python -m pyflakes dockwatch.py tools/*.py tests/*.py | grep -v "redefinition of unused" || true)
+          [ -z "$out" ] || { echo "$out"; echo "::error title=pyflakes::$(echo "$out" | head -3 | tr '\n' ' ')"; exit 1; }
       - name: Text modes run without hardware
         run: |
           python dockwatch.py dump --lang en
