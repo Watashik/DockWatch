@@ -38,9 +38,16 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {contents: write}
     steps:
+      - uses: actions/checkout@v4
+      - name: Release notes from CHANGELOG.md (section of this version)
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          awk -v v="## $V" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "DockWatch $V" > notes.md
       - uses: actions/download-artifact@v4
       - uses: softprops/action-gh-release@v2
         with:
+          body_path: notes.md
           files: |
             deb/*.deb
             rpm/*.rpm
