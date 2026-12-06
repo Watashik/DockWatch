@@ -726,8 +726,10 @@ DESKTOP_CHASSIS = {"3", "4", "5", "6", "7", "13", "15", "16", "17", "23", "24", 
 
 
 def is_desktop(prof=None):
-    if prof is not None and "desktop" in prof:
-        return bool(prof["desktop"])
+    """ПК или ноутбук. У готового профиля решает сам профиль ("desktop": true); тип корпуса из DMI — только когда
+    профиля нет (раньше выбранный вручную профиль ноутбука на машине с корпусом «Desktop» рисовался как ПК)."""
+    if prof is not None:
+        return bool(prof.get("desktop"))
     return (dmi(("chassis_type",)).get("chassis_type") or "").strip() in DESKTOP_CHASSIS
 
 

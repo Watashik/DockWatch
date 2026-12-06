@@ -156,6 +156,16 @@ class Cache(unittest.TestCase):
 
 
 class Desktop(unittest.TestCase):
+    def test_profile_decides_not_chassis(self):
+        saved = dw.dmi
+        try:
+            dw.dmi = lambda keys=None: {"chassis_type": "3"}  # корпус «Desktop» (как у виртуалки CI)
+            self.assertFalse(dw.is_desktop({"id": "lenovo-thinkpad-l14-gen1"}))  # выбран профиль ноутбука
+            self.assertTrue(dw.is_desktop({"id": "ecs-h61h2-m2", "desktop": True}))
+            self.assertTrue(dw.is_desktop())  # профиля нет — по корпусу
+        finally:
+            dw.dmi = saved
+
     def test_desktop_layout_from_firmware_panels(self):
         saved = (dw.phys_usb_ports, dw.dmi, dw.IS_WIN)
         try:
