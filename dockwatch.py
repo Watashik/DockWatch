@@ -4153,14 +4153,11 @@ def qt_app(mode):
                     faces.append(([pt(a0, ro, xl_), pt(a1, ro, xl_), pt(a1, ri, xl_), pt(a0, ri, xl_)], (-1, 0, 0), col_.darker(106), None, 1, False, "hsband"))
 
             def ext_keyboard(qq, w_, h_, rgb):
-                """Полноразмерная раскладка ANSI 104: F-ряд, основной блок, навигация, цифровой блок; RGB под клавишами."""
+                """Полноразмерная ANSI 104 (по фото HATOR Starfall): чёрные «парящие» клавиши на тёмной металлической
+                пластине, подсветка по рядам (светятся надписи и низ клавиш), логотип над цифровым блоком."""
                 U = w_ / 23.2
-                if rgb:  # подсветка видна в щелях между клавишами «скелетной» клавиатуры
-                    g_ = QLinearGradient(0, 0, w_, 0)
-                    for i, c_ in enumerate(("#ff2d55", "#ff9500", "#ffd60a", "#34c759", "#00c7be", "#0a84ff", "#bf5af2", "#ff2d55")):
-                        g_.setColorAt(i / 7, QColor(c_))
-                    qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g_)); qq.drawRect(QRectF(U * 0.25, U * 0.25, w_ - U * 0.5, h_ - U * 0.5))
-                    qq.setBrush(QColor(12, 12, 14, 215)); qq.drawRect(QRectF(U * 0.25, U * 0.25, w_ - U * 0.5, h_ - U * 0.5))  # тусклая
+                qq.setPen(Qt.NoPen); qq.setBrush(QColor(40, 41, 45)); qq.drawRect(QRectF(U * 0.2, U * 0.2, w_ - U * 0.4, h_ - U * 0.4))  # пластина
+                ROWC = ["#ff3b47", "#4fb3ff", "#38d6c4", "#b36bff", "#ff4fa3", "#ffa53b"] if rgb else ["#d8d8de"] * 6
                 rows = [
                     [("Esc", 1), (None, 1)] + [(f"F{i}", 1) for i in range(1, 5)] + [(None, .5)] + [(f"F{i}", 1) for i in range(5, 9)] +
                     [(None, .5)] + [(f"F{i}", 1) for i in range(9, 13)],
@@ -4175,31 +4172,43 @@ def qt_app(mode):
                 f_ = font(max(6, int(U * 0.26)))
                 qq.setFont(f_)
 
-                def cap(x_, y_, wu, hu, txt):
-                    r_ = QRectF(x_ + U * 0.04, y_ + U * 0.04, wu * U - U * 0.08, hu * U - U * 0.08)  # узкие щели — подсветка только полосками
-                    qq.setPen(QPen(QColor(8, 8, 10), 1.5)); qq.setBrush(QColor(22, 22, 25)); qq.drawRoundedRect(r_, U * 0.12, U * 0.12)
-                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(38, 38, 43))      # верх клавиши светлее — объём
+                def cap(x_, y_, wu, hu, txt, rc):
+                    r_ = QRectF(x_ + U * 0.05, y_ + U * 0.05, wu * U - U * 0.1, hu * U - U * 0.1)
+                    if rgb:  # свечение светодиода из-под клавиши на пластине («скелет» — его видно)
+                        gl = QColor(rc); gl.setAlpha(70)
+                        qq.setPen(Qt.NoPen); qq.setBrush(gl); qq.drawRoundedRect(r_.adjusted(-U * 0.04, U * 0.3, U * 0.04, U * 0.06), U * 0.12, U * 0.12)
+                    qq.setPen(QPen(QColor(6, 6, 8), 1.5)); qq.setBrush(QColor(18, 18, 21)); qq.drawRoundedRect(r_, U * 0.12, U * 0.12)
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(30, 30, 34))      # верх клавиши светлее — объём
                     qq.drawRoundedRect(r_.adjusted(U * 0.1, U * 0.06, -U * 0.1, -U * 0.16), U * 0.1, U * 0.1)
                     if txt:
-                        qq.setPen(QColor(225, 225, 232)); qq.drawText(r_.adjusted(U * 0.14, U * 0.08, 0, 0), Qt.AlignLeft | Qt.AlignTop, txt)
+                        qq.setPen(rc); qq.drawText(r_.adjusted(U * 0.14, U * 0.08, 0, 0), Qt.AlignLeft | Qt.AlignTop, txt)
                 y0 = U * 0.35
                 for ri, row in enumerate(rows):
                     y_ = y0 + (ri + (0.4 if ri else 0)) * U
+                    rc = QColor(ROWC[ri])
                     x_ = U * 0.35
                     for txt, wu in row:
                         if txt is not None:
-                            cap(x_, y_, wu, 1, txt)
+                            cap(x_, y_, wu, 1, txt, rc)
                         x_ += wu * U
                     xn = U * 0.35 + 15.4 * U
                     for k, t_ in enumerate(nav[ri]):
                         if t_ is not None:
-                            cap(xn + k * U, y_, 1, 1, t_)
+                            cap(xn + k * U, y_, 1, 1, t_, rc)
                     xp = xn + 3.4 * U
                     for k, t_ in enumerate(num[ri]):
                         if t_ is None:
                             continue
                         tall = t_ in ("+", "↵")
-                        cap(xp + k * U, y_, 2 if t_ == "0" else 1, 2 if tall else 1, t_)
+                        cap(xp + k * U, y_, 2 if t_ == "0" else 1, 2 if tall else 1, t_, rc)
+                # логотип и три индикатора над цифровым блоком (там нет клавиш)
+                xl = U * 0.35 + 18.8 * U
+                qq.setFont(font(max(7, int(U * 0.42)), True)); qq.setPen(QColor(205, 205, 212))
+                qq.drawText(QRectF(xl, y0, 4 * U, U * 0.7), Qt.AlignCenter, "HATOR")
+                for k in range(3):
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(60, 140, 255) if rgb and k == 0 else QColor(55, 55, 60))
+                    qq.drawEllipse(QPointF(xl + (1.2 + k * 0.8) * U, y0 + U * 0.85), U * 0.06, U * 0.06)
+
 
             # ---- периферия рядом с ноутбуком: мышь справа, клавиатура спереди, наушники слева
             n_lab = len(labels)  # подписи до периферии — их наклоняем вместе с ноутбуком в доке
@@ -4243,11 +4252,19 @@ def qt_app(mode):
                         fx, fz = foot(a_)
                         return (mx_ + fx * r_, ytab + (hgt(r_, a_) if y_ is None else y_), mz_ + fz * r_)
                     angs = [2 * math.pi * i / NA for i in range(NA)]
-                    rings = [[P(1.0, a_, 0.0) for a_ in angs], [P(1.0, a_, HS) for a_ in angs]] + \
+                    rings = [[P(1.0, a_, 0.0) for a_ in angs], [P(1.0, a_, 2.6) for a_ in angs], [P(1.0, a_, HS) for a_ in angs]] + \
                         [[P(1 - k / NR, a_) for a_ in angs] for k in range(1, NR)]
                     tip = (mx_, ytab + hgt(0.0, 0.0), mz_)
-                    for r0, r1 in zip(rings, rings[1:]):
+                    m_grip = QColor(200, 201, 205, 254) if hator else QColor(26, 26, 30, 254)   # рифлёные боковые накладки
+                    m_rgb = QColor(255, 80, 160, 254)                                              # RGB-полоска на хвосте
+                    for ri_, (r0, r1) in enumerate(zip(rings, rings[1:])):
                         for i in range(n_):
+                            sa_ = math.sin(angs[i] + math.pi / NA)
+                            col_m = m_body
+                            if ri_ == 0 and sa_ > 0.72:
+                                col_m = m_rgb if hator else m_body          # дуга подсветки внизу хвоста (как на фото Pulsar 2 Pro)
+                            elif ri_ <= 2 and abs(sa_) < 0.5:
+                                col_m = m_grip                              # накладки под пальцы по бокам
                             a, b, c, d = r1[i], r1[(i + 1) % n_], r0[(i + 1) % n_], r0[i]
                             u_ = (b[0] - a[0], b[1] - a[1], b[2] - a[2]); v_ = (d[0] - a[0], d[1] - a[1], d[2] - a[2])
                             nn = (u_[1] * v_[2] - u_[2] * v_[1], u_[2] * v_[0] - u_[0] * v_[2], u_[0] * v_[1] - u_[1] * v_[0])
@@ -4255,22 +4272,26 @@ def qt_app(mode):
                             if nn[0] * cxm + nn[2] * czm < 0:  # нормаль — наружу
                                 nn = (-nn[0], -nn[1], -nn[2])
                             ln_ = math.sqrt(sum(x * x for x in nn)) or 1
-                            faces.append(([a, b, c, d], tuple(x / ln_ for x in nn), m_body, None, 1, False, "mouse"))
+                            faces.append(([a, b, c, d], tuple(x / ln_ for x in nn), col_m, None, 1, False, "mouse"))
                     for i in range(NA):  # макушка — веер к вершине
                         faces.append(([rings[-1][i], rings[-1][(i + 1) % NA], tip], (0, 1, 0), m_top, None, 1, False, "mouse"))
                     faces.append((list(reversed(rings[0])), (0, -1, 0), QColor(22, 22, 25), None, 1, False, "mouse"))  # дно мыши
                     hw = hgt(0.45, -math.pi / 2)
-                    box(mx_ - 3, mx_ + 3, ytab + hw - 3, ytab + hw + 3, mz_ - 36, mz_ - 20, QColor(40, 40, 46), group="mouse")  # колёсико
+                    box(mx_ - 3, mx_ + 3, ytab + hw - 3, ytab + hw + 3, mz_ - 36, mz_ - 20,
+                        QColor(215, 215, 220) if hator else QColor(40, 40, 46), group="mouse")  # колёсико
+                    hd_ = hgt(0.25, -math.pi / 2)
+                    box(mx_ - 2.5, mx_ + 2.5, ytab + hd_ - 1, ytab + hd_ + 1.2, mz_ - 17, mz_ - 10,
+                        QColor(225, 225, 230) if hator else QColor(30, 30, 34), group="mouse")  # кнопка DPI за колесом
                     hs_ = hgt(0.8, -math.pi / 2)
                     box(mx_ - 0.6, mx_ + 0.6, ytab + hs_ - 0.8, ytab + hs_ + 0.6, mz_ - 58, mz_ - 38,
                         QColor(175, 175, 182) if hator else QColor(20, 20, 22), group="mouse")                               # шов кнопок
                     if hator:  # логотип HATOR на спинке
-                        hl_ = hgt(0.4, math.pi / 2)
-                        box(mx_ - 9, mx_ + 9, ytab + hl_, ytab + hl_ + 0.6, mz_ + 22, mz_ + 27, QColor(40, 40, 46), group="mouse")
+                        hl_ = hgt(0.52, math.pi / 2)
+                        box(mx_ - 7, mx_ + 7, ytab + hl_, ytab + hl_ + 0.4, mz_ + 31, mz_ + 33, QColor(255, 90, 165), group="mouse")  # надпись HATOR у хвоста
                     labels.append(((mx_, ytab + 48, mz_), "🖱 " + tag, QColor(200, 200, 210)))
                 elif kd == "keyboard":
                     # полноразмерная клавиатура (HATOR Starfall: 104 клавиши, «скелет» на металлической пластине, RGB)
-                    kw_, kd_ = 436.0, 130.0
+                    kw_, kd_ = 432.0, 132.0  # HATOR Starfall HTK-608: 432×132×39 мм
                     kx0, kx1 = -kw_ / 2, kw_ / 2
                     kz0 = Dm / 2 + 40; kz1 = kz0 + kd_
                     rgb_ = any(k in name_.upper() for k in ("HATOR", "SINO", "RGB", "GAMING"))
