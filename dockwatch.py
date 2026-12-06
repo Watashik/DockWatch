@@ -1968,6 +1968,90 @@ def _cached_gpu():
     return _GPU["v"]
 
 
+# ---------------------------------------------------------------- мыши на SinoWealth (HATOR, Redragon, …)
+# Протокол (разобран для Redragon M690 PRO, OpenMouse-Project/mouse-protocol): команда — feature-отчёт 5 `05 <cmd> 00…`,
+# короткий ответ — тот же отчёт 5, блок настроек — отчёт 8 (519 байт). Здесь — только чтение.
+SW_IDS = {("258a", "002f"): "receiver", ("258a", "002e"): "cable"}
+SW_CMD_IDENT, SW_CMD_LINK, SW_CMD_BATTERY, SW_CMD_BANK = 0x01, 0x80, 0x90, 0x21
+
+
+def _ioc_rw(nr, size):
+    return (3 << 30) | (size << 16) | (ord("H") << 8) | nr  # _IOC(_IOC_READ|_IOC_WRITE, 'H', nr, size)
+
+
+def sw_hidraw():
+    """hidraw-узел vendor-интерфейса мыши SinoWealth: (путь, "receiver"|"cable") или None."""
+    for h in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        m = re.search(r"0003:([0-9A-F]{4}):([0-9A-F]{4})", os.path.realpath(f"{h}/device"))
+        kind = SW_IDS.get((m.group(1).lower(), m.group(2).lower())) if m else None
+        if not kind:
+            continue
+        try:
+            with open(f"{h}/device/report_descriptor", "rb") as f:
+                desc = f.read()
+        except OSError:
+            continue
+        if b"\x85\x05" in desc and b"\x85\x08" in desc and b"\x06\x00\xff" in desc:  # отчёты 5 и 8 на vendor-странице
+            return "/dev/" + os.path.basename(h), kind
+    return None
+
+
+def _sw_query(fd, cmd, reply_id=5, length=8):
+    import fcntl
+    req = bytearray([5, cmd] + [0] * 6)
+    fcntl.ioctl(fd, _ioc_rw(0x06, len(req)), req)          # HIDIOCSFEATURE: выбрать, что читать
+    time.sleep(0.06)                                        # прошивке нужно время (как у родной программы)
+    out = bytearray(length)
+    out[0] = reply_id
+    fcntl.ioctl(fd, _ioc_rw(0x07, length), out)             # HIDIOCGFEATURE: ответ
+    return bytes(out)
+
+
+def sw_mouse_status(raw=False):
+    """Состояние мыши SinoWealth: прошивка, связь, заряд (и сырой блок настроек при raw). Только чтение."""
+    dev = sw_hidraw()
+    if not dev:
+        return None
+    path, kind = dev
+    st = {"path": path, "kind": kind, "firmware": "", "linked": None, "battery": None, "charging": None, "error": ""}
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except PermissionError:
+        st["error"] = "permission"  # нужно правило udev (uaccess) — см. README
+        return st
+    except OSError as e:
+        st["error"] = str(e)
+        return st
+    try:
+        r = _sw_query(fd, SW_CMD_IDENT)
+        if r[1] == SW_CMD_IDENT:
+            st["firmware"] = bytes(b for b in r[2:6] if 32 <= b < 127).decode()
+        if kind == "receiver":
+            r = _sw_query(fd, SW_CMD_LINK)
+            st["linked"] = r[1] == SW_CMD_LINK and r[2] == 1
+        if st["linked"] is not False:
+            r = _sw_query(fd, SW_CMD_BATTERY)
+            if r[1] == SW_CMD_BATTERY:
+                if r[2] == 0x11:                   # от батареи: второй байт — процент
+                    st["battery"] = r[3] if r[3] <= 100 else None
+                    st["charging"] = False
+                elif r[2] == 0x10:                 # по кабелю: 1 — заряжается, 2 — заряжена
+                    st["charging"] = r[3] == 1
+                    st["battery"] = 100 if r[3] == 2 else None
+        if raw and kind == "receiver" and st["linked"]:
+            st["bank"] = _sw_query(fd, SW_CMD_BANK, 8, 520).hex(" ")
+    except OSError as e:
+        st["error"] = str(e)
+    finally:
+        os.close(fd)
+    return st
+
+
+def sw_mouse_cached():
+    """Заряд мыши не чаще раза в минуту — опрос будит радиоканал и тратит её батарею."""
+    return ttl_cache("sw_mouse", 60, sw_mouse_status) if not IS_WIN else None
+
+
 def hw_signature():
     """Дешёвая (~1 мс) подпись подключённого: USB-устройства, мониторы, сеть, питание. Меняется — нужен опрос."""
     parts = []
@@ -6796,11 +6880,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     load_plugins()
     extra = {k: v for m in PLUGINS for k, v in getattr(m, "CLI", {}).items()}
-    ap.add_argument("mode", nargs="?", default="app", choices=["app", "tray", "gui", "tui", "calibrate", "dump", "json", "make-profile", "report", "waybar", *extra])
+    ap.add_argument("mode", nargs="?", default="app", choices=["app", "tray", "gui", "tui", "calibrate", "dump", "json", "make-profile", "report", "waybar", "mouse", *extra])
     ap.add_argument("--lang", choices=LANGS)
     a = ap.parse_args()
     LANG = detect_lang(load_config(), a.lang)
-    {"tui": tui, "calibrate": calibrate, "dump": dump, "json": dump_json, "make-profile": make_profile, "report": make_report, "waybar": waybar, **extra}.get(a.mode, lambda: qt_app(a.mode))()
+    {"tui": tui, "calibrate": calibrate, "dump": dump, "json": dump_json, "make-profile": make_profile, "report": make_report, "waybar": waybar,
+     "mouse": lambda: print(json.dumps(sw_mouse_status(raw=True), ensure_ascii=False, indent=2)), **extra}.get(a.mode, lambda: qt_app(a.mode))()
 
 
 if __name__ == "__main__":
