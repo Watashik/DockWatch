@@ -1,0 +1,127 @@
+{
+  "id": "lenovo-thinkpad-e14-gen6",
+  "name": "Lenovo ThinkPad E14 Gen 6",
+  "match": {
+    "dmi": [
+      "ThinkPad E14 Gen 6"
+    ]
+  },
+  "theme": "thinkpad",
+  "brand": "ThinkPad",
+  "footer": "ThinkPad E14 Gen 6",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://www.xda-developers.com/lenovo-thinkpad-e14-gen-6-review/",
+    "https://www.notebookcheck.net/Lenovo-ThinkPad-E14-G6-laptop-review-Fixes-lots-of-problems-on-the-E14-G5.927075.0.html"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.45,
+      "height": 62,
+      "title": {
+        "uk": "ThinkPad E14 Gen 6 · лівий бік",
+        "ru": "ThinkPad E14 Gen 6 · левый бок",
+        "en": "ThinkPad E14 Gen 6 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.55,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      },
+      "vents": [
+        0.55,
+        0.96
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_usbc",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.1,
+      "mark": "⚡",
+      "label": "USB-C ⚡",
+      "role": "power"
+    },
+    {
+      "id": "l_tb",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.25,
+      "mark": "TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.42,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.6,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.8,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.2,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "r_eth",
+      "kind": "rj45",
+      "g": "right",
+      "x": 0.42,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.66,
+      "mark": "🔒",
+      "label": ""
+    }
+  ],
+  "top": {
+    "size": [
+      313,
+      219
+    ],
+    "color": "#2a2b2f",
+    "trackpoint": true,
+    "buttons": true
+  }
+}

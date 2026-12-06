@@ -3912,6 +3912,8 @@ def qt_app(mode):
                 qq.restore()
 
             body_c = QColor(BODY).lighter(165) if BGC.lightness() < 100 else QColor(BODY)  # тёмный корпус на тёмном фоне — чуть светлее
+            if top.get("color"):  # цвет корпуса модели из профиля (серебристый алюминий, белый, синий…)
+                body_c = QColor(top["color"])
             now_ = time.monotonic()
             mk_ = self.s.get("media") or {}
             deck_sig = ("deck", THEME["name"], lap.get("id"), mk_.get("kbd"), frozenset(self.kb_down),
