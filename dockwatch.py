@@ -3453,6 +3453,8 @@ def qt_app(mode):
             """normal | top | 3d — с запоминанием в настройках."""
             was3d = self.view3d
             self.topview, self.view3d = v == "top", v == "3d"
+            if was3d and not self.view3d:
+                self.release_caches()
             self.kb_down.clear()
             if self.editing and v != "normal":
                 toggle_edit(False)
@@ -3478,7 +3480,14 @@ def qt_app(mode):
             c_["v3"] = {k_: round(self.v3[k_], 1) for k_ in ("yaw", "pitch", "zoom", "lid_t")}
             save_config(c_)
 
+        def release_caches(self):
+            """Отдать память картинок 3D (текстуры до 64 МБ, обои): окно спрятано или ушли из 3D — нарисуются заново."""
+            self.__dict__["texcache"] = None
+            self.__dict__["texbytes"] = 0
+            self.__dict__["wp_key"] = self.__dict__["wp_img"] = None
+
         def hideEvent(self, e):
+            self.release_caches()
             self.save_view()
             super().hideEvent(e)
 
