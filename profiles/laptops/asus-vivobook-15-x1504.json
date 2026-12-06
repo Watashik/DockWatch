@@ -1,0 +1,119 @@
+{
+  "id": "asus-vivobook-15-x1504",
+  "name": "ASUS Vivobook 15 (X1504)",
+  "match": {
+    "dmi": [
+      "X1504"
+    ]
+  },
+  "theme": "asus",
+  "brand": "VivoBook",
+  "footer": "ASUS Vivobook 15",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://laptopmedia.com/gb/review/asus-vivobook-15-f1504-x1504-review-capable-daily-driver-with-some-trade-offs/",
+    "https://www.notebookcheck.net/Asus-VivoBook-15X-OLED-M3504-Laptop-Review-Capable-daily-driver-with-AMD-Ryzen-Barcelo-R-and-OLED.717980.0.html"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.4,
+      "height": 62,
+      "title": {
+        "uk": "ASUS Vivobook 15 · лівий бік",
+        "ru": "ASUS Vivobook 15 · левый бок",
+        "en": "ASUS Vivobook 15 · left side"
+      },
+      "vents": [
+        0.55,
+        0.96
+      ]
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.6,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_usb2",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.32,
+      "mark": "2.0",
+      "label": "USB 2.0"
+    },
+    {
+      "id": "r_audio",
+      "kind": "audio",
+      "g": "right",
+      "x": 0.1,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usbc",
+      "kind": "usbc",
+      "g": "right",
+      "x": 0.24,
+      "mark": "⇆",
+      "label": "USB-C"
+    },
+    {
+      "id": "r_usb1",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.37,
+      "mark": "SS",
+      "label": "USB 1"
+    },
+    {
+      "id": "r_usb2",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.5,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "r_hdmi",
+      "kind": "hdmi",
+      "g": "right",
+      "x": 0.64,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "r_dc",
+      "kind": "dc",
+      "g": "right",
+      "x": 0.82,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    }
+  ],
+  "top": {
+    "size": [
+      360,
+      233
+    ],
+    "color": "#c3c6cb",
+    "keyboard": {
+      "layout": "numpad"
+    }
+  }
+}

@@ -234,6 +234,10 @@ class Detect(unittest.TestCase):
         (("", "HP EliteBook 840 14 inch G11 Notebook PC"), "hp-elitebook-840-g11"),
         (("", "HP EliteBook 840 14 inch G10 Notebook PC"), None),
         (("A6", "Laptop 13 (AMD Ryzen 7040Series)"), "framework-laptop-13"),
+        (("1.0", "ASUS Vivobook 15 X1504VA_X1504VA"), "asus-vivobook-15-x1504"),
+        (("V1.11", "Aspire A515-58M"), "acer-aspire-5-a515-58"),
+        (("IdeaPad Slim 3 15IAH8", "83ER"), "lenovo-ideapad-slim-3-15-2023"),
+        (("IdeaPad Gaming 3 15ACH6", "82K2"), "lenovo-ideapad-gaming-3-15ach6"),
     ]
 
     def test_dmi_matching(self):
