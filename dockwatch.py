@@ -193,6 +193,8 @@ TR = {
     "s_scale": {"uk": "Масштаб", "ru": "Масштаб", "en": "Scale"},
     "s_sound": {"uk": "Звук при підключенні", "ru": "Звук при подключении", "en": "Sound on plug/unplug"},
     "s_anim": {"uk": "Анімації", "ru": "Анимации", "en": "Animations"},
+    "s_periph3d": {"uk": "Периферія в 3D (клавіатура, миша, навушники)", "ru": "Периферия в 3D (клавиатура, мышь, наушники)",
+                   "en": "Peripherals in 3D (keyboard, mouse, headphones)"},
     "s_idle_poll": {"uk": "Опитування у фоні", "ru": "Опрос в фоне", "en": "Background polling"},
     "s_idle_poll_hint": {"uk": "коли вікно сховане в трей; підключення помітні одразу в будь-якому разі",
                          "ru": "когда окно спрятано в трей; подключения заметны сразу в любом случае",
@@ -4395,6 +4397,8 @@ def qt_app(mode):
             jack = next((pt for pt in ports.values() if pt.get("role") == "jack" and pt["items"]), None)
             if jack:
                 per.append(("headset", tr("headphones").split(" ", 1)[-1], None))
+            if not load_config().get("periph3d", True):  # настройка: модель без периферии вокруг
+                per = []
             for kd, name_, bat_ in per:
                 if kd in seen_k:
                     continue
@@ -5800,7 +5804,8 @@ def qt_app(mode):
         idle.setCurrentIndex(max(0, [1, 3, 5, 10].index(cfg.get("idle_poll", 3)) if cfg.get("idle_poll", 3) in (1, 3, 5, 10) else 1))
         idle.setToolTip(tr("s_idle_poll_hint")); form.addRow(tr("s_idle_poll"), idle)
         checks = {}
-        opts = [("show_stats", "m_stats"), ("hide_dock", "m_hidedock"), ("sound", "s_sound"), ("animations", "s_anim"),
+        cfg.setdefault("periph3d", True)
+        opts = [("show_stats", "m_stats"), ("hide_dock", "m_hidedock"), ("sound", "s_sound"), ("animations", "s_anim"), ("periph3d", "s_periph3d"),
                 ("follow_system", "s_follow"), ("plug_anim", "s_plug")]
         if lid_dot_writable():
             opts += [("lid_blink", "m_lid"), ("lid_on", "m_lid_on")]

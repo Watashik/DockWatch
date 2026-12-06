@@ -198,6 +198,10 @@ Only the ThinkPad L14 + 40AJ pair is verified on real hardware (`"verified": tru
 
 Docks are detected by the VID:PID of their internal USB hubs, laptops by DMI; both can be chosen manually in the menu.
 
+All laptops in the database, as the 3D view draws them (body colour, keyboard, ports on their sides):
+
+![Laptops in the database](docs/laptops.png)
+
 ### Adding your dock or laptop
 Profiles are plain JSON — copy an existing one:
 - `match` — detection: `usb_hubs` (VID:PID of the dock's hubs, see `lsusb`) or `dmi` (substring of `/sys/class/dmi/id/product_version`).
