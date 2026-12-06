@@ -18,3 +18,61 @@ jobs:
           python dockwatch.py json > /dev/null
       - name: Unit tests
         run: python -m unittest discover -v tests
+      - name: Render benchmark + broken-frame recovery (offscreen Qt)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          DOCKWATCH_BENCH: "1"
+          DOCKWATCH_BENCH_FAULT: "1"
+          DOCKWATCH_BENCH_FRAMES: "10"
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 > /dev/null
+          pip install -q PySide6
+          mkdir -p ~/.config/dockwatch  # ноутбук с 3D-моделью (виртуалка CI определяется как ПК, а у ПК нет 3D)
+          echo '{"laptop_choice": "lenovo-thinkpad-l14-gen1", "setup_done": true}' > ~/.config/dockwatch/config.json
+          timeout 300 python dockwatch.py gui 2>&1 | tee bench.txt
+          grep -q "bench 3d" bench.txt || { echo "::error title=bench::3D view did not render after a failed frame"; exit 1; }
+          echo "::notice title=bench::$(grep bench bench.txt | tr '\n' ' ')"
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Text modes on real Windows
+        run: |
+          python tools/ci_annotate.py dockwatch.py dump --lang en
+          python tools/ci_annotate.py dockwatch.py json
+      - name: Snapshot timing
+        if: always()
+        run: python tools/ci_annotate.py tools/ci_timing.py
+      - name: Unit tests
+        if: always()
+        run: python tools/ci_annotate.py -m unittest discover tests
+      - name: Window screenshot (offscreen)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          DOCKWATCH_SCREENSHOT: win-screenshot.png
+        run: |
+          pip install -q pyside6
+          python tools/ci_annotate.py dockwatch.py gui
+      - name: Build DockWatch.exe and launch it
+        shell: pwsh
+        run: |
+          powershell -File packaging/windows/build-exe.ps1
+          $env:QT_QPA_PLATFORM = "offscreen"; $env:DOCKWATCH_SCREENSHOT = "$PWD\exe-shot.png"
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process dist\DockWatch\DockWatch.exe -ArgumentList gui -PassThru
+          while (-not (Test-Path exe-shot.png) -and $sw.ElapsedMilliseconds -lt 90000) { Start-Sleep -Milliseconds 100 }
+          $ms = $sw.ElapsedMilliseconds
+          if (-not $p.WaitForExit(30000)) { $p.Kill() }
+          if (Test-Path exe-shot.png) { echo "::notice title=exe::DockWatch.exe ok: window drawn after $ms ms (incl. 0.4 s screenshot delay), zip $([math]::Round((Get-Item DockWatch-windows.zip).Length/1MB)) MB" }
+          else { echo "::error title=exe::DockWatch.exe produced no screenshot (exit $($p.ExitCode))"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-build
+          path: |
+            win-screenshot.png
+            exe-shot.png
+            DockWatch-windows.zip

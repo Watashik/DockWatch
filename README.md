@@ -33,7 +33,19 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   and scale from KDE / Hyprland / wlroots / X11).
 - **Slow USB warning**: a USB 3 device that only got USB 2 speed (USB 2 port, bad cable or adapter) is marked ⚠.
 - **Alerts** (Settings → *Notifications*: turn all notifications off — also from the tray menu — or choose which ones you get, incl. plug/unplug): running hot (threshold in Settings), charger connected but the battery is
-  draining (weak adapter or cable), battery low, slow USB, laptop docked but the dock has no power.
+  draining (weak adapter or cable), battery low, slow USB, laptop docked but the dock has no power, a device that keeps
+  dropping out (3+ times in 2 minutes: bad cable, loose port, not enough power), an unpowered USB hub asking for more current
+  than the port gives (500 mA USB 2 / 900 mA USB 3).
+- **Desktop PCs**: detected by the chassis type — the window shows the motherboard's rear panel, the case front panel and
+  the graphics card's outputs (known cards by PCI ID, otherwise DVI + HDMI + DP); monitors on the motherboard and on the card
+  are told apart. On Linux the USB ports are placed on the rear/front panel and bound using the firmware's port locations
+  (ACPI), no calibration. Profile example: `profiles/laptops/ecs-h61h2-m2.json` (`"desktop": true`).
+- **Light on resources**: hardware is polled in a background thread; PipeWire/PulseAudio state is cached until `pactl subscribe`
+  reports a change, slow sensors are read every 2 s. While the window is hidden in the tray the full poll runs every 3 s
+  (Settings → *Background polling*) and a ~1 ms watcher wakes it immediately when something is plugged in. The 3D view stops
+  its idle rotation when the window is minimized or not focused.
+- **Keyboard**: `1` `2` `3` — normal / top / 3D view, `X` — x-ray, `Esc` — back, `Ctrl+,` settings, `Ctrl+D` connected devices,
+  `Ctrl+E` events, `Ctrl+S` save a picture, `F5` refresh now (any keyboard layout).
 - Header: camera and microphones state (in use by which app, muted), F1/F4 mute LEDs, sound volume,
   battery level, wear and cycles, power profile, Wi‑Fi network, connected Bluetooth devices with battery.
 - Temperatures (CPU/GPU/SSD, NVIDIA via `nvidia-smi`) and fan RPM under the vent grille, which glows as the laptop heats up;
@@ -86,6 +98,10 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   builder, and menu → *Send this laptop's layout to the database* uploads the (automatic or your) layout as a GitHub issue.
 - Right-click a drive: **Test speed** (real write/read MB/s, bypassing the cache). Menu → **Safely remove everything** before
   undocking. Right-click a monitor port: **brightness** over DDC/CI (needs `ddcutil` and access to `/dev/i2c-*`).
+- **Wireless SinoWealth mice** (HATOR, Redragon and other `258a:002f` receivers): battery, charging, current DPI and polling rate
+  next to the receiver and in the 3D label, low-battery alert (read-only for now). Needs access to the receiver's hidraw node once:
+  `printf '%s\n' 'KERNEL=="hidraw*", ATTRS{idVendor}=="258a", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules`
+  then `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw`. `dockwatch mouse` prints the raw state.
 - Top view shows connected **Bluetooth devices** (headphones, mouse, keyboard, gamepad, phone) with their battery.
 
 ## Views
@@ -109,6 +125,14 @@ git clone https://github.com/Watashik/DockWatch && cd DockWatch
 sudo ./install-root.sh     # optional: allow blinking the ThinkPad lid dot
 ```
 Arch/CachyOS: an AUR `PKGBUILD` is in `packaging/aur/`.
+
+**Windows 10/11 (preview):** download `DockWatch.exe` from the latest release (one file, no Python needed) or run
+`pip install pyside6` and `python dockwatch.py`. Build it yourself with `powershell -File packaging/windows/build-exe.ps1`.
+On Windows the data come from WMI, WinAPI and the registry without admin rights: USB devices with their port location
+(bound with one click, “Where did you plug it in?”), battery and charge, monitors (HDMI/DP/VGA, name), Ethernet, Wi‑Fi,
+which apps use the camera/microphone, CPU/RAM/disk for the x-ray, NVIDIA temperature, light/dark theme, wallpaper,
+autostart. Not yet on Windows: fan/CPU temperatures without admin rights, keyboard backlight and status LEDs, safe removal,
+dock detection by hubs, USB speeds.
 
 Packages: every release on GitHub has a `.deb` (Debian 13+, Ubuntu 24.04+) and an `.rpm` (Fedora 40+);
 build them yourself with `sh packaging/debian/build-deb.sh` or `sh packaging/fedora/build-rpm.sh`.
@@ -141,7 +165,9 @@ NetworkManager, bluez-utils, power-profiles-daemon. Only `/sys` and these user-l
 | Laptop | Lenovo IdeaPad Gaming 3 15ACH6 | `profiles/laptops/lenovo-ideapad-gaming-3-15ach6.json` |
 | Laptop | HP EliteBook Folio 1040 G3 | `profiles/laptops/hp-elitebook-folio-1040-g3.json` |
 | Laptop | Acer Nitro V 15 (ANV15-51) | `profiles/laptops/acer-nitro-v15-anv15-51.json` |
+| Desktop | ECS H61H2-M2 (motherboard) | `profiles/laptops/ecs-h61h2-m2.json` |
 | Laptop | anything else | auto layout (see *Any laptop* above) |
+| Desktop | anything else | auto desktop layout (see *Desktop PCs* above) |
 
 Only the ThinkPad L14 + 40AJ pair is verified on real hardware (`"verified": true`); for every other profile the window shows a compatibility warning next to its title until you calibrate it; the other laptops are laid out from photos and need
 `dockwatch calibrate` once. Docks also warn when they do not fit the chosen laptop: side docks list their `connector` and compatible `laptops` (laptop profiles declare `dock_connector`), USB-C docks need a laptop with USB-C. *Draft* profiles are made from spec sheets and not verified on real hardware; they are only selectable manually in the menu until someone confirms them.
@@ -170,7 +196,13 @@ Drop a `*.py` into `~/.local/share/dockwatch/plugins/`. A plugin may define `TR`
 `on_start(ctx)`, `on_tick(state, events, ctx)` and `menu(add, ctx)`; the DockWatch module is available as `dw`.
 
 ## Config
-`~/.config/dockwatch/config.json` — port bindings, custom labels, language, chosen profiles, options.
+`~/.config/dockwatch/config.json` — port bindings, custom labels, language, chosen profiles, options. It is written
+atomically; if it ever gets damaged (e.g. power loss), DockWatch keeps a copy as `config.json.broken-<date>` instead of
+silently starting over.
+
+For developers: `DOCKWATCH_BENCH=1 dockwatch gui` prints the frame time of every view (`DOCKWATCH_BENCH_SAVE=<dir>` saves
+the frames, `DOCKWATCH_BENCH_FAULT=1` checks that a broken frame does not break the window); `DOCKWATCH_PERF=1` logs paint
+and poll times to `/tmp/dockwatch-perf.log`.
 
 ## Logos
 `assets/` may contain `thinkpad.png`, `lenovo.png`, `ibm.png` for the header/footer. They are trademarks of their owners

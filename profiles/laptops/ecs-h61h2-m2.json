@@ -1,0 +1,200 @@
+{
+  "id": "ecs-h61h2-m2",
+  "name": "ECS H61H2-M2",
+  "desktop": true,
+  "brand": "ECS",
+  "theme": "generic",
+  "footer": "ECS H61H2-M2 · Intel H61",
+  "match": {
+    "dmi": [
+      "H61H2-M2"
+    ]
+  },
+  "source": "https://www.ecs.com.tw/en/Product/Motherboard/H61H2-M2_V1.0/specification",
+  "note": "Rear I/O from the ECS spec sheet: PS/2, VGA, DVI-D, HDMI (optional), 4x USB 2.0, LAN, 3 audio jacks. Two USB 2.0 headers go to the case front panel.",
+  "groups": [
+    {
+      "id": "rear",
+      "row": 1,
+      "w": 0.68,
+      "height": 62,
+      "title": {
+        "uk": "ECS H61H2-M2 · задня панель",
+        "ru": "ECS H61H2-M2 · задняя панель",
+        "en": "ECS H61H2-M2 · rear panel"
+      }
+    },
+    {
+      "id": "front",
+      "row": 2,
+      "w": 0.45,
+      "height": 62,
+      "title": {
+        "uk": "передня панель корпусу",
+        "ru": "передняя панель корпуса",
+        "en": "case front panel"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "ps2",
+      "g": "rear",
+      "x": 0.05,
+      "kind": "ps2",
+      "label": "PS/2",
+      "mark": "PS/2"
+    },
+    {
+      "id": "mb_vga",
+      "g": "rear",
+      "x": 0.15,
+      "kind": "vga",
+      "label": "VGA",
+      "mark": "VGA",
+      "video": true,
+      "drm": [
+        "MB-VGA-1"
+      ]
+    },
+    {
+      "id": "mb_dvi",
+      "g": "rear",
+      "x": 0.28,
+      "kind": "dvi",
+      "label": "DVI",
+      "mark": "DVI",
+      "video": true,
+      "drm": [
+        "MB-DVI-1",
+        "MB-DVI-D-1"
+      ]
+    },
+    {
+      "id": "mb_hdmi",
+      "g": "rear",
+      "x": 0.39,
+      "kind": "hdmi",
+      "label": "HDMI",
+      "mark": "HDMI",
+      "video": true,
+      "drm": [
+        "MB-HDMI-A-1"
+      ]
+    },
+    {
+      "id": "usb1",
+      "g": "rear",
+      "x": 0.48,
+      "kind": "usb",
+      "label": "USB 1",
+      "mark": "2.0"
+    },
+    {
+      "id": "usb2",
+      "g": "rear",
+      "x": 0.56,
+      "kind": "usb",
+      "label": "USB 2",
+      "mark": "2.0"
+    },
+    {
+      "id": "eth",
+      "g": "rear",
+      "x": 0.645,
+      "kind": "rj45",
+      "label": "LAN",
+      "mark": "⊞",
+      "role": "eth"
+    },
+    {
+      "id": "usb3",
+      "g": "rear",
+      "x": 0.73,
+      "kind": "usb",
+      "label": "USB 3",
+      "mark": "2.0"
+    },
+    {
+      "id": "usb4",
+      "g": "rear",
+      "x": 0.81,
+      "kind": "usb",
+      "label": "USB 4",
+      "mark": "2.0"
+    },
+    {
+      "id": "a_in",
+      "g": "rear",
+      "x": 0.88,
+      "kind": "audio",
+      "label": "Line In",
+      "mark": "IN",
+      "color": "#4a90e2"
+    },
+    {
+      "id": "a_out",
+      "g": "rear",
+      "x": 0.925,
+      "kind": "audio",
+      "label": "Line Out",
+      "mark": "OUT",
+      "role": "jack",
+      "color": "#5cb85c"
+    },
+    {
+      "id": "a_mic",
+      "g": "rear",
+      "x": 0.97,
+      "kind": "audio",
+      "label": "Mic",
+      "mark": "MIC",
+      "color": "#e87fb0"
+    },
+    {
+      "id": "f_usb1",
+      "g": "front",
+      "x": 0.1,
+      "kind": "usb",
+      "label": "USB F1",
+      "mark": "2.0"
+    },
+    {
+      "id": "f_hp",
+      "g": "front",
+      "x": 0.3,
+      "kind": "audio",
+      "label": "🎧",
+      "mark": "🎧",
+      "color": "#8bc34a"
+    },
+    {
+      "id": "f_mic",
+      "g": "front",
+      "x": 0.47,
+      "kind": "audio",
+      "label": "🎤",
+      "mark": "🎤",
+      "color": "#e87fb0"
+    },
+    {
+      "id": "f_usb2",
+      "g": "front",
+      "x": 0.66,
+      "kind": "usb",
+      "label": "USB F2",
+      "mark": "2.0"
+    },
+    {
+      "id": "f_1394",
+      "g": "front",
+      "x": 0.88,
+      "kind": "firewire",
+      "label": "FireWire",
+      "mark": "1394"
+    }
+  ],
+  "usb": {
+    "lap:4-2": "f_usb1"
+  }
+}

@@ -5,7 +5,7 @@ import json
 import os
 import sys
 
-KINDS = {"usb", "usbc", "hdmi", "dp", "vga", "rj45", "audio", "dc", "card", "dockport", "barrel", "sidedock", "smartcard", "sim", "lock", "sdslot", "barrel_led", "barrel_dot", "led", "minidp", "microhdmi"}
+KINDS = {"usb", "usbc", "hdmi", "dp", "vga", "rj45", "audio", "dc", "card", "dockport", "barrel", "sidedock", "smartcard", "sim", "lock", "sdslot", "barrel_led", "barrel_dot", "led", "minidp", "microhdmi", "dvi", "ps2", "firewire"}
 ROLES = {"power", "eth", "dock", "card", "jack", "usb_audio"}
 root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "profiles")
 errors = 0

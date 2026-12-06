@@ -22,11 +22,47 @@ import random
 import re
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 REPO = "Watashik/DockWatch"
+IS_WIN = sys.platform == "win32"
+WIN_FAST = {"on": False}  # Windows: первый снимок без медленных запросов (окно открывается сразу)
+if IS_WIN:  # Windows по умолчанию читает/пишет текст в cp1252 — у нас везде UTF-8 (профили, конфиг, вывод)
+    import builtins as _bi
+    _open0 = _bi.open
+
+    def _open_utf8(file, mode="r", *a, **kw):
+        if "b" not in mode and "encoding" not in kw and not (len(a) >= 2 and a[1]):
+            kw["encoding"] = "utf-8"
+        return _open0(file, mode, *a, **kw)
+    _bi.open = _open_utf8
+    for _st in (sys.stdout, sys.stderr):
+        try:
+            _st.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
+def user_tag():
+    """Уникальный суффикс пользователя для сокетов/временных файлов (os.getuid есть только в Unix)."""
+    if hasattr(os, "getuid"):
+        return str(os.getuid())
+    import getpass
+    return re.sub(r"\W", "_", getpass.getuser())
+
+
+def open_path(target):
+    """Открыть файл/папку/ссылку системной программой."""
+    try:
+        if IS_WIN:
+            os.startfile(target)  # noqa: S606 — штатный способ Windows
+        else:
+            open_path(target)
+    except OSError:
+        pass
 PROFILES = os.path.join(HERE, "profiles")
 CONFIG_DIR = os.path.expanduser("~/.config/dockwatch")
 CONFIG = os.path.join(CONFIG_DIR, "config.json")
@@ -54,6 +90,7 @@ TR = {
     "no_edid": {"uk": "без EDID", "ru": "без EDID", "en": "no EDID"},
     "in_dock": {"uk": "🔗 ноутбук стоїть у доці", "ru": "🔗 ноутбук стоит в доке", "en": "🔗 laptop is docked"},
     "eth_item": {"uk": "🌐 {s} Мбіт/с · ↓{rx} ↑{tx}", "ru": "🌐 {s} Мбит/с · ↓{rx} ↑{tx}", "en": "🌐 {s} Mbit/s · ↓{rx} ↑{tx}"},
+    "ac_only": {"uk": "живлення від мережі (без батареї)", "ru": "питание от сети (без батареи)", "en": "mains power (no battery)"},
     "bat_item": {"uk": "⚡ батарея {p}% · {st} · {w} Вт", "ru": "⚡ батарея {p}% · {st} · {w} Вт", "en": "⚡ battery {p}% · {st} · {w} W"},
     "bat_head": {"uk": "🔋 {p}% · {st}", "ru": "🔋 {p}% · {st}", "en": "🔋 {p}% · {st}"},
     "W": {"uk": "Вт", "ru": "Вт", "en": "W"},
@@ -155,6 +192,11 @@ TR = {
     "s_scale": {"uk": "Масштаб", "ru": "Масштаб", "en": "Scale"},
     "s_sound": {"uk": "Звук при підключенні", "ru": "Звук при подключении", "en": "Sound on plug/unplug"},
     "s_anim": {"uk": "Анімації", "ru": "Анимации", "en": "Animations"},
+    "s_idle_poll": {"uk": "Опитування у фоні", "ru": "Опрос в фоне", "en": "Background polling"},
+    "s_idle_poll_hint": {"uk": "коли вікно сховане в трей; підключення помітні одразу в будь-якому разі",
+                         "ru": "когда окно спрятано в трей; подключения заметны сразу в любом случае",
+                         "en": "while the window is hidden in the tray; plugging in is noticed instantly anyway"},
+    "s_every_s": {"uk": "кожні {n} с", "ru": "каждые {n} с", "en": "every {n} s"},
     "s_port": {"uk": "Порт", "ru": "Порт", "en": "Port"},
     "s_name": {"uk": "Назва", "ru": "Название", "en": "Name"},
     "s_device": {"uk": "Пристрій", "ru": "Устройство", "en": "Device"},
@@ -232,6 +274,34 @@ TR = {
                  "en": "Charger connected but battery draining"},
     "n_battery": {"uk": "Низький заряд батареї", "ru": "Низкий заряд батареи", "en": "Low battery"},
     "n_slow_usb": {"uk": "Повільний USB (USB 3 як USB 2)", "ru": "Медленный USB (USB 3 как USB 2)", "en": "Slow USB (USB 3 at USB 2 speed)"},
+    "n_unstable": {"uk": "Нестабільне підключення (пристрій відпадає)", "ru": "Нестабильное подключение (устройство отваливается)",
+                   "en": "Unstable connection (device keeps dropping)"},
+    "al_unstable": {"uk": "⚠ {x} відпадає: {n}× за 2 хв — схоже на поганий кабель, розхитаний порт або брак живлення",
+                    "ru": "⚠ {x} отваливается: {n}× за 2 мин — похоже на плохой кабель, разболтанный порт или нехватку питания",
+                    "en": "⚠ {x} keeps dropping: {n}× in 2 min — likely a bad cable, a loose port or not enough power"},
+    "al_mouse_bat": {"uk": "🪫 {x}: заряд {p}% — час поставити на зарядку", "ru": "🪫 {x}: заряд {p}% — пора поставить на зарядку",
+                     "en": "🪫 {x}: battery {p}% — time to charge it"},
+    "hz": {"uk": "Гц", "ru": "Гц", "en": "Hz"},
+    "m_mouse": {"uk": "Миша…", "ru": "Мышь…", "en": "Mouse…"},
+    "mouse_none": {"uk": "Мишу не знайдено", "ru": "Мышь не найдена", "en": "No mouse found"},
+    "mouse_off": {"uk": "Миша вимкнена або спить — поворушіть нею", "ru": "Мышь выключена или спит — пошевелите ею",
+                  "en": "The mouse is off or asleep — move it"},
+    "mouse_perm": {"uk": "Немає доступу до приймача. Один раз виконайте (README → Wireless SinoWealth mice):\n"
+                         "printf '%s\\n' 'KERNEL==\"hidraw*\", ATTRS{idVendor}==\"258a\", TAG+=\"uaccess\"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules",
+                   "ru": "Нет доступа к приёмнику. Один раз выполните (README → Wireless SinoWealth mice):\n"
+                         "printf '%s\\n' 'KERNEL==\"hidraw*\", ATTRS{idVendor}==\"258a\", TAG+=\"uaccess\"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules",
+                   "en": "No access to the receiver. Run once (README → Wireless SinoWealth mice):\n"
+                         "printf '%s\\n' 'KERNEL==\"hidraw*\", ATTRS{idVendor}==\"258a\", TAG+=\"uaccess\"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules"},
+    "mouse_bat": {"uk": "Заряд", "ru": "Заряд", "en": "Battery"},
+    "mouse_fw": {"uk": "Прошивка", "ru": "Прошивка", "en": "Firmware"},
+    "mouse_poll": {"uk": "Частота опитування", "ru": "Частота опроса", "en": "Polling rate"},
+    "mouse_ro": {"uk": "Поки лише перегляд. Зміна DPI, частоти й підсвітки — після перевірки протоколу на цій моделі.",
+                 "ru": "Пока только просмотр. Изменение DPI, частоты и подсветки — после проверки протокола на этой модели.",
+                 "en": "View only for now. Changing DPI, polling and lighting comes after the protocol is verified on this model."},
+    "n_usb_power": {"uk": "USB-хаб без живлення перевантажений", "ru": "USB-хаб без питания перегружен", "en": "Unpowered USB hub overloaded"},
+    "al_hub": {"uk": "🔋 {x}: пристрої просять {n} мА, а порт дає лише {c} мА — можуть відпадати; потрібен хаб із блоком живлення",
+               "ru": "🔋 {x}: устройства просят {n} мА, а порт даёт только {c} мА — могут отваливаться; нужен хаб с блоком питания",
+               "en": "🔋 {x}: devices ask for {n} mA but the port gives only {c} mA — they may drop out; use a powered hub"},
     "n_dock": {"uk": "Док без живлення", "ru": "Док без питания", "en": "Dock without power"},
     "n_forgot": {"uk": "«Не забудьте флешку»", "ru": "«Не забудьте флешку»", "en": "“Don't forget your drive”"},
     "n_calibration": {"uk": "Калібрування завершено", "ru": "Калибровка завершена", "en": "Calibration finished"},
@@ -313,6 +383,10 @@ TR = {
     "b_left": {"uk": "лівий бік", "ru": "левый бок", "en": "left side"},
     "b_right": {"uk": "правий бік", "ru": "правый бок", "en": "right side"},
     "b_back": {"uk": "задня сторона", "ru": "задняя сторона", "en": "back"},
+    "desktop": {"uk": "стаціонарний ПК", "ru": "стационарный ПК", "en": "desktop PC"},
+    "b_rear": {"uk": "задня панель", "ru": "задняя панель", "en": "rear panel"},
+    "b_gpu": {"uk": "відеокарта", "ru": "видеокарта", "en": "graphics card"},
+    "b_fpanel": {"uk": "передня панель", "ru": "передняя панель", "en": "front panel"},
     "b_front": {"uk": "передня сторона", "ru": "передняя сторона", "en": "front"},
     "b_share": {"uk": "📤 Поділитися в базі", "ru": "📤 Поделиться в базу", "en": "📤 Share to the database"},
     "b_share_info": {"uk": "Відкриється сторінка GitHub із готовим описом вашого ноутбука — лишиться натиснути «Submit». "
@@ -388,6 +462,13 @@ TR = {
 LANG = "en"
 
 
+def dock_word(s):
+    """Подпись в шапке: в доке / не в доке; у стационарного ПК дока нет вообще."""
+    if s.get("desktop") and not s.get("docked"):
+        return tr("desktop")
+    return tr("docked") if s.get("docked") else tr("undocked")
+
+
 def tr(key, **kw):
     v = TR.get(key, {})
     s = v.get(LANG) or v.get("en") or key
@@ -420,14 +501,54 @@ def rd(path, default=""):
         return default
 
 
+_CFG_CACHE = {"key": None, "cfg": None}
+_CFG_LOCK = threading.Lock()
+
+
+def _cfg_key():
+    try:
+        st = os.stat(CONFIG)
+        return (st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        return None
+
+
 def load_config():
+    """Настройки. Файл читается только когда изменился (раньше — по нескольку раз за кадр отрисовки)."""
+    import copy
+    key = _cfg_key()
+    with _CFG_LOCK:
+        if key is not None and _CFG_CACHE["key"] == key:
+            return copy.deepcopy(_CFG_CACHE["cfg"])
+    cfg = _read_config()
+    with _CFG_LOCK:
+        if key is not None and key == _cfg_key():
+            _CFG_CACHE.update(key=key, cfg=copy.deepcopy(cfg))
+    return cfg
+
+
+def _read_config():
     cfg = {}
     for f in (CONFIG, OLD_CONFIG):
         try:
             with open(f) as fh:
                 cfg = json.load(fh)
+            if not isinstance(cfg, dict):
+                raise ValueError("config is not an object")
             break
-        except (OSError, ValueError):
+        except OSError:
+            continue
+        except ValueError:
+            # битый файл (пропало питание при записи и т.п.) — сохраняем копию, чтобы не затереть калибровку
+            try:
+                bak = f"{f}.broken-{time.strftime('%Y%m%d-%H%M%S')}"
+                if not glob.glob(f + ".broken-*") or os.path.getmtime(f) > max(os.path.getmtime(b) for b in glob.glob(f + ".broken-*")):
+                    import shutil
+                    shutil.copy2(f, bak)
+                    print(f"dockwatch: {f} is damaged, saved a copy to {bak}", file=sys.stderr)
+            except OSError:
+                pass
+            cfg = {}
             continue
     cfg.setdefault("usb", {})      # port key ("dock3.2", "lap:4-2") -> connector id
     cfg.setdefault("video", {})    # DRM connector ("DP-3") -> connector id
@@ -461,10 +582,13 @@ def save_config(cfg):
     tmp = CONFIG + ".tmp"
     with open(tmp, "w") as f:  # атомарно: читатель в другом потоке не увидит полупустой файл
         json.dump(cfg, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())  # при отключении питания не останется пустого/обрезанного файла
     os.replace(tmp, CONFIG)
+    with _CFG_LOCK:
+        _CFG_CACHE["key"] = None  # следующий load_config перечитает свежий файл
 
 
-import threading  # noqa: E402
 CONFIG_LOCK = threading.RLock()
 
 
@@ -517,8 +641,26 @@ def usb_devices():
             "speed": rd(f"{p}/speed"), "cls": rd(f"{p}/bDeviceClass"),
             "ifcls": rd(ifc[0]) if ifc else "", "removable": rd(f"{p}/removable"), "ifaces": ifaces,
             "serial": rd(f"{p}/serial"), "version": rd(f"{p}/version").strip(),
+            "ma": int(re.sub(r"\D", "", rd(f"{p}/bMaxPower")) or 0),            # заявленный максимум тока, мА
+            "selfpow": bool(int(rd(f"{p}/bmAttributes", "0") or "0", 16) & 0x40),  # своё питание (хаб с блоком)
         }
     return devs
+
+
+def hub_overload(devs):
+    """Пассивные хабы (без своего питания), на которые навешано больше, чем отдаёт порт: [(имя, мА, предел)]."""
+    out = []
+    for name, d in devs.items():
+        if d.get("cls") != "09" or d.get("selfpow") or "-" not in name or name.endswith("-0"):
+            continue
+        kids = [c for n_, c in devs.items() if n_.startswith(name + ".") and "." not in n_[len(name) + 1:]]
+        if not kids:
+            continue
+        cap = 900 if d.get("speed") in ("5000", "10000", "20000") else 500
+        load = sum(c.get("ma", 0) for c in kids)
+        if load > cap:
+            out.append((d.get("product") or "USB hub", load, cap))
+    return out
 
 
 def usb_slow(d):
@@ -541,9 +683,11 @@ def detect_profiles(cfg, devs):
             save_config(cfg)
         except OSError:
             pass
-    dmi = " ".join(rd(f"/sys/class/dmi/id/{k}") for k in ("product_version", "product_name", "product_family")).lower()
+    _d = dmi()
+    dmi_ = " ".join(_d.get(k, "") for k in ("product_version", "product_name", "product_family")).lower() + " " + \
+        dmi(("board_name",)).get("board_name", "").lower()
     laptop = next((p for p in load_profiles("laptops")
-                   if any(m.lower() in dmi for m in p.get("match", {}).get("dmi", []))), None)
+                   if any(m.lower() in dmi_ for m in p.get("match", {}).get("dmi", []))), None)
     return dock, laptop
 
 
@@ -567,27 +711,65 @@ BRANDS = [
 ]
 
 
-def dmi():
-    keys = ("sys_vendor", "product_family", "product_version", "product_name", "board_vendor")
+def dmi_read(keys=("sys_vendor", "product_family", "product_version", "product_name", "board_vendor")):
     return {k: rd(f"/sys/class/dmi/id/{k}") for k in keys}
 
 
-def brand_of(d=None):
-    d = d or dmi()
-    text = " ".join(d.values())
-    for kw, brand, theme in BRANDS:
-        if kw.lower() in text.lower():
-            return brand, theme
-    return (d.get("sys_vendor") or "Laptop").split()[0].title(), "generic"
+def dmi(keys=None):
+    return dmi_read(keys) if keys else dmi_read()
 
 
-def generic_profile():
-    """Автосхема для ноутбука без профиля: порты из того, что видит система (USB/USB-C с привязкой,
-    HDMI, LAN, аудио, кард-ридер, камера), разложенные по бокам. Основа для своего профиля (make-profile)."""
-    d = dmi()
-    brand, theme = brand_of(d)
-    model = d["product_version"] if d["product_version"] and d["product_version"].lower() not in ("none", "default string") else d["product_name"]
-    # физические USB-порты: USB 2 и USB 3 одного разъёма склеиваем через peer
+DESKTOP_CHASSIS = {"3", "4", "5", "6", "7", "13", "15", "16", "17", "23", "24", "35", "36"}  # desktop/tower/mini/AIO/server…
+
+
+def is_desktop(prof=None):
+    if prof is not None and "desktop" in prof:
+        return bool(prof["desktop"])
+    return (dmi(("chassis_type",)).get("chassis_type") or "").strip() in DESKTOP_CHASSIS
+
+
+def gpu_cards():
+    """Дискретные видеокарты: [{"id": "vvvv:dddd:ssss:ssss", "name": ...}] (по PCI)."""
+    out = []
+    for d in sorted(glob.glob("/sys/bus/pci/devices/*")):
+        if not rd(f"{d}/class").startswith("0x0300"):
+            continue
+        v = rd(f"{d}/vendor")[2:]
+        if v == "8086" or rd(f"{d}/boot_vga") == "1" and v != "10de":
+            continue
+        out.append({"id": ":".join(rd(f"{d}/{k}")[2:] for k in ("vendor", "device", "subsystem_vendor", "subsystem_device")),
+                    "name": {"10de": "NVIDIA", "1002": "AMD"}.get(v, "GPU")})
+    return out
+
+
+# известные видеокарты (PCI vendor:device:subvendor:subdevice) → название и выходы слева направо
+GPU_DB = {
+    "10de:1f0a:1043:879d": ("ASUS Phoenix GTX 1650 OC", ["dvi", "hdmi", "dp"]),
+}
+
+
+def gpu_group(cards=None):
+    """Блок «видеокарта» для ПК: выходы известной карты или типовой набор DVI + HDMI + DP."""
+    cards = gpu_cards() if cards is None else cards
+    if not cards:
+        return None, []
+    c = cards[0]
+    name, kinds = GPU_DB.get(c["id"].lower(), (c.get("name") or "GPU", ["dvi", "hdmi", "dp"]))
+    lab = {"dvi": "DVI", "hdmi": "HDMI", "dp": "DP", "vga": "VGA"}
+    conn = {"dvi": ("DVI", "DVI-D", "DVI-I"), "hdmi": ("HDMI-A",), "dp": ("DP",), "vga": ("VGA",)}  # имена Windows и Linux
+    cnt, ports = {}, []
+    for i, k in enumerate(kinds):
+        cnt[k] = cnt.get(k, 0) + 1
+        ports.append({"id": f"gpu_{k}{cnt[k]}", "kind": k, "label": lab[k] if kinds.count(k) == 1 else f"{lab[k]} {cnt[k]}",
+                      "mark": lab[k], "video": True, "drm": [f"{c_}-{cnt[k]}" for c_ in conn[k]], "g": "gpu",
+                      "x": round((i + 0.5) / len(kinds), 3)})
+    return {"id": "gpu", "row": 1, "w": 0.32, "height": 62,
+            "title": {lg: f"{name} · {TR['b_gpu'][lg]}" for lg in LANGS}}, ports
+
+
+def phys_usb_ports():
+    """Физические USB-разъёмы (Linux): USB 2 и USB 3 одного разъёма склеены через peer; panel — где он на корпусе
+    по данным прошивки (ACPI _PLD: left/right/front/back/top…, часто пусто)."""
     phys, seen = [], set()
     for hub in sorted(glob.glob("/sys/bus/usb/devices/usb[0-9]*")):
         bus = os.path.basename(hub)[3:]
@@ -606,6 +788,71 @@ def generic_profile():
             typec = os.path.exists(f"{pdir}/connector") or (peer and os.path.exists(
                 f"/sys/bus/usb/devices/usb{peer.split('-')[0]}/{peer.split('-')[0]}-0:1.0/usb{peer.split('-')[0]}-port{peer.split('-')[1]}/connector"))
             phys.append({"keys": [name] + ([peer] if peer else []), "panel": panel, "typec": bool(typec)})
+    return phys
+
+
+def generic_desktop():
+    """Автосхема ПК без профиля: задняя панель материнки (USB, LAN, аудио) и передняя панель."""
+    d = dmi(("sys_vendor", "product_name", "board_vendor", "board_name"))
+    board = d.get("board_name") or d.get("product_name") or "PC"
+    vendor = (d.get("board_vendor") or d.get("sys_vendor") or "").split()[0] if (d.get("board_vendor") or d.get("sys_vendor")) else ""
+    rear = [{"id": "eth", "kind": "rj45", "mark": "⊞", "label": "LAN", "role": "eth"}]
+    usb_map, front_usb = {}, None
+    phys = phys_usb_ports() if not IS_WIN else []
+    if any(p_["panel"] in ("front", "top", "back") for p_ in phys):
+        # прошивка говорит, где какой разъём — раскладываем и сразу привязываем, без калибровки
+        front_usb = []
+        n_r = n_f = 0
+        for p_ in phys:
+            fr = p_["panel"] in ("front", "top")
+            if fr:
+                n_f += 1
+                pid = f"f_usb{n_f}"
+                front_usb.append({"id": pid, "kind": "usbc" if p_["typec"] else "usb", "mark": "⇆" if p_["typec"] else "SS",
+                                  "label": ("USB-C F" if p_["typec"] else "USB F") + str(n_f)})
+            else:
+                n_r += 1
+                pid = f"usb{n_r}"
+                rear.append({"id": pid, "kind": "usbc" if p_["typec"] else "usb", "mark": "⇆" if p_["typec"] else "SS",
+                             "label": ("USB-C " if p_["typec"] else "USB ") + str(n_r)})
+            for k in p_["keys"]:
+                usb_map[f"lap:{k}"] = pid
+    else:
+        rear += [{"id": f"usb{i}", "kind": "usb", "mark": "SS", "label": f"USB {i}"} for i in range(1, 5)]
+    rear += [{"id": "a_in", "kind": "audio", "label": "Line In", "mark": "🎧", "color": "#4a90e2"},
+             {"id": "a_out", "kind": "audio", "label": "Line Out", "mark": "🎧", "role": "jack", "color": "#5cb85c"},
+             {"id": "a_mic", "kind": "audio", "label": "Mic", "mark": "🎤", "color": "#e87fb0"}]
+    if front_usb is None:
+        front_usb = [{"id": "f_usb1", "kind": "usb", "mark": "SS", "label": "USB F1"}, {"id": "f_usb2", "kind": "usb", "mark": "SS", "label": "USB F2"}]
+    front = front_usb + [{"id": "f_audio", "kind": "audio", "label": "🎧", "mark": "🎧"}, {"id": "f_mic", "kind": "audio", "label": "🎤", "mark": "🎤"}]
+    for g, lst in (("rear", rear), ("front", front)):
+        for i, p_ in enumerate(lst):
+            p_.update(g=g, x=round((i + 0.5) / len(lst), 3))
+    return {"id": "auto", "name": f"{vendor} {board}".strip(), "auto": True, "desktop": True, "theme": "generic",
+            "brand": vendor.upper() if len(vendor) <= 4 else vendor.title(), "footer": f"{vendor} {board}".strip(),
+            "match": {"dmi": [board]}, "note": "Auto-generated desktop: check against the motherboard manual.",
+            "groups": [{"id": "rear", "row": 1, "w": 0.68, "height": 62,
+                        "title": {lg: f"{board} · {TR['b_rear'][lg]}" for lg in LANGS}},
+                       {"id": "front", "row": 2, "w": 0.5, "height": 62, "title": TR["b_fpanel"]}],
+            "ports": rear + front, "usb": usb_map}
+
+
+def brand_of(d=None):
+    d = d or dmi()
+    text = " ".join(d.values())
+    for kw, brand, theme in BRANDS:
+        if kw.lower() in text.lower():
+            return brand, theme
+    return (d.get("sys_vendor") or "Laptop").split()[0].title(), "generic"
+
+
+def generic_profile():
+    """Автосхема для ноутбука без профиля: порты из того, что видит система (USB/USB-C с привязкой,
+    HDMI, LAN, аудио, кард-ридер, камера), разложенные по бокам. Основа для своего профиля (make-profile)."""
+    d = dmi()
+    brand, theme = brand_of(d)
+    model = d["product_version"] if d["product_version"] and d["product_version"].lower() not in ("none", "default string") else d["product_name"]
+    phys = phys_usb_ports()
     hdmi = [os.path.basename(c).split("-", 1)[1] for c in glob.glob("/sys/class/drm/card*-HDMI-A-*")]
     lan = any("/usb" not in os.path.realpath(f"{n}/device") for n in glob.glob("/sys/class/net/en*") if os.path.exists(f"{n}/device"))
     sd = bool(glob.glob("/sys/bus/pci/drivers/rtsx_pci/0000:*") or glob.glob("/sys/bus/pci/drivers/sdhci-pci/0000:*")
@@ -669,7 +916,7 @@ def select_profiles(cfg, devs):
     lc = cfg.get("laptop_choice", "auto")
     laptop = laptops.get(lc) if lc != "auto" else det_laptop
     if laptop is None and lc in ("auto", "generic"):
-        laptop = generic_profile()  # профиля нет — схема по тому, что видит система
+        laptop = generic_desktop() if is_desktop() else generic_profile()  # профиля нет — схема по тому, что видит система
     return dock, laptop
 
 
@@ -725,8 +972,13 @@ def dev_key(d):
 def usb_icon(d):
     if {"mode_mtp", "mode_adb", "mode_tether"} & set(phone_modes(d)):
         return "📱"
+    if (d["vid"], d["pid"]) == ("258a", "002f"):
+        return "🖱"  # приёмник мыши SinoWealth (у VID 258a в целом — клавиатуры)
     if d["vid"] in VENDOR_ICON:
         return VENDOR_ICON[d["vid"]]
+    protos = {(i[0], i[2]) for i in d.get("ifaces", [])}
+    if ("03", "02") in protos and ("03", "01") not in protos:
+        return "🖱"  # HID-мышь
     cls = d["cls"] if d["cls"] not in ("00", "ef") else d["ifcls"]
     return USB_CLASS.get(cls, "🔌")
 
@@ -856,7 +1108,11 @@ def mem_slots():
     if "v" not in _MEMSLOTS:
         out = []
         try:
-            txt = subprocess.run(["udevadm", "info", "-e"], capture_output=True, text=True, timeout=5).stdout
+            # свойства памяти висят на устройстве DMI — спрашиваем только его (4 мс вместо ~300 мс на всю базу)
+            txt = subprocess.run(["udevadm", "info", "-q", "property", "-p", "/devices/virtual/dmi/id"],
+                                 capture_output=True, text=True, timeout=5).stdout
+            if "MEMORY_DEVICE_" not in txt:
+                txt = subprocess.run(["udevadm", "info", "-e"], capture_output=True, text=True, timeout=5).stdout
             n = re.search(r"MEMORY_ARRAY_NUM_DEVICES=(\d+)", txt)
             sizes = {int(i): int(v) for i, v in re.findall(r"MEMORY_DEVICE_(\d+)_SIZE=(\d+)", txt)}
             out = [sizes.get(i, 0) for i in range(int(n.group(1)) if n else (max(sizes) + 1 if sizes else 0))]
@@ -889,7 +1145,8 @@ def sys_stats():
 
 
 _MIR = {"t": -99.0, "busy": False}
-MIRROR = os.path.join("/tmp", f"dockwatch-screen-{os.getuid()}.png")
+import tempfile  # noqa: E402
+MIRROR = os.path.join(tempfile.gettempdir(), f"dockwatch-screen-{user_tag()}.png")
 
 
 def mirror_screen():
@@ -1086,12 +1343,27 @@ def mode_text(conn, fallback):
     return f"{w}×{h} · {hz:.0f} Hz" + (f" · ×{sc:g}" if sc and abs(sc - 1) > 0.01 else "")
 
 
+def _igpu_cards():
+    """Номера DRM-карт встроенной графики (Intel), если в системе есть ещё и дискретная: их разъёмы — на материнке."""
+    def key():
+        cards = {}
+        for c in glob.glob("/sys/class/drm/card[0-9]"):
+            v = rd(f"{c}/device/vendor")
+            if v:
+                cards[os.path.basename(c)] = v
+        return {c for c, v in cards.items() if v == "0x8086"} if any(v != "0x8086" for v in cards.values()) else set()
+    return ttl_cache("igpu_cards", 300, key)
+
+
 def video_outputs():
     out = {}
+    igpu = _igpu_cards()
     for p in sorted(glob.glob("/sys/class/drm/card*-*")):
-        conn = os.path.basename(p).split("-", 1)[1]
+        card, conn = os.path.basename(p).split("-", 1)
         if conn.startswith(("eDP", "LVDS", "Writeback", "DSI")):
             continue
+        if card in igpu:
+            conn = "MB-" + conn  # монитор в разъёме материнки (встроенная графика), а не видеокарты
         try:
             with open(f"{p}/edid", "rb") as f:
                 raw = f.read()
@@ -1233,7 +1505,7 @@ def open_disk(disk):
         m = re.search(r" at (.+?)\.?$", r.stdout.strip())
         mnt = m.group(1) if m else ""
     if mnt:
-        subprocess.Popen(["xdg-open", mnt], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        open_path(mnt)
 
 
 def battery_info():
@@ -1247,6 +1519,10 @@ def battery_info():
 
 
 def net_info():
+    return ttl_cache("net_info", 10, _net_info)
+
+
+def _net_info():
     """Wi-Fi (NetworkManager) и Bluetooth-устройства с зарядом — без root."""
     out = {"wifi": None, "bt": []}
     try:
@@ -1400,12 +1676,70 @@ def typec_info(port):
     return tr("pd_sink", mode=mode or "USB-C", w=w).rstrip(" ·")
 
 
-def _pactl_json(*args):
+_TTL = {}
+_TTL_LOCK = threading.Lock()
+
+
+def ttl_cache(key, seconds, fn):
+    """Результат fn() не старше seconds секунд (медленные команды и датчики не дёргаем каждую секунду)."""
+    now = time.monotonic()
+    with _TTL_LOCK:
+        hit = _TTL.get(key)
+        if hit and now - hit[0] < seconds:
+            return hit[1]
+    v = fn()
+    with _TTL_LOCK:
+        _TTL[key] = (time.monotonic(), v)
+    return v
+
+
+# PipeWire/PulseAudio: результаты pactl держим в кэше, пока `pactl subscribe` не сообщит об изменении
+_PA = {"ver": 0, "ok": False, "started": False, "cache": {}}
+_PA_LOCK = threading.Lock()
+
+
+def _pa_watch():
+    while True:
+        try:
+            p_ = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        except OSError:
+            return  # pactl нет — работаем по короткому таймауту
+        _PA["ok"] = True
+        for line in p_.stdout:
+            if " on client " in line:
+                continue  # каждый вызов pactl сам — «клиент»; иначе наши же запросы сбрасывали бы кэш
+            with _PA_LOCK:
+                _PA["ver"] += 1
+        _PA["ok"] = False
+        with _PA_LOCK:
+            _PA["ver"] += 1
+        p_.wait()
+        time.sleep(5)  # звуковой сервер перезапустился — подпишемся заново
+
+
+def _pactl(args, parse_json):
+    if not _PA["started"]:
+        _PA["started"] = True
+        threading.Thread(target=_pa_watch, daemon=True, name="dockwatch-pactl").start()
+    key = (parse_json, args)
+    with _PA_LOCK:
+        ver, hit = _PA["ver"], _PA["cache"].get(key)
+    now = time.monotonic()
+    if hit and hit[0] == ver and now - hit[1] < (30 if _PA["ok"] else 2):
+        return hit[2]
     try:
-        out = subprocess.run(["pactl", "-f", "json", *args], capture_output=True, text=True, timeout=2).stdout
-        return json.loads(out) if out.strip() else None
+        out = subprocess.run(["pactl", *(("-f", "json") if parse_json else ()), *args],
+                             capture_output=True, text=True, timeout=2).stdout
+        v = (json.loads(out) if out.strip() else None) if parse_json else out.strip()
     except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+        v = None
+    with _PA_LOCK:
+        _PA["cache"][key] = (ver, now, v)  # версия на момент запроса: событие во время запроса сбросит кэш
+    return v
+
+
+def _pactl_json(*args):
+    return _pactl(args, True)
 
 
 def media_state():
@@ -1414,14 +1748,17 @@ def media_state():
     m = {"mic_muted": led("platform::micmute"), "spk_muted": led("platform::mute"),
          "mic_vol": None, "spk_vol": None, "mic_users": [], "cam_present": False, "cam_users": [], "cam_name": ""}
     for kind, key in (("source", "mic"), ("sink", "spk")):
-        mu = _pactl_json(f"get-{kind}-mute", f"@DEFAULT_{kind.upper()}@")
-        if isinstance(mu, dict) and "mute" in mu:
-            m[f"{key}_muted"] = bool(mu["mute"])
-        vol = _pactl_json(f"get-{kind}-volume", f"@DEFAULT_{kind.upper()}@")
+        # mute и громкость — из общего списка устройств (он же нужен audio_jack/usb_audio_state): меньше вызовов pactl
+        dname = _pactl((f"get-default-{kind}",), False)
+        dev = next((x for x in (_pactl_json("list", kind + "s") or []) if x.get("name") == dname), None)
+        if not dev:
+            continue
+        if "mute" in dev:
+            m[f"{key}_muted"] = bool(dev["mute"])
         try:
-            ch = next(iter(vol["volume"].values()))
+            ch = next(iter(dev["volume"].values()))
             m[f"{key}_vol"] = int(str(ch["value_percent"]).rstrip("%"))
-        except (TypeError, KeyError, StopIteration, ValueError):
+        except (TypeError, KeyError, StopIteration, ValueError, AttributeError):
             pass
     srcs = {x["index"]: x["name"] for x in (_pactl_json("list", "sources") or [])}
     for o in _pactl_json("list", "source-outputs") or []:
@@ -1435,20 +1772,36 @@ def media_state():
             continue  # индикаторы уровня громкости в панели — не «запись»
         m["mic_users"].append(pr.get("application.name") or binary or pr.get("media.name") or "?")
     kb = next(iter(glob.glob("/sys/class/leds/*kbd_backlight")), None)
-    m["kbd"] = int(rd(f"{kb}/brightness", "0") or 0) if kb else None
-    m["kbd_max"] = int(rd(f"{kb}/max_brightness", "0") or 0) if kb else 0
+    # яркость подсветки читается через контроллер ноутбука (~15 мс) — раз в 2 с хватает
+    m["kbd"] = ttl_cache("kbd", 2, lambda: int(rd(f"{kb}/brightness", "0") or 0)) if kb else None
+    m["kbd_max"] = ttl_cache("kbd_max", 600, lambda: int(rd(f"{kb}/max_brightness", "0") or 0)) if kb else 0
     cams = sorted(glob.glob("/dev/video*"))
     m["cam_present"] = bool(cams)
-    m["cam_name"] = rd("/sys/class/video4linux/video0/name").split(":")[0]
-    users = set()
-    for fd in glob.glob("/proc/[0-9]*/fd/*"):
-        try:
-            if os.readlink(fd) in cams:
-                users.add(rd(f"/proc/{fd.split('/')[2]}/comm"))
-        except OSError:
-            pass
-    m["cam_users"] = sorted(users)
+    m["cam_name"] = ttl_cache("cam_name", 60, lambda: rd("/sys/class/video4linux/video0/name").split(":")[0])
+    m["cam_users"] = ttl_cache("cam_users", 2, lambda: camera_users(cams)) if cams else []
     return m
+
+
+def camera_users(cams):
+    """Кто держит открытой камеру: перебор /proc/*/fd через scandir (в разы быстрее glob по тысячам ссылок)."""
+    cams, users = set(cams), set()
+    try:
+        pids = [e.name for e in os.scandir("/proc") if e.name.isdigit()]
+    except OSError:
+        return []
+    for pid in pids:
+        try:
+            with os.scandir(f"/proc/{pid}/fd") as it:
+                for e in it:
+                    try:
+                        if os.readlink(e.path) in cams:
+                            users.add(rd(f"/proc/{pid}/comm"))
+                            break
+                    except OSError:
+                        pass
+        except OSError:
+            continue  # чужой процесс или уже завершился
+    return sorted(users)
 
 
 def media_lines(m):
@@ -1481,7 +1834,7 @@ def audio_jack():
 def usb_audio_state(substr):
     """Состояние USB-звуковой карты (напр. дока): None — не выбрана выводом по умолчанию, иначе RUNNING/IDLE/SUSPENDED."""
     try:
-        default = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, timeout=2).stdout.strip()
+        default = _pactl(("get-default-sink",), False) or ""
     except (OSError, subprocess.SubprocessError):
         return None
     if substr.lower() not in default.lower():
@@ -1555,6 +1908,10 @@ def nvidia_temp():
 
 
 def sensors():
+    return ttl_cache("sensors", 2, _sensors)
+
+
+def _sensors():
     """Температуры (CPU, GPU, SSD) и обороты вентиляторов из hwmon — без root."""
     temps, fans = {}, []
     want = {"k10temp": ("CPU", "Tctl"), "coretemp": ("CPU", "Package id 0"), "zenpower": ("CPU", "Tdie"),
@@ -1614,7 +1971,156 @@ def human(n):
     return f"{n:.1f} PB"
 
 
-OS_INFO = os_info()
+_OSI = {}
+
+
+def os_info_cached():
+    if not _OSI:
+        _OSI.update(os_info())
+    return _OSI
+
+
+_GPU = {}
+
+
+def _cached_gpu():
+    if "v" not in _GPU:
+        v = gpu_group()
+        if v[0] is None and WIN_FAST["on"]:
+            return v  # быстрый старт: список карт ещё не прочитан — не запоминаем пустой
+        _GPU["v"] = v
+    return _GPU["v"]
+
+
+# ---------------------------------------------------------------- мыши на SinoWealth (HATOR, Redragon, …)
+# Протокол (разобран для Redragon M690 PRO, OpenMouse-Project/mouse-protocol): команда — feature-отчёт 5 `05 <cmd> 00…`,
+# короткий ответ — тот же отчёт 5, блок настроек — отчёт 8 (519 байт). Здесь — только чтение.
+SW_IDS = {("258a", "002f"): "receiver", ("258a", "002e"): "cable"}
+SW_CMD_IDENT, SW_CMD_LINK, SW_CMD_BATTERY, SW_CMD_BANK = 0x01, 0x80, 0x90, 0x21
+
+
+def _ioc_rw(nr, size):
+    return (3 << 30) | (size << 16) | (ord("H") << 8) | nr  # _IOC(_IOC_READ|_IOC_WRITE, 'H', nr, size)
+
+
+def sw_hidraw():
+    """hidraw-узел vendor-интерфейса мыши SinoWealth: (путь, "receiver"|"cable") или None."""
+    for h in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        m = re.search(r"0003:([0-9A-F]{4}):([0-9A-F]{4})", os.path.realpath(f"{h}/device"))
+        kind = SW_IDS.get((m.group(1).lower(), m.group(2).lower())) if m else None
+        if not kind:
+            continue
+        try:
+            with open(f"{h}/device/report_descriptor", "rb") as f:
+                desc = f.read()
+        except OSError:
+            continue
+        if b"\x85\x05" in desc and b"\x85\x08" in desc and b"\x06\x00\xff" in desc:  # отчёты 5 и 8 на vendor-странице
+            return "/dev/" + os.path.basename(h), kind
+    return None
+
+
+def _sw_query(fd, cmd, reply_id=5, length=8):
+    import fcntl
+    req = bytearray([5, cmd] + [0] * 6)
+    fcntl.ioctl(fd, _ioc_rw(0x06, len(req)), req)          # HIDIOCSFEATURE: выбрать, что читать
+    time.sleep(0.06)                                        # прошивке нужно время (как у родной программы)
+    out = bytearray(length)
+    out[0] = reply_id
+    fcntl.ioctl(fd, _ioc_rw(0x07, length), out)             # HIDIOCGFEATURE: ответ
+    return bytes(out)
+
+
+def sw_mouse_status(raw=False):
+    """Состояние мыши SinoWealth: прошивка, связь, заряд (и сырой блок настроек при raw). Только чтение."""
+    dev = sw_hidraw()
+    if not dev:
+        return None
+    path, kind = dev
+    st = {"path": path, "kind": kind, "firmware": "", "linked": None, "battery": None, "charging": None, "error": ""}
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except PermissionError:
+        st["error"] = "permission"  # нужно правило udev (uaccess) — см. README
+        return st
+    except OSError as e:
+        st["error"] = str(e)
+        return st
+    try:
+        r = _sw_query(fd, SW_CMD_IDENT)
+        if r[1] == SW_CMD_IDENT:
+            st["firmware"] = bytes(b for b in r[2:6] if 32 <= b < 127).decode()
+        if kind == "receiver":
+            r = _sw_query(fd, SW_CMD_LINK)
+            st["linked"] = r[1] == SW_CMD_LINK and r[2] == 1
+        if st["linked"] is not False:
+            r = _sw_query(fd, SW_CMD_BATTERY)
+            if r[1] == SW_CMD_BATTERY:
+                if r[2] == 0x11:                   # от батареи: второй байт — процент
+                    st["battery"] = r[3] if r[3] <= 100 else None
+                    st["charging"] = False
+                elif r[2] == 0x10:                 # по кабелю: 1 — заряжается, 2 — заряжена
+                    st["charging"] = r[3] == 1
+                    st["battery"] = 100 if r[3] == 2 else None
+        if kind == "receiver" and st["linked"]:
+            blk = _sw_query(fd, SW_CMD_BANK, 8, 520)
+            st.update(sw_decode(blk))
+            if raw:
+                st["bank"] = blk.hex(" ")
+    except OSError as e:
+        st["error"] = str(e)
+    finally:
+        os.close(fd)
+    return st
+
+
+def sw_decode(b):
+    """Блок настроек (отчёт 8): частота опроса, ступени DPI, активная ступень. Проверено на HATOR Pulsar 2 Pro
+    (ступени 500…16000 = (байт+1)×100) и совпадает с разметкой Redragon M690 PRO."""
+    if len(b) < 0x30 or b[0] != 8 or b[1] != SW_CMD_BANK:
+        return {}
+    n, act = b[0x0B] & 0x0F, (b[0x0B] >> 4) - 1
+    if not 1 <= n <= 8:
+        return {}
+    stages = [(int.from_bytes(b[0x0D + 2 * i:0x0F + 2 * i], "little") + 1) * 100 for i in range(n)]
+    out = {"dpi_stages": stages, "polling": {1: 125, 2: 250, 3: 500, 4: 1000}.get(b[0x0A] & 0x0F)}
+    if 0 <= act < n:
+        out["dpi"] = stages[act]
+    return out
+
+
+def sw_mouse_text(st):
+    """«🔋 32% · 1500 DPI · 1000 Гц» для списка устройств и подписи в 3D."""
+    if not st or st.get("error") or st.get("linked") is False:
+        return ""
+    parts = []
+    if st.get("battery") is not None:
+        parts.append(("🔌 " if st.get("charging") else "🔋 ") + f"{st['battery']}%")
+    elif st.get("charging"):
+        parts.append("🔌")
+    if st.get("dpi"):
+        parts.append(f"{st['dpi']} DPI")
+    if st.get("polling"):
+        parts.append(f"{st['polling']} {tr('hz')}")
+    return " · ".join(parts)
+
+
+def sw_mouse_cached():
+    """Заряд мыши не чаще раза в минуту — опрос будит радиоканал и тратит её батарею."""
+    return ttl_cache("sw_mouse", 60, sw_mouse_status) if not IS_WIN else None
+
+
+def hw_signature():
+    """Дешёвая (~1 мс) подпись подключённого: USB-устройства, мониторы, сеть, питание. Меняется — нужен опрос."""
+    parts = []
+    try:
+        parts.append(",".join(sorted(os.listdir("/sys/bus/usb/devices"))))
+    except OSError:
+        pass
+    for f in sorted(glob.glob("/sys/class/drm/card*-*/status")) + sorted(glob.glob("/sys/class/power_supply/*/online")) + \
+            sorted(glob.glob("/sys/class/net/*/carrier")) + sorted(glob.glob("/sys/devices/platform/dock.*/docked")):
+        parts.append(rd(f))
+    return "|".join(parts)
 
 
 def snapshot(cfg=None):
@@ -1626,6 +2132,11 @@ def snapshot(cfg=None):
     docked = flag if flag is not None else hubs
     eth, pw = ethernet(cfg), power()
     groups, ports = [], {}
+    desktop = bool(laptop) and is_desktop(laptop)
+    if desktop and not any(g["id"] == "gpu" for g in laptop.get("groups", [])):
+        gg, gp = _cached_gpu()
+        if gg:
+            laptop = dict(laptop, groups=list(laptop["groups"]) + [gg], ports=list(laptop["ports"]) + gp)
     dock_hidden = bool(dock and cfg.get("hide_dock") and not docked)
     for prof, where in ((dock, "dock"), (laptop, "laptop")):
         if not prof or (where == "dock" and dock_hidden):
@@ -1663,6 +2174,7 @@ def snapshot(cfg=None):
     slow = []
     unmapped = []
     periph = []
+    devmap = {}  # все USB-устройства {ключ: имя} — для правила «нестабильное подключение»
     for d in usb:
         nm = d["product"] or d["maker"] or d["vid"] + ":" + d["pid"]
         if d["maker"] and d["product"] and d["maker"].split()[0].lower() not in d["product"].lower() and len(d["maker"]) < 16:
@@ -1672,19 +2184,26 @@ def snapshot(cfg=None):
             cfg["seen"][k] = nm
             seen_dirty = True
         nm = cfg["names"].get(k) or nm
+        devmap[k] = nm
         item = f"{usb_icon(d)} {nm}"
         modes = phone_modes(d)
         if modes:
             item += " · " + " + ".join(tr(m) for m in modes)
         if speed_text(d["speed"]):
             item += f" · {speed_text(d['speed'])}"
+        if (d["vid"], d["pid"]) in SW_IDS:  # мышь SinoWealth (HATOR…): заряд, DPI, частота опроса
+            swm = sw_mouse_cached()
+            if sw_mouse_text(swm):
+                item += " · " + sw_mouse_text(swm)
         if usb_slow(d):
             item += " · " + tr("usb_slow")
             slow.append((k, nm))
         protos = {(i[0], i[2]) for i in d.get("ifaces", [])}
         low = nm.lower()
-        if ("03", "02") in protos or "mouse" in low:  # HID-мышь (в т.ч. приёмник)
-            periph.append({"kind": "mouse", "name": nm, "bat": None})
+        if ("03", "02") in protos or "mouse" in low or (d["vid"], d["pid"]) in SW_IDS:  # HID-мышь (в т.ч. приёмник)
+            swm = sw_mouse_cached() if (d["vid"], d["pid"]) in SW_IDS else None
+            periph.append({"kind": "mouse", "name": nm + (f" · {swm['dpi']} DPI" if swm and swm.get("dpi") else ""),
+                           "bat": swm.get("battery") if swm and not swm.get("error") else None})
         elif ("03", "01") in protos or "keyboard" in low:
             periph.append({"kind": "keyboard", "name": nm, "bat": None})
         elif any(i[0] == "01" for i in d.get("ifaces", [])) and not d["dock"]:
@@ -1732,9 +2251,10 @@ def snapshot(cfg=None):
             ports[pid]["rate"] += r + w
         else:
             loose.append(item); loose_stats.append(stat if show else "")
-    if pw["ac"]:
+    if pw["ac"] and not (desktop and not by_role("power", "laptop")):
         pid = by_role("power", owner) or by_role("power", "laptop")
-        item = tr("bat_item", p=pw["pct"], st=tr(pw["status"]) if pw["status"] else "", w=pw["watts"])
+        item = (tr("bat_item", p=pw["pct"], st=tr(pw["status"]) if pw["status"] else "", w=pw["watts"]) if pw["pct"]
+                else "⚡ " + tr("ac_only") + (f" · {pw['watts']} {tr('W')}" if pw["watts"] else ""))
         stat = " · ".join([f"{pw['watts']} {tr('W')}"] + typec_power())
         if pid:
             put(pid, item, stat)
@@ -1787,11 +2307,11 @@ def snapshot(cfg=None):
                 p["led_color"] = lc.get("full", "#ffffff") if pct >= lc.get("full_at", 90) else lc.get("low", "#ff3b30")
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
-            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow,
-            "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(),
+            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs),
+            "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(), "desktop": desktop,
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
-            "battery": battery_info(), "net": net_info(), "lid_closed": lid_closed(), "os": OS_INFO, "ts": time.time()}
+            "battery": battery_info(), "net": net_info(), "lid_closed": lid_closed(), "os": os_info_cached(), "ts": time.time()}
 
 
 def alerts(s, prev, st, cfg):
@@ -1827,6 +2347,28 @@ def alerts(s, prev, st, cfg):
         if k not in told:
             told.add(k)
             out.append(("slow_usb", tr("al_slow", x=nm)))
+    for p_ in s.get("periph", []):  # беспроводная мышь садится
+        b_ = p_.get("bat")
+        key_ = "mlow:" + p_.get("name", "").split(" · ")[0]
+        if b_ is not None and b_ <= 15:
+            if not st.get(key_):
+                st[key_] = True
+                out.append(("battery", tr("al_mouse_bat", x=p_["name"].split(" · ")[0], p=b_)))
+        elif b_ is not None and b_ >= 25:
+            st[key_] = False
+    over_told = st.setdefault("over_told", set())
+    for nm, load, cap in s.get("hub_overload", []):
+        if nm not in over_told:
+            over_told.add(nm)
+            out.append(("usb_power", tr("al_hub", x=nm, n=load, c=cap)))
+    # одно и то же устройство то пропадает, то появляется: разболтанный порт, плохой кабель, не хватает питания
+    flap, flap_told = st.setdefault("flap", {}), st.setdefault("flap_told", {})
+    for k in set(prev.get("devs") or {}) - set(s.get("devs") or {}):
+        q = [t for t in flap.get(k, []) if now - t < 120] + [now]
+        flap[k] = q
+        if len(q) >= 3 and now - flap_told.get(k, -1e9) > 600:
+            flap_told[k] = now
+            out.append(("unstable", tr("al_unstable", x=prev["devs"][k], n=len(q))))
     if s.get("dock_nopower"):
         st.setdefault("nopower_since", now)
         if now - st["nopower_since"] > 15 and not st.get("nopower_told"):  # не сразу: зарядка включается не мгновенно
@@ -1865,12 +2407,12 @@ def maker_of(laptop):
         return ""
     if laptop.get("maker"):
         return laptop["maker"]
-    words = re.findall(r"[a-z\-]+", (laptop.get("name", "") + " " + rd("/sys/class/dmi/id/sys_vendor") if laptop.get("auto")
+    words = re.findall(r"[a-z\-]+", (laptop.get("name", "") + " " + dmi().get("sys_vendor", "") if laptop.get("auto")
                                       else laptop.get("name", "")).lower())
     return next((m for k, m in MAKERS if k in words), "")
 
 
-NOTIFY_CATS = ("plug", "ask", "temp", "charge", "battery", "slow_usb", "dock", "forgot", "calibration")
+NOTIFY_CATS = ("plug", "ask", "temp", "charge", "battery", "slow_usb", "unstable", "usb_power", "dock", "forgot", "calibration")
 
 
 def system_dark():
@@ -2031,10 +2573,10 @@ def make_report(quiet=False):
             return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
         except (OSError, subprocess.SubprocessError):
             return ""
-    dmi = {k: rd(f"/sys/class/dmi/id/{k}") for k in ("sys_vendor", "product_name", "product_version", "product_family",
-                                                     "board_vendor", "board_name", "bios_version", "chassis_type")}
+    dmi_all = dmi_read(("sys_vendor", "product_name", "product_version", "product_family",
+                              "board_vendor", "board_name", "bios_version", "chassis_type"))
     osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?', open("/etc/os-release").read(), re.M)) if os.path.exists("/etc/os-release") else {}
-    files["info.json"] = json.dumps({"dockwatch": VERSION if "VERSION" in globals() else "", "dmi": dmi,
+    files["info.json"] = json.dumps({"dockwatch": VERSION if "VERSION" in globals() else "", "dmi": dmi_all,
                                      "os": osr.get("PRETTY_NAME", ""), "kernel": os.uname().release,
                                      "desktop": os.environ.get("XDG_CURRENT_DESKTOP", ""),
                                      "session": os.environ.get("XDG_SESSION_TYPE", "")}, ensure_ascii=False, indent=2)
@@ -2065,7 +2607,7 @@ def make_report(quiet=False):
                                          "usb": cfg_.get("usb", {}), "video": cfg_.get("video", {}),
                                          "root_ports": [dict(r, keys=sorted(r["keys"])) for r in root_ports()]},
                                         ensure_ascii=False, indent=2)
-    slug = re.sub(r"[^a-z0-9]+", "-", (dmi["product_version"] or dmi["product_name"] or "laptop").lower()).strip("-")
+    slug = re.sub(r"[^a-z0-9]+", "-", (dmi_all["product_version"] or dmi_all["product_name"] or "laptop").lower()).strip("-")
     out = os.path.join(os.path.expanduser("~"), f"dockwatch-report-{slug}.tar.gz")
     with tarfile.open(out, "w:gz") as tf:
         for name, text in files.items():
@@ -2121,7 +2663,7 @@ def plugin_call(name, *a):
 def dump():
     s = snapshot()
     names = " + ".join(p["name"] for p in (s["dock"], s["laptop"]) if p)
-    print(f"{names} · {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}")
+    print(f"{names} · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}")
     for g in s["groups"]:
         if g.get("bezel"):
             continue
@@ -2131,7 +2673,7 @@ def dump():
                 det = "; ".join(i + (f"  [{st}]" if st else "") for i, st in zip(p["items"], p["stats"]))
                 print(f"  {'●' if p['busy'] else '○'} {p['label']:<9} {det}")
     o = s["os"]
-    print(f"🐧 {o['name']} {o['version']}".rstrip() + f" · {o['kernel']}" + (f" · {o['desktop']}" if o["desktop"] else ""))
+    print(f"{'🪟' if IS_WIN else '🐧'} {o['name']} {o['version']}".rstrip() + f" · {o['kernel']}" + (f" · {o['desktop']}" if o["desktop"] else ""))
     print("   ".join(media_lines(s["media"])))
     if sensors_text(s["sensors"]):
         print(sensors_text(s["sensors"]))
@@ -2316,7 +2858,7 @@ def waybar():
             lines = [f"{p['label']}: {it}" for p in s["ports"].values() for it in p["items"]] + list(s["loose"])
             out = {"text": f"⊟ {s['busy']}", "alt": "docked" if s["docked"] else "undocked",
                    "class": ["docked" if s["docked"] else "undocked"] + (["busy"] if s["busy"] else []),
-                   "tooltip": f"DockWatch · {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}"
+                   "tooltip": f"DockWatch · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}"
                               + ("\n" + "\n".join(lines) if lines else ""),
                    "percentage": round(100 * s["busy"] / max(1, s["total"]))}
             js = json.dumps(out, ensure_ascii=False)
@@ -2359,9 +2901,10 @@ def share_text(prof, kind, cfg):
     usb = {k: v for k, v in cfg.get("usb", {}).items() if v in ids}
     if usb:
         p["usb"] = {**p.get("usb", {}), **usb}
-    dmi = rd("/sys/class/dmi/id/product_version") or rd("/sys/class/dmi/id/product_name")
-    title = f"Profile: {p.get('name', dmi)} ({'dock' if kind == 'docks' else 'laptop'})"
-    body = (f"Made with the DockWatch port builder (v{VERSION}).\n\nModel (DMI): `{dmi}`\n\n```json\n"
+    _dd = dmi()
+    model_dmi = _dd.get("product_version") or _dd.get("product_name")
+    title = f"Profile: {p.get('name', model_dmi)} ({'dock' if kind == 'docks' else 'laptop'})"
+    body = (f"Made with the DockWatch port builder (v{VERSION}).\n\nModel (DMI): `{model_dmi}`\n\n```json\n"
             + json.dumps(p, ensure_ascii=False, indent=1) + "\n```\n")
     return title, body
 
@@ -2466,7 +3009,7 @@ def tui():
         red, dim, wht = curses.color_pair(1), curses.color_pair(2), curses.color_pair(3)
         w.timeout(1000)
         prev, log = None, []
-        glyph = {"usb": "▭", "usbc": "⊂⊃", "vga": "▽", "dp": "◺", "hdmi": "⬡", "dc": "▣", "rj45": "⊞",
+        glyph = {"usb": "▭", "usbc": "⊂⊃", "vga": "▽", "dvi": "▭", "ps2": "◍", "firewire": "⊏", "dp": "◺", "hdmi": "⬡", "dc": "▣", "rj45": "⊞",
                  "audio": "◉", "card": "▬", "dockport": "⊂▭⊃", "barrel": "◎", "sidedock": "▮", "smartcard": "▬",
                  "sim": "|", "lock": "🔒", "sdslot": "▬", "barrel_led": "◎|", "barrel_dot": "·◎", "led": "•", "minidp": "◺", "microhdmi": "⬡"}
         while True:
@@ -2485,7 +3028,7 @@ def tui():
                         pass
             put(0, 1, "ThinkPad", wht | curses.A_BOLD | curses.A_ITALIC)
             put(0, 3, "•", red | curses.A_BOLD)
-            put(0, 11, f"· {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}", dim)
+            put(0, 11, f"· {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}", dim)
             y = 2
             for row in rows_of([g for g in s["groups"] if not g.get("bezel")]):
                 x0 = 1
@@ -2537,7 +3080,7 @@ def tui():
 def qt_app(mode):
     tray_mode = mode in ("app", "tray")
     try:
-        from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+        from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
         from PySide6.QtNetwork import QLocalServer, QLocalSocket
         from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient,
                                    QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient, QTransform, QImage)
@@ -2612,7 +3155,8 @@ def qt_app(mode):
                 t = "auto"
         if t in THEMES:
             return t
-        d, l = detect_profiles(cfg, usb_devices())  # «авто»: тема по ноутбуку (или доку)
+        vs_ = getattr(globals().get("_VIEW"), "s", None)
+        d, l = ((vs_.get("dock"), vs_.get("laptop")) if vs_ else detect_profiles(cfg, usb_devices()))  # «авто»: тема по ноутбуку
         chosen = {p["id"]: p for p in load_profiles("laptops")}.get(cfg.get("laptop_choice"))
         l = l or (generic_profile() if not chosen else None)
         return next((p.get("theme") for p in (chosen or l, d) if p and p.get("theme") in THEMES), brand_of()[1] if brand_of()[1] in THEMES else "generic")
@@ -2681,6 +3225,7 @@ def qt_app(mode):
             for k_ in ("yaw", "pitch", "zoom", "lid_t"):
                 if isinstance(c0_.get("v3", {}).get(k_), (int, float)):
                     self.v3[k_] = float(c0_["v3"][k_])
+            self.v3["yaw"] = (self.v3["yaw"] + 180) % 360 - 180  # в старых настройках мог накопиться угол в тысячи градусов
             self.v3["lid"] = self.v3["lid_t"]; self.v3["yaw0"] = self.v3["yaw"]
             self.kb_down, self.kb_up, self.kb_keys = set(), {}, {}  # нажатые клавиши (коды evdev) для вида сверху
             self.flash = (None, 0.0)  # какая кнопка окна только что нажата (для отклика)
@@ -2727,11 +3272,22 @@ def qt_app(mode):
         def dark(self):
             return BGC.lightness() < 100  # логотипы с обоев белые — на светлых темах рисуем надпись
 
+        def interacting(self):
+            """Пользователь сейчас крутит 3D (или идёт инерция/въезд камеры) — нужна высокая частота кадров."""
+            return self.view3d and (bool(self.v3["drag"]) or abs(self.v3["vel"]) > 1 or self.v3["intro"] is not None)
+
+        def changeEvent(self, e):
+            if e.type() == QEvent.ActivationChange and not self.isActiveWindow():
+                self.__dict__["focus_lost"] = time.monotonic()
+            super().changeEvent(e)
+
         def animating(self):
-            if not load_config().get("animations", True):
+            if not load_config().get("animations", True) or self.isMinimized():
                 return False
             now = time.monotonic()
-            v3busy = self.view3d and (self.anim_on or self.v3["drag"] or abs(self.v3["vel"]) > 1 or self.v3["intro"] is not None
+            # автовращение 3D — только пока окно активно (и 8 с после ухода фокуса): в фоне не жжём процессор
+            idle_ok = self.isActiveWindow() or now - self.__dict__.get("focus_lost", now) < 8
+            v3busy = self.view3d and ((self.anim_on and idle_ok) or self.v3["drag"] or abs(self.v3["vel"]) > 1 or self.v3["intro"] is not None
                                       or abs(self.v3["lid"] - self.v3["lid_t"]) > 0.5)
             return bool(self.cal) or bool(self.ask) or v3busy or self.showcase or bool(self.help_t) or any(now - t < 1.3 for t in self.lit.values()) or \
                 any(now - t < 0.2 for t in self.kb_up.values()) or now - self.flash[1] < 0.2
@@ -2756,6 +3312,22 @@ def qt_app(mode):
                 for row in (-5, 0, 5):
                     for i in range(5):
                         inner.addEllipse(QPointF(-12 + i * 6, row), 1.1, 1.1)
+            elif kind == "dvi":
+                path.moveTo(-30, -10); path.lineTo(30, -10); path.lineTo(30, 6); path.lineTo(26, 10); path.lineTo(-26, 10)
+                path.lineTo(-30, 6); path.closeSubpath()
+                for row in (-5, 0, 5):
+                    for i in range(8):
+                        inner.addRect(QRectF(-24 + i * 4.4, row - 1, 2.2, 2))
+                inner.addRect(QRectF(16, -1, 9, 2))
+            elif kind == "firewire":  # IEEE 1394 (6-pin): прямоугольник со скруглённой стороной
+                path.moveTo(-14, -7); path.lineTo(10, -7); path.quadTo(16, 0, 10, 7); path.lineTo(-14, 7); path.closeSubpath()
+                inner.addRect(QRectF(-10, -2, 18, 4))
+            elif kind == "ps2":
+                path.addEllipse(QPointF(0, 0), 10, 10)
+                for a in range(6):
+                    ang = math.radians(200 + a * 28)
+                    inner.addEllipse(QPointF(6 * math.cos(ang), 6 * math.sin(ang)), 1.1, 1.1)
+                inner.addRect(QRectF(-1.8, -9, 3.6, 4))
             elif kind == "dp":
                 path.moveTo(-21, -9); path.lineTo(21, -9); path.lineTo(21, 9); path.lineTo(-15, 9); path.lineTo(-21, 3); path.closeSubpath()
                 inner.addRect(QRectF(-15, -4, 30, 4))
@@ -2815,7 +3387,8 @@ def qt_app(mode):
                 q.setPen(Qt.NoPen); q.setBrush(QBrush(g)); q.drawEllipse(QPointF(0, 0), 46, 30)
                 if kind == "card":
                     q.translate(0, -5.5)
-            q.setPen(QPen(PORT_EDGE, 1.6)); q.setBrush(HOLE); q.drawPath(path)
+            ring = (self.s["ports"].get(pid, {}).get("color") if pid and kind == "audio" else None)
+            q.setPen(QPen(QColor(ring) if ring else PORT_EDGE, 2.4 if ring else 1.6)); q.setBrush(HOLE); q.drawPath(path)
             q.setPen(Qt.NoPen); q.setBrush(accent(kind) if busy else PIN); q.drawPath(inner)
             if kind == "vga":
                 for sx in (-34, 34):
@@ -2843,7 +3416,11 @@ def qt_app(mode):
                 toggle_edit(False)
             if self.view3d and not was3d:
                 st = self.v3; now = time.monotonic()
-                st.update(t=now, vel=0.0, intro=now if self.anim_on else None, yaw0=st["yaw"] if abs(st["yaw"] + 28) > 1 else -28.0)
+                # угол — в пределах одного оборота от точки въезда (-150°): автовращение накручивает тысячи градусов,
+                # и въезд камеры прокручивал их все за 1.6 с («модель крутится как бешеная»)
+                y0 = st["yaw"] if abs(st["yaw"] + 28) > 1 else -28.0
+                y0 = (y0 + 180) % 360 - 180
+                st.update(t=now, vel=0.0, intro=now if self.anim_on else None, yaw0=y0, yaw=y0)
                 if not self.anim_on:
                     st["intro"] = None
                 c_ = load_config()
@@ -3180,7 +3757,7 @@ def qt_app(mode):
             if st.get("intro") is not None:  # въезд камеры и открытие крышки при входе в 3D
                 k = min(1.0, (now - st["intro"]) / 1.6)
                 e = 1 - (1 - k) ** 3
-                st["yaw"] = -150 + (st["yaw0"] + 150) * e
+                st["yaw"] = st["yaw0"] - 122 * (1 - e)  # всегда одинаковый плавный доворот к последнему ракурсу
                 st["pitch"] = 6 + (24 - 6) * e
                 st["lid"] = 112 * min(1.0, max(0.0, (k - 0.15) / 0.85)) ** 0.8
                 if k >= 1:
@@ -3190,6 +3767,8 @@ def qt_app(mode):
                     st["yaw"] += st["vel"] * dt; st["vel"] *= 0.9 ** (dt * 60)
                 elif self.showcase or (anim and now - st["input"] > 5):
                     st["yaw"] += (14 if self.showcase else 7) * dt  # плавное вращение, когда не трогают
+                if abs(st["yaw"]) > 720:
+                    st["yaw"] = (st["yaw"] + 180) % 360 - 180  # не копим обороты
                 st["lid"] += (st["lid_t"] - st["lid"]) * min(1.0, dt * 6)
             lap = self.s.get("laptop") or {}
             top = top_spec(lap)
@@ -3198,7 +3777,7 @@ def qt_app(mode):
             dock = self.s.get("dock") if (self.s.get("docked") and not self.s.get("dock_hidden")) else None  # в 3D док — только когда ноут в нём
             top_y, bot_y = 70.0, H - 40.0           # 3D на всё окно (интерфейс поверх); центр чуть ниже шапки
             avail_h = max(160.0, bot_y - top_y)
-            FIT = {"sc": 1.0, "cx": 0.0, "cy": 0.0}
+            FIT = {"sc": 1.0, "cx": 0.0, "cy": 0.0, "mx": 0.0, "my": 0.0, "mz": 0.0}
             yaw, pitch = math.radians(st["yaw"]), math.radians(st["pitch"])
             cyw, syw, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
             F = 1100.0
@@ -3210,10 +3789,12 @@ def qt_app(mode):
                 z1 = -x_ * syw + z_ * cyw
                 return (x1, y_ * cp - z1 * sp, y_ * sp + z1 * cp)
 
-            def proj(v):
-                x2, y2, z2 = rot((v[0] - FIT.get("mx", 0), v[1] - yoff - FIT.get("my", 0), v[2] - FIT.get("mz", 0)))
-                k = F / max(60.0, F - z2)
-                return QPointF(FIT["cx"] + x2 * k * FIT["sc"], FIT["cy"] - y2 * k * FIT["sc"]), z2
+            def proj(v):  # горячая функция (тысячи вызовов за кадр): поворот встроен, без лишних вызовов
+                x_ = v[0] - FIT["mx"]; y_ = v[1] - yoff - FIT["my"]; z_ = v[2] - FIT["mz"]
+                z1 = -x_ * syw + z_ * cyw
+                z2 = y_ * sp + z1 * cp
+                k = F / max(60.0, F - z2) * FIT["sc"]
+                return QPointF(FIT["cx"] + (x_ * cyw + z_ * syw) * k, FIT["cy"] - (y_ * cp - z1 * sp) * k), z2
 
             light = (-0.35, 0.85, 0.45)
             ln = math.sqrt(sum(c * c for c in light)); light = tuple(c / ln for c in light)
@@ -3297,7 +3878,7 @@ def qt_app(mode):
                 qq.drawText(QRectF(sr.left() + 20, sr.top() + 14, sr.width() - 40, 36), Qt.AlignLeft, "DockWatch")
                 qq.setFont(font(15)); qq.setPen(QColor(150, 150, 160))
                 qq.drawText(QRectF(sr.left() + 20, sr.top() + 52, sr.width() - 40, 22), Qt.AlignLeft,
-                            f"{tr('docked') if self.s['docked'] else tr('undocked')} · {tr('busy', n=self.s['busy'], m=self.s['total'])}")
+                            f"{dock_word(self.s)} · {tr('busy', n=self.s['busy'], m=self.s['total'])}")
                 yy_ = sr.top() + 92
                 for pt in ports.values():
                     for it in pt["items"][:1]:
@@ -3364,7 +3945,7 @@ def qt_app(mode):
                 dc = QColor(48, 48, 54)
                 # размеры — по 3D-скану настоящего 40AJ (мм): плита 310×130, высота 17 сзади → 8 спереди;
                 # башня 72×122, верх 57 → 43 мм над столом, начинается на 15 мм позади плиты
-                xp0 = -Wm / 2 + 1; xp1 = xp0 + 310
+                xp0 = -Wm / 2 + 1; xp1 = xp0 + max(310.0, Wm - 2)  # плита — на всю ширину ноутбука
                 zpb = -Dm / 2 - 10; zpf = zpb + 130
                 hpb, hpf = 17.0, 8.0
                 hb = hpb - (hpb - hpf) * 10 / 130                 # подъём задней кромки ноутбука
@@ -3639,18 +4220,155 @@ def qt_app(mode):
                     qq.setPen(Qt.NoPen); qq.setBrush(QColor(55, 55, 62)); qq.drawPolygon(QPolygonF(lab))
                 return [("laptop", 0.5, pj((fx, 6, fz))[1], (lambda qq, a=fx, b=fz, c=fr_: paint_fan(qq, a, b, c)), None, 1, None, False)
                         for fx, fz, fr_ in fans_c]
-            # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
-            if tilt_a:  # наклон ноутбука в доке
-                faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True)) + tuple(f_[2:])) if f_[6] in ("laptop", "lid") else f_ for f_ in faces]
-                labels[:] = [(tl(p3), t_, c_) for p3, t_, c_ in labels]
-            allp = [p_ for f_ in faces[:n_core] if f_[4] != 0.5 for p_ in f_[0]]
-            mx = sum(p_[0] for p_ in allp) / len(allp); my = sum(p_[1] for p_ in allp) / len(allp) - yoff
-            mz = sum(p_[2] for p_ in allp) / len(allp)
-            R = max(math.sqrt((p_[0] - mx) ** 2 + (p_[1] - yoff - my) ** 2 + (p_[2] - mz) ** 2) for p_ in allp)
-            FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"],
-                       cx=W / 2, cy=top_y + avail_h / 2)
-            cy = FIT["cy"]
+            def prism_z(outline, z0_, z1_, col, grp, cap0=True, cap1=True):
+                """Призма: контур в плоскости XY (против часовой), вытянут вдоль Z от z0_ до z1_ (z0_ < z1_)."""
+                n_ = len(outline)
+                for i in range(n_):
+                    (ax, ay), (bx, by) = outline[i], outline[(i + 1) % n_]
+                    nx_, ny_ = by - ay, ax - bx
+                    ln_ = math.hypot(nx_, ny_) or 1
+                    faces.append(([(ax, ay, z1_), (bx, by, z1_), (bx, by, z0_), (ax, ay, z0_)], (nx_ / ln_, ny_ / ln_, 0), col, None, 1, False, grp))
+                if cap1:
+                    faces.append(([(x_, y_, z1_) for x_, y_ in outline], (0, 0, 1), col, None, 1, False, grp))
+                if cap0:
+                    faces.append(([(x_, y_, z0_) for x_, y_ in reversed(outline)], (0, 0, -1), col, None, 1, False, grp))
+
+            def rrect(cx_, cy_, w_, h_, r_, n_=4):
+                """Скруглённый прямоугольник (против часовой) — контур для prism_z."""
+                pts_ = []
+                for qx, qy, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+                    ox, oy = cx_ + qx * (w_ / 2 - r_), cy_ + qy * (h_ / 2 - r_)
+                    for k in range(n_ + 1):
+                        a_ = math.radians(a0 + 90 * k / n_)
+                        pts_.append((ox + r_ * math.cos(a_), oy + r_ * math.sin(a_)))
+                return pts_
+
+            def oval(cx_, cy_, rx, ry, n_=16):
+                return [(cx_ + rx * math.cos(2 * math.pi * i / n_), cy_ + ry * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
+
+            # расцветки наушников по названию (BT-имя) и выбранной в настройках расцветке
+            HEADSETS = [
+                (r"nothing headphone \(a\)", {"white": ("#f2f2ef", "#f7f7f5", "#d9d9d6", "#f4f4f2", "#d71921"),
+                                              "black": ("#26262a", "#1c1c1f", "#2e2e33", "#222226", None),
+                                              "pink": ("#f2f2ef", "#f4a7c7", "#e4e4e1", "#f4f4f2", None),
+                                              "yellow": ("#f2f2ef", "#f6cf1a", "#d9d9d6", "#f4f4f2", None)}),
+                (r"nothing headphone", {"grey": ("#c7cacf", "#e9eaec", "#2b2b2f", "#2b2b2f", "#d71921"),
+                                        "black": ("#2a2a2e", "#3a3a40", "#1f1f22", "#1f1f22", "#d71921")}),
+                (r"airpods max", {"silver": ("#d9dadc", "#e6e7e9", "#cfd2d6", "#e9eaec", None)}),
+                (r"wh-1000|sony", {"black": ("#2a2a2c", "#323235", "#202022", "#262628", None)}),
+            ]
+
+            def headset_model(nm, hx, hz):
+                """Наушники стоят как надетые: чашки (скруглённый прямоугольник) амбушюрами друг к другу, дуга сверху."""
+                cfg_ = load_config()
+                body, dome, cush, band, accent = "#2c2c31", "#3a3a40", "#1f1f22", "#26262a", None
+                for rx_, ways in HEADSETS:
+                    if re.search(rx_, nm.lower()):
+                        want = (cfg_.get("periph_color") or {}).get(nm, "")
+                        body, dome, cush, band, accent = ways.get(want) or next(iter(ways.values()))
+                        break
+                def C(hex_):  # alpha 254 — гладкая поверхность без тёмных рёбер между гранями
+                    c_ = QColor(hex_); c_.setAlpha(254); return c_
+                # пропорции по референсу Nothing Headphone (1)/(a): скруглённо-квадратная чашка, толстая овальная амбушюра,
+                # большая «таблетка» снаружи, ножка-шарнир сверху, широкое оголовье с мягкими «рукавами» по бокам
+                cw, ch_, base = 58.0, 70.0, 3.0          # чашка: ширина × высота, над столом
+                gap, shell, cus = 112.0, 20.0, 15.0      # между амбушюрами, толщина корпуса и амбушюры
+                cyc = base + ch_ / 2
+                dark = C("#1d1d20")
+                for side in (-1, 1):
+                    zin = hz + side * gap / 2            # внутренняя плоскость амбушюры
+                    zc0, zc1 = sorted((zin, zin + side * cus))
+                    prism_z(rrect(hx, cyc, cw - 10, ch_ - 6, (cw - 10) / 2 - 0.5), zc0, zc1, C(cush), f"hsc{side}")  # овальная амбушюра
+                    zs0, zs1 = sorted((zin + side * cus, zin + side * (cus + shell)))
+                    prism_z(rrect(hx, cyc, cw, ch_, cw * 0.3), zs0, zs1, C(body), f"hss{side}")                    # корпус чашки
+                    zo = zin + side * (cus + shell)
+                    zd0, zd1 = sorted((zo, zo + side * 2.5))
+                    prism_z(rrect(hx, cyc + 2, cw * 0.62, ch_ * 0.74, cw * 0.31 - 0.5), zd0, zd1, C(dome), f"hsd{side}")  # «таблетка»
+                    if accent and side == 1:                                                                         # красная метка
+                        za0, za1 = sorted((zo + side * 2.5, zo + side * 3.2))
+                        prism_z(rrect(hx - cw * 0.12, cyc + ch_ * 0.08, 5, 5, 0.8, 1), za0, za1, C(accent), "hsacc")
+                    zm = zin + side * (cus + shell / 2)
+                    box(hx - 1.6, hx + 1.6, base + ch_ - 1, base + ch_ + 12, zm - 1.6, zm + 1.6, dark, group=f"hsa{side}")  # ножка-шарнир
+                # оголовье: широкая плоская дуга, у концов толще («рукава»), посередине тоньше
+                R_, yc_, bw = gap / 2 + cus + shell / 2, base + ch_ + 12, 24.0
+                N_ = 14
+                for i in range(N_):
+                    a0, a1 = math.pi * i / N_, math.pi * (i + 1) / N_
+                    am = (a0 + a1) / 2
+                    sleeve = am < math.radians(58) or am > math.radians(122)
+                    th = 8.0 if sleeve else 4.5
+                    col_ = C(band) if sleeve else C(band).darker(112)
+
+                    def pt(a_, r_, x_):
+                        return (x_, yc_ + r_ * math.sin(a_), hz + r_ * math.cos(a_))
+                    nrm = (0, math.sin(am), math.cos(am))
+                    ro, ri = R_ + th / 2, R_ - th / 2
+                    xl_, xr_ = hx - bw / 2, hx + bw / 2
+                    faces.append(([pt(a0, ro, xl_), pt(a0, ro, xr_), pt(a1, ro, xr_), pt(a1, ro, xl_)], nrm, col_, None, 1, False, "hsband"))
+                    faces.append(([pt(a1, ri, xl_), pt(a1, ri, xr_), pt(a0, ri, xr_), pt(a0, ri, xl_)], tuple(-v for v in nrm), col_.darker(115), None, 1, False, "hsband"))
+                    faces.append(([pt(a0, ri, xr_), pt(a1, ri, xr_), pt(a1, ro, xr_), pt(a0, ro, xr_)], (1, 0, 0), col_.darker(106), None, 1, False, "hsband"))
+                    faces.append(([pt(a0, ro, xl_), pt(a1, ro, xl_), pt(a1, ri, xl_), pt(a0, ri, xl_)], (-1, 0, 0), col_.darker(106), None, 1, False, "hsband"))
+
+            def ext_keyboard(qq, w_, h_, rgb):
+                """Полноразмерная ANSI 104 (по фото HATOR Starfall): чёрные «парящие» клавиши на тёмной металлической
+                пластине, подсветка по рядам (светятся надписи и низ клавиш), логотип над цифровым блоком."""
+                U = w_ / 23.2
+                qq.setPen(Qt.NoPen); qq.setBrush(QColor(40, 41, 45)); qq.drawRect(QRectF(U * 0.2, U * 0.2, w_ - U * 0.4, h_ - U * 0.4))  # пластина
+                ROWC = ["#ff3b47", "#4fb3ff", "#38d6c4", "#b36bff", "#ff4fa3", "#ffa53b"] if rgb else ["#d8d8de"] * 6
+                rows = [
+                    [("Esc", 1), (None, 1)] + [(f"F{i}", 1) for i in range(1, 5)] + [(None, .5)] + [(f"F{i}", 1) for i in range(5, 9)] +
+                    [(None, .5)] + [(f"F{i}", 1) for i in range(9, 13)],
+                    [(c_, 1) for c_ in "`1234567890-="] + [("⌫", 2)],
+                    [("Tab", 1.5)] + [(c_, 1) for c_ in "QWERTYUIOP[]"] + [("\\", 1.5)],
+                    [("Caps", 1.75)] + [(c_, 1) for c_ in "ASDFGHJKL;'"] + [("Enter", 2.25)],
+                    [("Shift", 2.25)] + [(c_, 1) for c_ in "ZXCVBNM,./"] + [("Shift", 2.75)],
+                    [("Ctrl", 1.25), ("⊞", 1.25), ("Alt", 1.25), ("", 6.25), ("Alt", 1.25), ("Fn", 1.25), ("☰", 1.25), ("Ctrl", 1.25)],
+                ]
+                nav = [["Prt", "Scr", "Pse"], ["Ins", "Hm", "PU"], ["Del", "End", "PD"], [], [None, "↑", None], ["←", "↓", "→"]]
+                num = [[], ["Num", "/", "*", "-"], ["7", "8", "9", "+"], ["4", "5", "6", None], ["1", "2", "3", "↵"], ["0", None, ".", None]]
+                f_ = font(max(6, int(U * 0.26)))
+                qq.setFont(f_)
+
+                def cap(x_, y_, wu, hu, txt, rc):
+                    r_ = QRectF(x_ + U * 0.05, y_ + U * 0.05, wu * U - U * 0.1, hu * U - U * 0.1)
+                    if rgb:  # свечение светодиода из-под клавиши на пластине («скелет» — его видно)
+                        gl = QColor(rc); gl.setAlpha(70)
+                        qq.setPen(Qt.NoPen); qq.setBrush(gl); qq.drawRoundedRect(r_.adjusted(-U * 0.04, U * 0.3, U * 0.04, U * 0.06), U * 0.12, U * 0.12)
+                    qq.setPen(QPen(QColor(6, 6, 8), 1.5)); qq.setBrush(QColor(18, 18, 21)); qq.drawRoundedRect(r_, U * 0.12, U * 0.12)
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(30, 30, 34))      # верх клавиши светлее — объём
+                    qq.drawRoundedRect(r_.adjusted(U * 0.1, U * 0.06, -U * 0.1, -U * 0.16), U * 0.1, U * 0.1)
+                    if txt:
+                        qq.setPen(rc); qq.drawText(r_.adjusted(U * 0.14, U * 0.08, 0, 0), Qt.AlignLeft | Qt.AlignTop, txt)
+                y0 = U * 0.35
+                for ri, row in enumerate(rows):
+                    y_ = y0 + (ri + (0.4 if ri else 0)) * U
+                    rc = QColor(ROWC[ri])
+                    x_ = U * 0.35
+                    for txt, wu in row:
+                        if txt is not None:
+                            cap(x_, y_, wu, 1, txt, rc)
+                        x_ += wu * U
+                    xn = U * 0.35 + 15.4 * U
+                    for k, t_ in enumerate(nav[ri]):
+                        if t_ is not None:
+                            cap(xn + k * U, y_, 1, 1, t_, rc)
+                    xp = xn + 3.4 * U
+                    for k, t_ in enumerate(num[ri]):
+                        if t_ is None:
+                            continue
+                        tall = t_ in ("+", "↵")
+                        cap(xp + k * U, y_, 2 if t_ == "0" else 1, 2 if tall else 1, t_, rc)
+                # логотип и три индикатора над цифровым блоком (там нет клавиш)
+                xl = U * 0.35 + 18.8 * U
+                qq.setFont(font(max(7, int(U * 0.42)), True)); qq.setPen(QColor(205, 205, 212))
+                qq.drawText(QRectF(xl, y0, 4 * U, U * 0.7), Qt.AlignCenter, "HATOR")
+                for k in range(3):
+                    qq.setPen(Qt.NoPen); qq.setBrush(QColor(60, 140, 255) if rgb and k == 0 else QColor(55, 55, 60))
+                    qq.drawEllipse(QPointF(xl + (1.2 + k * 0.8) * U, y0 + U * 0.85), U * 0.06, U * 0.06)
+
+
             # ---- периферия рядом с ноутбуком: мышь справа, клавиатура спереди, наушники слева
+            n_lab = len(labels)  # подписи до периферии — их наклоняем вместе с ноутбуком в доке
             per, seen_k = [], set()
             for name_, bat_, *rest_ in (self.s.get("net") or {}).get("bt", []):
                 ic = rest_[0] if rest_ else ""
@@ -3658,7 +4376,7 @@ def qt_app(mode):
                 if kd:
                     per.append((kd, name_, bat_))
             for p_ in self.s.get("periph", []):
-                per.append((p_["kind"], p_["name"], None))
+                per.append((p_["kind"], p_["name"], p_.get("bat")))
             jack = next((pt for pt in ports.values() if pt.get("role") == "jack" and pt["items"]), None)
             if jack:
                 per.append(("headset", tr("headphones").split(" ", 1)[-1], None))
@@ -3679,7 +4397,8 @@ def qt_app(mode):
 
                     def foot(a_):                        # подошва; z− — перёд мыши (кнопки, к экрану), он чуть уже
                         ca_, sa_ = math.cos(a_), math.sin(a_)
-                        return W2 * (0.88 if sa_ < 0 else 1.0) * ca_, L2 * sa_
+                        waist = 1 - 0.09 * math.exp(-((sa_ + 0.05) / 0.32) ** 2)  # «талия» под пальцы по бокам
+                        return W2 * (0.88 if sa_ < 0 else 1.0) * waist * ca_, L2 * sa_
 
                     def hgt(r_, a_):                     # купол, горб сдвинут к хвосту (z+)
                         u, v = r_ * math.cos(a_), r_ * math.sin(a_)
@@ -3690,11 +4409,19 @@ def qt_app(mode):
                         fx, fz = foot(a_)
                         return (mx_ + fx * r_, ytab + (hgt(r_, a_) if y_ is None else y_), mz_ + fz * r_)
                     angs = [2 * math.pi * i / NA for i in range(NA)]
-                    rings = [[P(1.0, a_, 0.0) for a_ in angs], [P(1.0, a_, HS) for a_ in angs]] + \
+                    rings = [[P(1.0, a_, 0.0) for a_ in angs], [P(1.0, a_, 2.6) for a_ in angs], [P(1.0, a_, HS) for a_ in angs]] + \
                         [[P(1 - k / NR, a_) for a_ in angs] for k in range(1, NR)]
                     tip = (mx_, ytab + hgt(0.0, 0.0), mz_)
-                    for r0, r1 in zip(rings, rings[1:]):
+                    m_grip = QColor(200, 201, 205, 254) if hator else QColor(26, 26, 30, 254)   # рифлёные боковые накладки
+                    m_rgb = QColor(255, 80, 160, 254)                                              # RGB-полоска на хвосте
+                    for ri_, (r0, r1) in enumerate(zip(rings, rings[1:])):
                         for i in range(n_):
+                            sa_ = math.sin(angs[i] + math.pi / NA)
+                            col_m = m_body
+                            if ri_ == 0 and sa_ > 0.72:
+                                col_m = m_rgb if hator else m_body          # дуга подсветки внизу хвоста (как на фото Pulsar 2 Pro)
+                            elif ri_ <= 2 and abs(sa_) < 0.5:
+                                col_m = m_grip                              # накладки под пальцы по бокам
                             a, b, c, d = r1[i], r1[(i + 1) % n_], r0[(i + 1) % n_], r0[i]
                             u_ = (b[0] - a[0], b[1] - a[1], b[2] - a[2]); v_ = (d[0] - a[0], d[1] - a[1], d[2] - a[2])
                             nn = (u_[1] * v_[2] - u_[2] * v_[1], u_[2] * v_[0] - u_[0] * v_[2], u_[0] * v_[1] - u_[1] * v_[0])
@@ -3702,47 +4429,51 @@ def qt_app(mode):
                             if nn[0] * cxm + nn[2] * czm < 0:  # нормаль — наружу
                                 nn = (-nn[0], -nn[1], -nn[2])
                             ln_ = math.sqrt(sum(x * x for x in nn)) or 1
-                            faces.append(([a, b, c, d], tuple(x / ln_ for x in nn), m_body, None, 1, False, "mouse"))
+                            faces.append(([a, b, c, d], tuple(x / ln_ for x in nn), col_m, None, 1, False, "mouse"))
                     for i in range(NA):  # макушка — веер к вершине
                         faces.append(([rings[-1][i], rings[-1][(i + 1) % NA], tip], (0, 1, 0), m_top, None, 1, False, "mouse"))
                     faces.append((list(reversed(rings[0])), (0, -1, 0), QColor(22, 22, 25), None, 1, False, "mouse"))  # дно мыши
                     hw = hgt(0.45, -math.pi / 2)
-                    box(mx_ - 3, mx_ + 3, ytab + hw - 3, ytab + hw + 3, mz_ - 36, mz_ - 20, QColor(40, 40, 46), group="mouse")  # колёсико
+                    box(mx_ - 3, mx_ + 3, ytab + hw - 3, ytab + hw + 3, mz_ - 36, mz_ - 20,
+                        QColor(215, 215, 220) if hator else QColor(40, 40, 46), group="mouse")  # колёсико
+                    hd_ = hgt(0.25, -math.pi / 2)
+                    box(mx_ - 2.5, mx_ + 2.5, ytab + hd_ - 1, ytab + hd_ + 1.2, mz_ - 17, mz_ - 10,
+                        QColor(225, 225, 230) if hator else QColor(30, 30, 34), group="mouse")  # кнопка DPI за колесом
                     hs_ = hgt(0.8, -math.pi / 2)
                     box(mx_ - 0.6, mx_ + 0.6, ytab + hs_ - 0.8, ytab + hs_ + 0.6, mz_ - 58, mz_ - 38,
                         QColor(175, 175, 182) if hator else QColor(20, 20, 22), group="mouse")                               # шов кнопок
                     if hator:  # логотип HATOR на спинке
-                        hl_ = hgt(0.4, math.pi / 2)
-                        box(mx_ - 9, mx_ + 9, ytab + hl_, ytab + hl_ + 0.6, mz_ + 22, mz_ + 27, QColor(40, 40, 46), group="mouse")
+                        hl_ = hgt(0.52, math.pi / 2)
+                        box(mx_ - 7, mx_ + 7, ytab + hl_, ytab + hl_ + 0.4, mz_ + 31, mz_ + 33, QColor(255, 90, 165), group="mouse")  # надпись HATOR у хвоста
                     labels.append(((mx_, ytab + 48, mz_), "🖱 " + tag, QColor(200, 200, 210)))
                 elif kd == "keyboard":
-                    kx0, kx1, kz0, kz1 = -Wm * 0.46, Wm * 0.46, Dm / 2 + 45, Dm / 2 + 150
-
-                    def ext_kb(qq, w_, h_):
-                        cols, rows_ = 18, 6
-                        for r_ in range(rows_):
-                            for c_ in range(cols):
-                                qq.setPen(QPen(KEY_EDGE, 1)); qq.setBrush(KEYC)
-                                qq.drawRoundedRect(QRectF(10 + c_ * (w_ - 20) / cols, 10 + r_ * (h_ - 20) / rows_,
-                                                          (w_ - 20) / cols - 4, (h_ - 20) / rows_ - 4), 3, 3)
-                    box(kx0, kx1, 0, 10, kz0, kz1, QColor(34, 34, 38), {"top": (900, 900 * (kz1 - kz0) / (kx1 - kx0), ext_kb,
-                                                                             ("extkb", THEME["name"]), [])}, group="kb")
-                    labels.append((((kx0 + kx1) / 2, 20, kz1), "⌨ " + tag, QColor(200, 200, 210)))
+                    # полноразмерная клавиатура (HATOR Starfall: 104 клавиши, «скелет» на металлической пластине, RGB)
+                    kw_, kd_ = 432.0, 132.0  # HATOR Starfall HTK-608: 432×132×39 мм
+                    kx0, kx1 = -kw_ / 2, kw_ / 2
+                    kz0 = Dm / 2 + 40; kz1 = kz0 + kd_
+                    rgb_ = any(k in name_.upper() for k in ("HATOR", "SINO", "RGB", "GAMING"))
+                    box(kx0, kx1, 0, 18, kz0, kz1, QColor(30, 30, 34), {"top": (1090, 325, lambda qq, w_, h_: ext_keyboard(qq, w_, h_, rgb_),
+                                                                         ("extkb2", THEME["name"], rgb_), [])}, group="kb")
+                    labels.append(((kx0 + 30, 24, kz1), "⌨ " + tag, QColor(200, 200, 210)))
                 elif kd == "headset":
-                    hx, hz = -Wm / 2 - 75, 0.0
-                    for dz_ in (-38, 38):
-                        n_ = 14
-                        ring_ = [(hx + 22 * math.cos(2 * math.pi * i / n_), hz + dz_ + 22 * math.sin(2 * math.pi * i / n_)) for i in range(n_)]
-                        for i in range(n_):
-                            (ax, az), (bx, bz) = ring_[i], ring_[(i + 1) % n_]
-                            nx_, nz_ = (az - bz), (bx - ax); ln_ = math.hypot(nx_, nz_) or 1
-                            faces.append(([(ax, 16, az), (bx, 16, bz), (bx, 0, bz), (ax, 0, az)], (nx_ / ln_, 0, nz_ / ln_),
-                                          QColor(36, 36, 42), None, 1, False, f"hs{dz_}"))
-                        faces.append(([(x_, 16, z_) for x_, z_ in ring_], (0, 1, 0), QColor(50, 50, 58), None, 1, False, f"hs{dz_}"))
-                    self.__dict__["band3d"] = (hx, hz)
-                    labels.append(((hx, 48, hz), "🎧 " + tag, QColor(200, 200, 210)))
-            if "headset" not in seen_k:
-                self.__dict__["band3d"] = None
+                    headset_model(name_, -Wm / 2 - 130, 0.0)
+                    labels.append(((-Wm / 2 - 130, 168, 0.0), "🎧 " + tag, QColor(200, 200, 210)))  # верх оголовья
+            self.__dict__["band3d"] = None  # оголовье теперь — часть модели наушников
+            # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
+            if tilt_a:  # наклон ноутбука в доке
+                faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True)) + tuple(f_[2:])) if f_[6] in ("laptop", "lid") else f_ for f_ in faces]
+                labels[:n_lab] = [(tl(p3), t_, c_) for p3, t_, c_ in labels[:n_lab]]
+            allp = [p_ for f_ in faces if f_[4] != 0.5 for p_ in f_[0]]  # вместе с периферией — чтобы она влезала в окно
+            # центр — середина габаритов самого ноутбука (с крышкой); раньше среднее всех вершин уводило модель вбок
+            # туда, где геометрия гуще (порты, детали дока)
+            lapp = [p_ for f_ in faces[:n_core] if f_[6] in ("laptop", "lid") and f_[4] != 0.5 for p_ in f_[0]] or allp
+            mx = (min(p_[0] for p_ in lapp) + max(p_[0] for p_ in lapp)) / 2
+            my = (min(p_[1] for p_ in allp) + max(p_[1] for p_ in allp)) / 2 - yoff
+            mz = (min(p_[2] for p_ in allp) + max(p_[2] for p_ in allp)) / 2  # по глубине — вся сцена (клавиатура спереди)
+            R = max(math.sqrt((p_[0] - mx) ** 2 + (p_[1] - yoff - my) ** 2 + (p_[2] - mz) ** 2) for p_ in allp)
+            FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"],
+                       cx=W / 2, cy=top_y + avail_h / 2)
+            cy = FIT["cy"]
             q.save()
             # тень на «полу» (только когда смотрим сверху)
             fy_ = -16.5 if dock else -0.5
@@ -3757,11 +4488,6 @@ def qt_app(mode):
                 q.setPen(Qt.NoPen); q.setBrush(QBrush(g_)); q.drawPath(path)
             # видимые грани — от дальних к ближним
             draw = []
-            gz = {}  # глубина центра каждого объекта: дальние объекты рисуем первыми (ноут, док, мышь…)
-            for f_ in faces:
-                for p_ in f_[0]:
-                    gz.setdefault(f_[6], []).append(rot((p_[0] - FIT["mx"], p_[1] - FIT["my"], p_[2] - FIT["mz"]))[2])
-            gz = {k: sum(v) / len(v) for k, v in gz.items()}
             # порядок объектов: если их габариты разделены по оси X/Y/Z — сначала тот, что дальше от камеры
             # (надёжнее сравнения центров, из-за которого док «просвечивал» при наклоне)
             import functools
@@ -3771,6 +4497,9 @@ def qt_app(mode):
                     b_ = bb.setdefault(f_[6], [list(p_), list(p_)])
                     for k in range(3):
                         b_[0][k] = min(b_[0][k], p_[k]); b_[1][k] = max(b_[1][k], p_[k])
+            # глубина центра габаритов каждого объекта (раньше — среднее по всем вершинам, лишний проход)
+            gz = {k: rot(((b_[0][0] + b_[1][0]) / 2 - FIT["mx"], (b_[0][1] + b_[1][1]) / 2 - FIT["my"],
+                          (b_[0][2] + b_[1][2]) / 2 - FIT["mz"]))[2] for k, b_ in bb.items()}
             x2, y2, z2 = 0.0, 0.0, F  # камера в мировых координатах
             yy_ = y2 * cp + z2 * sp; z1_ = -y2 * sp + z2 * cp
             cam = (x2 * cyw - z1_ * syw + FIT["mx"], yy_ + FIT["my"] + yoff, x2 * syw + z1_ * cyw + FIT["mz"])
@@ -3797,38 +4526,48 @@ def qt_app(mode):
                 return -1 if gz[a_] < gz[b_] else 1
             order = sorted(bb, key=functools.cmp_to_key(gcmp))
             gz = {g_: i for i, g_ in enumerate(order)}
+            lx_, ly_, lz_ = light
             for pts, n, color, tex, layer, shell, group in faces:
-                pr = [proj(p_) for p_ in pts]
-                c3 = [sum(v[i] for v in pts) / len(pts) for i in range(3)]
+                np_ = len(pts)
                 nr = rot(n)
-                cr = rot((c3[0] - FIT["mx"], c3[1] - yoff - FIT["my"], c3[2] - FIT["mz"]))
-                if nr[0] * (0 - cr[0]) + nr[1] * (0 - cr[1]) + nr[2] * (F - cr[2]) <= 0:
-                    continue  # грань смотрит от нас
-                shade = 0.62 + 0.55 * max(0.0, sum(n[i] * light[i] for i in range(3)))
-                draw.append(((gz.get(group, 0), layer, sum(z for _, z in pr) / len(pr)), [p_ for p_, _ in pr], color, shade, tex, shell))
+                cr = rot((sum(v[0] for v in pts) / np_ - FIT["mx"], sum(v[1] for v in pts) / np_ - yoff - FIT["my"],
+                          sum(v[2] for v in pts) / np_ - FIT["mz"]))
+                if -nr[0] * cr[0] - nr[1] * cr[1] + nr[2] * (F - cr[2]) <= 0:
+                    continue  # грань смотрит от нас — отсекаем до проекции (раньше проецировали все)
+                pr = [proj(p_) for p_ in pts]
+                shade = 0.62 + 0.55 * max(0.0, n[0] * lx_ + n[1] * ly_ + n[2] * lz_)
+                draw.append(((gz.get(group, 0), layer, sum(z for _, z in pr) / np_), QPolygonF([p_ for p_, _ in pr]), color, shade, tex, shell))
             for g_, sub_, dz_, fn_, c_, sh_, t_, s_ in extra_draw(proj):  # вентилятор — внутри ноутбука
                 draw.append(((gz.get(g_, 0), sub_, dz_), fn_, c_, sh_, t_, s_))
             draw.sort(key=lambda d: d[0])
             self.rects = {}
+            pen_edge, pen_glass = QPen(EDGE, 1), QPen(QColor(150, 170, 190, 150), 1.2)
+            shades = {}  # цвет грани с учётом освещения — сотни граней одного цвета, не создаём QColor/QPen заново
             for _, poly, color, shade, tex, shell in draw:
                 if callable(poly):  # особый объект (вентилятор)
                     poly(q)
                     continue
-                col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)),
-                             color.alpha())
-                if shell and self.xray:  # «стекло»: только контуры корпуса
-                    col.setAlpha(0)
-                q.setPen(QPen(col, 1) if color.alpha() == 254 else
-                         QPen(EDGE if not (shell and self.xray) else QColor(150, 170, 190, 150), 1 if not (shell and self.xray) else 1.2))
+                glass = shell and self.xray  # «стекло»: только контуры корпуса
+                key_ = (color.rgba(), int(shade * 64), glass)
+                hit_ = shades.get(key_)
+                if hit_ is None:
+                    col = QColor(min(255, int(color.red() * shade)), min(255, int(color.green() * shade)), min(255, int(color.blue() * shade)),
+                                 color.alpha())
+                    if glass:
+                        col.setAlpha(0)
+                    pen_ = QPen(col, 1) if color.alpha() == 254 else (pen_glass if glass else pen_edge)
+                    shades[key_] = hit_ = (col, pen_)
+                col, pen_ = hit_
+                q.setPen(pen_)
                 if col.alpha() > 0 or shell:  # рентген-карта — только текстура, без рамки
-                    q.setBrush(col); q.drawPolygon(QPolygonF(poly))
+                    q.setBrush(col); q.drawPolygon(poly)
                 if tex and not (shell and self.xray):
                     w_, h_, fn, sig, centers = tex
                     t_ = QTransform()
                     if QTransform.quadToQuad(QPolygonF([QPointF(0, 0), QPointF(w_, 0), QPointF(w_, h_), QPointF(0, h_)]),
-                                             QPolygonF(poly), t_):
-                        span = max(math.hypot(poly[1].x() - poly[0].x(), poly[1].y() - poly[0].y()),
-                                   math.hypot(poly[3].x() - poly[0].x(), poly[3].y() - poly[0].y())) * self.scale
+                                             poly, t_):
+                        span = max(math.hypot(poly.at(1).x() - poly.at(0).x(), poly.at(1).y() - poly.at(0).y()),
+                                   math.hypot(poly.at(3).x() - poly.at(0).x(), poly.at(3).y() - poly.at(0).y())) * self.scale
                         kq = next((k_ for k_ in (0.35, 0.5, 0.7, 1.0) if span <= max(w_, h_) * k_ * 1.15), 1.4)  # текстура под размер на экране
 
                         def fnk(qq, w2, h2, fn=fn, kq=kq):
@@ -3990,17 +4729,31 @@ def qt_app(mode):
                 self.__dict__["wp_key"], self.__dict__["wp_img"] = key, img
             return self.__dict__["wp_img"]
 
+        TEX_BUDGET = 64 << 20  # кэш текстур 3D: не больше 64 МБ (раньше — до 90 картинок по ~4 МБ)
+
         def tex_image(self, sig, w_, h_, fn):
-            cache = self.__dict__.setdefault("texcache", {})
+            from collections import OrderedDict
+            cache = self.__dict__.get("texcache")
+            if cache is None:
+                cache = self.__dict__["texcache"] = OrderedDict()
+                self.__dict__["texbytes"] = 0
             hit = cache.get(sig)
-            if hit is None:
-                img = QImage(int(w_), int(h_), QImage.Format_ARGB32_Premultiplied)
-                img.fill(Qt.transparent)
-                p2 = QPainter(img); p2.setRenderHint(QPainter.Antialiasing); fn(p2, w_, h_); p2.end()
-                if len(cache) > 90:  # старые состояния (нажатые клавиши, прошлые минуты) выбрасываем
-                    cache.clear()
-                cache[sig] = hit = img
-            return hit
+            if hit is not None:
+                cache.move_to_end(sig)  # недавно нужная — в конец очереди на выброс
+                return hit
+            img = QImage(max(1, int(w_)), max(1, int(h_)), QImage.Format_ARGB32_Premultiplied)
+            img.fill(Qt.transparent)
+            p2 = QPainter(img); p2.setRenderHint(QPainter.Antialiasing)
+            try:
+                fn(p2, w_, h_)
+            finally:
+                p2.end()
+            cache[sig] = img
+            self.__dict__["texbytes"] += img.sizeInBytes()
+            while self.__dict__["texbytes"] > self.TEX_BUDGET and len(cache) > 1:
+                _, old = cache.popitem(last=False)  # давно не использованные (нажатые клавиши, прошлые минуты)
+                self.__dict__["texbytes"] -= old.sizeInBytes()
+            return img
 
         def tower(self, q, r):
             q.setPen(QPen(EDGE, 1.5)); q.setBrush(BODY_LO); q.drawRoundedRect(r, 6, 6)
@@ -4165,12 +4918,22 @@ def qt_app(mode):
                        QFontMetricsF(f).elidedText(line, Qt.ElideRight, maxw))
 
         def paintEvent(self, ev):
-            if PERF:
-                t0 = time.perf_counter()
+            t0 = time.perf_counter()
+            try:
                 self._paint(ev)
+            except Exception as e:  # ошибка в одном кадре не должна ломать окно навсегда
+                import traceback
+                msg = traceback.format_exc()
+                if msg != self.__dict__.get("paint_err"):  # одну и ту же ошибку не печатаем каждый кадр
+                    self.__dict__["paint_err"] = msg
+                    print("dockwatch: paint error\n" + msg, file=sys.stderr)
+                tb = e.__traceback__.tb_next  # кадр _paint: незавершённый QPainter мешает следующим кадрам
+                for v_ in (tb.tb_frame.f_locals.values() if tb else ()):
+                    if isinstance(v_, QPainter) and v_.isActive():
+                        v_.end()
+                del e, tb
+            if PERF:
                 perf_log("paint", t0)
-                return
-            self._paint(ev)
 
         def _paint(self, ev):
             q = QPainter(self)
@@ -4210,7 +4973,7 @@ def qt_app(mode):
             # header
             x_after = self.logo(q, 24, 52, 32)
             q.setFont(font(12, italic=True)); q.setPen(DIM)
-            q.drawText(QPointF(26, 76), f"{tr('docked') if self.s['docked'] else tr('undocked')}  ·  "
+            q.drawText(QPointF(26, 76), f"{dock_word(self.s)}  ·  "
                                         f"{tr('busy', n=self.s['busy'], m=self.s['total'])}"
                                         + (f"  ·  ⚠ {tr('dock_nopower')}" if self.s.get("dock_nopower") else ""))
             is_tp = (self.s.get("laptop") or {}).get("brand", "ThinkPad") == "ThinkPad" if self.s.get("laptop") else True
@@ -4427,7 +5190,10 @@ def qt_app(mode):
             f_ = font(19); q.setFont(f_); q.setPen(TXT if self.gear_hover else DIM)
             q.drawText(self.gear, Qt.AlignCenter, "⚙")
             # кнопка «вид сверху»: значок — ноутбук сверху
-            self.topbtn = QRectF(W - 100, fy - 60, 34, 34)
+            pc_off = -10000 if self.s.get("desktop") else 0  # у ПК нет вида сверху и 3D
+            if pc_off and (self.topview or self.view3d):
+                self.topview = self.view3d = False
+            self.topbtn = QRectF(W - 100 + pc_off, fy - 60, 34, 34)
             q.setPen(QPen(RED if fl == "top" else LED_ON if self.topview else EDGE, 1.2))
             q.setBrush(KEYC.darker(140) if fl == "top" else KEYC)
             q.drawRoundedRect(self.topbtn.translated(0, 1) if fl == "top" else self.topbtn, 7, 7)
@@ -4438,7 +5204,7 @@ def qt_app(mode):
             q.drawRect(QRectF(ic.center().x() - 3, ic.bottom() - 6, 6, 4))
             # кнопка «События»: значок — список, красная метка с числом новых
             # кнопка «3D»: значок — куб
-            self.v3btn = QRectF(W - 142, fy - 60, 34, 34)
+            self.v3btn = QRectF(W - 142 + pc_off, fy - 60, 34, 34)
             q.setPen(QPen(RED if fl == "3d" else LED_ON if self.view3d else EDGE, 1.2))
             q.setBrush(KEYC.darker(140) if fl == "3d" else KEYC)
             q.drawRoundedRect(self.v3btn.translated(0, 1) if fl == "3d" else self.v3btn, 7, 7)
@@ -4556,6 +5322,8 @@ def qt_app(mode):
                             a.triggered.connect(lambda _=False, b=bus, v_=v: ddc_brightness(b, v_))
                     else:
                         a = m.addAction(tr("bright_na")); a.setEnabled(False)
+                if any(":".join(dk.split(":")[:2]) in ("258a:002f", "258a:002e") for dk in pt.get("devkeys", [])):
+                    m.addAction(tr("m_mouse"), mouse_window)  # мышь SinoWealth: заряд, DPI, частота
                 for dk in dict.fromkeys(pt.get("devkeys", [])):
                     m.addAction(tr("rename_dev") + f"  ({load_config()['seen'].get(dk, dk)})", lambda d=dk: rename("names", d))
                 m.addAction(tr("rename_port"), lambda p_=hit: rename("labels", p_))
@@ -4564,7 +5332,7 @@ def qt_app(mode):
             m.exec(e.globalPos())
 
         # ---------- редактор схемы
-        KINDS_EDIT = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "rj45", "audio", "barrel", "dc",
+        KINDS_EDIT = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "dvi", "ps2", "firewire", "rj45", "audio", "barrel", "dc",
                       "sdslot", "card", "smartcard", "sim", "dockport", "sidedock", "led"]
 
         def edit_prof(self, owner):
@@ -4595,6 +5363,8 @@ def qt_app(mode):
 
         def kb_code(self, e):
             sc = e.nativeScanCode()
+            if IS_WIN:  # на Windows — скан-коды набора 1, для основных клавиш совпадают с evdev
+                return (sc & 0xFF) or None
             return sc - 8 if sc > 8 else None  # xkb-код = evdev + 8
 
         def keyReleaseEvent(self, e):
@@ -4609,6 +5379,16 @@ def qt_app(mode):
                 ask_dismiss()
                 return
             kc = self.kb_code(e)
+            # горячие клавиши (физические коды — работают и на кириллице): Ctrl+, настройки, Ctrl+D устройства,
+            # Ctrl+E события, Ctrl+S картинка, F5 — обновить сейчас
+            if not self.cal and not e.isAutoRepeat():
+                ctrl = bool(e.modifiers() & Qt.ControlModifier)
+                act = {51: settings, 32: self.show_devices, 18: self.show_events, 31: self.save_picture}.get(kc) if ctrl else None
+                if e.key() == Qt.Key_F5:
+                    act = tick
+                if act:
+                    act()
+                    return
             if self.showcase:  # витрина: S — картинка, Esc — выход
                 if kc == 31:
                     self.save_picture()
@@ -4805,8 +5585,8 @@ def qt_app(mode):
         icon = QIcon(os.path.join(HERE, "data", "dockwatch.svg"))
     app.setWindowIcon(icon)
     # одна копия: повторный запуск (иконка, команда в терминале) просто показывает окно уже запущенной
-    sock_name = f"dockwatch-{os.getuid()}"
-    if tray_mode and not os.environ.get("DOCKWATCH_SCREENSHOT"):
+    sock_name = os.environ.get("DOCKWATCH_SOCKET") or f"dockwatch-{user_tag()}"  # своё имя — для тестов рядом с рабочим экземпляром
+    if tray_mode and not (os.environ.get("DOCKWATCH_SCREENSHOT") or os.environ.get("DOCKWATCH_BENCH")):
         probe = QLocalSocket()
         probe.connectToServer(sock_name)
         if probe.waitForConnected(300):
@@ -4815,7 +5595,10 @@ def qt_app(mode):
             probe.disconnectFromServer()
             return
         QLocalServer.removeServer(sock_name)
+    WIN_FAST["on"] = IS_WIN
     view = DockView()
+    WIN_FAST["on"] = False
+    globals()["_VIEW"] = view  # для resolve_theme: профиль берём из последнего снимка, без опроса железа
     state = {"prev": view.s}
     tray = None
     ctx = {}  # передаётся плагинам; заполняется ниже, когда всё создано
@@ -4828,7 +5611,8 @@ def qt_app(mode):
         if tray:
             tray.showMessage("dockwatch", text, QSystemTrayIcon.Information, 5000)
         else:
-            subprocess.Popen(["notify-send", "-a", "dockwatch", "dockwatch", text], stderr=subprocess.DEVNULL)
+            if not IS_WIN:
+                subprocess.Popen(["notify-send", "-a", "dockwatch", "dockwatch", text], stderr=subprocess.DEVNULL)
 
     def blink(n=3):
         if not (load_config().get("lid_blink") and lid_dot_writable()):
@@ -4870,6 +5654,9 @@ def qt_app(mode):
         theme.setCurrentIndex(max(0, ["auto", *THEMES].index(cfg.get("theme", "auto")) if cfg.get("theme") in ("auto", *THEMES) else 0))
         scale = QDoubleSpinBox(); scale.setRange(0.8, 1.6); scale.setSingleStep(0.05); scale.setValue(float(cfg.get("ui_scale", 1.0)))
         form.addRow(tr("m_lang"), lang); form.addRow(tr("s_theme"), theme); form.addRow(tr("s_scale"), scale)
+        idle = QComboBox(); [idle.addItem(tr("s_every_s", n=n_), n_) for n_ in (1, 3, 5, 10)]
+        idle.setCurrentIndex(max(0, [1, 3, 5, 10].index(cfg.get("idle_poll", 3)) if cfg.get("idle_poll", 3) in (1, 3, 5, 10) else 1))
+        idle.setToolTip(tr("s_idle_poll_hint")); form.addRow(tr("s_idle_poll"), idle)
         checks = {}
         opts = [("show_stats", "m_stats"), ("hide_dock", "m_hidedock"), ("sound", "s_sound"), ("animations", "s_anim"),
                 ("follow_system", "s_follow"), ("plug_anim", "s_plug")]
@@ -4919,6 +5706,7 @@ def qt_app(mode):
         cfg["notify"] = {cat: c.isChecked() for cat, c in ncats.items()}
         cfg["alerts"] = True  # правила считаются всегда (события в журнале), отключаются только уведомления
         cfg["theme"] = theme.currentData(); cfg["ui_scale"] = round(scale.value(), 2)
+        cfg["idle_poll"] = idle.currentData()
         for i, (pid, _) in enumerate(ports):
             v = (pt.item(i, 1).text() if pt.item(i, 1) else "").strip()
             cfg["labels"].pop(pid, None) if not v else cfg["labels"].__setitem__(pid, v)
@@ -5089,7 +5877,7 @@ def qt_app(mode):
                     return
                 os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), *sys.argv[1:]])
         elif QMessageBox.question(view, "DockWatch", tr("up_rel", v=val, c=VERSION)) == QMessageBox.Yes:
-            subprocess.Popen(["xdg-open", f"https://github.com/{REPO}/releases/latest"], stderr=subprocess.DEVNULL)
+            open_path(f"https://github.com/{REPO}/releases/latest")
 
     def community_ui():
         try:
@@ -5114,7 +5902,7 @@ def qt_app(mode):
             QMessageBox.information(view, "DockWatch", tr("b_clip"))
         else:
             QMessageBox.information(view, "DockWatch", tr("b_share_info"))
-        subprocess.Popen(["xdg-open", url], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        open_path(url)
 
     def port_builder():
         """Понятный конструктор: выбрать сторону, добавлять разъёмы кнопками слева направо, двигать, переименовывать."""
@@ -5271,13 +6059,13 @@ def qt_app(mode):
             np_ = {"id": f"{gid}_{kind}_{n}", "kind": kind, "g": gid, "x": 1.5, "mark": mark, "label": label}
             if role:
                 np_["role"] = role
-            if kind in ("hdmi", "dp", "minidp", "microhdmi", "vga"):
+            if kind in ("hdmi", "dp", "minidp", "microhdmi", "vga", "dvi"):
                 np_["video"] = True
             _, i_sel, after, _ = sel()
             pr.setdefault("ports", []).append(np_)
             commit(gid, (i_sel + 1) if after is not None else len(ports_of(gid)) - 1, layout=True, after=after)
 
-        kinds = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "rj45", "audio", "barrel", "dc", "card", "sdslot",
+        kinds = ["usb", "usbc", "hdmi", "dp", "minidp", "microhdmi", "vga", "dvi", "ps2", "firewire", "rj45", "audio", "barrel", "dc", "card", "sdslot",
                  "sim", "smartcard", "dockport", "sidedock", "led", "lock"]
         for i, k in enumerate(kinds):
             b = QPushButton(tr("kn_" + k)); b.clicked.connect(lambda _=False, k_=k: add(k_)); grid.addWidget(b, i // 6, i % 6)
@@ -5291,7 +6079,7 @@ def qt_app(mode):
     def make_report_ui():
         path = make_report(quiet=True)
         QMessageBox.information(view, "DockWatch", tr("report_saved", x=path))
-        subprocess.Popen(["xdg-open", os.path.dirname(path)], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        open_path(os.path.dirname(path))
 
     def toggle_edit(on):
         view.editing = on
@@ -5379,16 +6167,47 @@ def qt_app(mode):
         else:
             QMessageBox.information(view, "DockWatch", tr("base_found", x=lap.get("name", "")))
 
+    def mouse_window():
+        """Окно мыши SinoWealth: заряд, прошивка, ступени DPI (активная выделена), частота опроса. Пока только просмотр."""
+        from PySide6.QtWidgets import QHBoxLayout
+        st = sw_mouse_status()
+        dlg = QDialog(view); dlg.setWindowTitle("dockwatch — " + tr("m_mouse").rstrip("…"))
+        lay = QVBoxLayout(dlg)
+        if not st:
+            lay.addWidget(QLabel(tr("mouse_none")))
+        elif st.get("error") == "permission":
+            lab = QLabel(tr("mouse_perm")); lab.setWordWrap(True); lab.setTextInteractionFlags(Qt.TextSelectableByMouse); lay.addWidget(lab)
+        elif st.get("linked") is False:
+            lay.addWidget(QLabel(tr("mouse_off")))
+        else:
+            form = QFormLayout()
+            bat = (f"{st['battery']}%" if st.get("battery") is not None else "—") + (" · " + tr("Charging") if st.get("charging") else "")
+            form.addRow(tr("mouse_bat"), QLabel(bat))
+            form.addRow(tr("mouse_fw"), QLabel(st.get("firmware") or "—"))
+            if st.get("polling"):
+                form.addRow(tr("mouse_poll"), QLabel(f"{st['polling']} {tr('hz')}"))
+            if st.get("dpi_stages"):
+                row = QHBoxLayout()
+                for v in st["dpi_stages"]:
+                    lab = QLabel(str(v)); lab.setAlignment(Qt.AlignCenter); lab.setMinimumWidth(52)
+                    on = v == st.get("dpi")
+                    lab.setStyleSheet("border-radius:6px;padding:4px 6px;" + ("background:#d71921;color:white;font-weight:bold;" if on
+                                                                               else "border:1px solid #555;"))
+                    row.addWidget(lab)
+                w_ = QWidget(); w_.setLayout(row); form.addRow("DPI", w_)
+            lay.addLayout(form)
+            note = QLabel(tr("mouse_ro")); note.setWordWrap(True); note.setStyleSheet("color:#888;"); lay.addWidget(note)
+        bb = QDialogButtonBox(QDialogButtonBox.Close); bb.rejected.connect(dlg.reject); bb.accepted.connect(dlg.accept); lay.addWidget(bb)
+        dlg.exec()
+
     def do_eject(label, disks):
         err = next((e for e in (eject_disk(d) for d in disks) if e), "")
         notify(tr("eject_fail", x=label, e=err) if err else tr("ejected", x=label))
         log_event(("eject failed " if err else "ejected ") + label)
 
     def tick():
-        if PERF:
-            t0 = time.perf_counter(); _tick(); perf_log("tick", t0)
-        else:
-            _tick()
+        """Обновить окно: свежий снимок готовит фоновый поток (опрос железа может быть медленным, особенно на Windows)."""
+        refresh_ev.set()
 
     def _tick(s=None):
         s = s or snapshot()
@@ -5421,7 +6240,7 @@ def qt_app(mode):
                 notify(tr("forgot", x=", ".join(left)), "forgot")
         if tray:
             tray.setIcon(tray_icon(s["busy"], s["docked"]))
-            tray.setToolTip(f"dockwatch · {tr('docked') if s['docked'] else tr('undocked')} · {tr('busy', n=s['busy'], m=s['total'])}")
+            tray.setToolTip(f"dockwatch · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}")
             ncfg = load_config()
             if ncfg.get("notifications", True) and ncfg.get("notify", {}).get("plug", True):
                 for e in ev[:3]:
@@ -5501,7 +6320,7 @@ def qt_app(mode):
                 a.triggered.connect(lambda _=False, pr=prof: (power_profile(pr), setattr(view, "profile", power_profile()), view.update()))
         menu.addAction(tr("m_history"), lambda: (os.makedirs(os.path.dirname(HISTORY), exist_ok=True),
                                                   open(HISTORY, "a").close(),
-                                                  subprocess.Popen(["xdg-open", HISTORY], stderr=subprocess.DEVNULL)))
+                                                  open_path(HISTORY)))
         det_dock, det_laptop = detect_profiles(cfg, usb_devices())
         for title, kind, choice_key, det, extra in (
                 ("m_laptop", "laptops", "laptop_choice", det_laptop, []),
@@ -5530,9 +6349,14 @@ def qt_app(mode):
         menu.addSeparator()
         menu.addAction(tr("m_quit"), app.quit)
 
-    if tray_mode and QSystemTrayIcon.isSystemTrayAvailable():
+    def make_tray():
+        nonlocal tray
+        if tray is not None:
+            return True
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return False
         tray = QSystemTrayIcon(tray_icon(view.s["busy"], view.s["docked"]))
-        menu = QMenu()
+        menu = QMenu(view)
         populate(menu)
         menu.aboutToShow.connect(lambda: populate(menu))
         tray.setContextMenu(menu)
@@ -5540,6 +6364,27 @@ def qt_app(mode):
         tray.activated.connect(lambda r: (view.setVisible(not view.isVisible()), view.raise_())
                                if r == QSystemTrayIcon.Trigger else None)
         tray.show()
+        app.setQuitOnLastWindowClosed(False)  # есть трей — закрытие окна прячет его туда
+        return True
+
+    if tray_mode and make_tray():
+        pass
+    elif tray_mode:
+        # трея пока нет: при входе в систему автозапуск часто опережает панель — ждём её до минуты.
+        # Пока трея нет, закрытие окна завершает программу (иначе она осталась бы работать невидимой).
+        app.setQuitOnLastWindowClosed(True)
+        if mode != "tray":
+            view.show()
+        t_start = time.monotonic()
+
+        def retry_tray():
+            if make_tray() or time.monotonic() - t_start > 60:
+                tray_retry.stop()
+            if tray is None and mode == "tray" and time.monotonic() - t_start > 10 and not view.isVisible():
+                view.show()  # трей так и не появился — показываем окно, чтобы программа не висела невидимой
+        tray_retry = QTimer(view)
+        tray_retry.timeout.connect(retry_tray)
+        tray_retry.start(2000)
     else:
         view.show()
     if tray_mode:
@@ -5569,7 +6414,7 @@ def qt_app(mode):
         app.styleHints().colorSchemeChanged.connect(theme_sync)
     except AttributeError:  # Qt < 6.5 — только опрос в tick
         pass
-    if not os.environ.get("DOCKWATCH_SCREENSHOT"):
+    if not (os.environ.get("DOCKWATCH_SCREENSHOT") or os.environ.get("DOCKWATCH_BENCH")):
         cfg0 = load_config()
         if not cfg0.get("setup_done"):
             if cfg0.get("usb") or cfg0.get("seen"):  # уже пользуются — мастер не навязываем
@@ -5581,8 +6426,17 @@ def qt_app(mode):
     def anim_tick():
         if view.isVisible() and view.animating():
             view.update()
+            now_ = time.monotonic()
+            other = bool(view.cal or view.ask or view.help_t or view.showcase) or any(now_ - t < 1.3 for t in view.lit.values()) or \
+                any(now_ - t < 0.2 for t in view.kb_up.values()) or now_ - view.flash[1] < 0.2 or view.kb_down
+            # крутят мышкой — сколько успеваем; медленное автовращение 3D — 10 кадров/с (0.7° за кадр, глазу хватает,
+            # а процессора вдвое меньше); остальные анимации — 20 кадров/с
+            want = 16 if view.interacting() else 100 if (view.view3d and not other) else 50
         else:
             view.anim_t = time.monotonic()
+            want = 50
+        if anim.interval() != want:
+            anim.setInterval(want)
 
     ctx.update({"view": view, "tray": lambda: tray, "calibrate": cal_start, "report": make_report, "wizard": wizard, "settings": settings, "builder": port_builder, "app": app, "notify": notify,
                 "QtWidgets": __import__("PySide6.QtWidgets", fromlist=["x"]), "QtGui": __import__("PySide6.QtGui", fromlist=["x"]), "Qt": Qt})
@@ -5593,10 +6447,12 @@ def qt_app(mode):
     # опрос железа (sysfs, pactl, bluetoothctl…) занимает ~0.3 с — в фоновом потоке, чтобы окно и 3D не подлагивали
     import queue
     snapq = queue.Queue(maxsize=1)
+    refresh_ev = threading.Event()
 
     def snap_worker():
         prof_t, prof = -99.0, None
         while True:
+            refresh_ev.clear()
             t0 = time.monotonic()
             try:
                 s_ = snapshot()
@@ -5610,10 +6466,27 @@ def qt_app(mode):
                 snapq.put_nowait(s_)
             except Exception as e:  # опрос не должен ронять программу
                 print("snapshot:", e, file=sys.stderr)
-            time.sleep(max(0.2, 1.0 - (time.monotonic() - t0)))
+            # окно открыто — раз в секунду; спрятано в трей — раз в 3 с (подключения ловит hw_watch сразу)
+            period = 1.0 if state.get("visible", True) else float(load_config().get("idle_poll", 3))
+            refresh_ev.wait(max(0.2, period - (time.monotonic() - t0)))
     threading.Thread(target=snap_worker, daemon=True, name="dockwatch-snapshot").start()
 
+    def hw_watch():
+        """Сторож подключений: раз в 0.5 с сравнивает дешёвую подпись железа и будит опрос при изменении."""
+        last = None
+        while True:
+            try:
+                sig = hw_signature()
+                if last is not None and sig != last:
+                    refresh_ev.set()
+                last = sig
+            except Exception as e:
+                print("hw_watch:", e, file=sys.stderr)
+            time.sleep(0.5)
+    threading.Thread(target=hw_watch, daemon=True, name="dockwatch-hwwatch").start()
+
     def poll_snap():
+        state["visible"] = view.isVisible() and not view.isMinimized()  # для фонового опроса (Qt — только из GUI-потока)
         try:
             s_ = snapq.get_nowait()
         except queue.Empty:
@@ -5625,7 +6498,53 @@ def qt_app(mode):
     timer = QTimer()
     timer.timeout.connect(poll_snap)
     timer.start(100)
-    if os.environ.get("DOCKWATCH_SCREENSHOT"):
+    if os.environ.get("DOCKWATCH_BENCH"):
+        def bench():
+            """DOCKWATCH_BENCH=1: время кадра в каждом виде (для поиска тормозов и проверки в CI)."""
+            from PySide6.QtGui import QImage
+            img = QImage(view.size(), QImage.Format_ARGB32_Premultiplied)
+            prof = None
+            if os.environ.get("DOCKWATCH_BENCH_PROFILE"):
+                import cProfile
+                prof = cProfile.Profile()
+            if os.environ.get("DOCKWATCH_BENCH_FAULT"):  # проверка: упавший кадр не ломает следующие
+                real_, n_ = view._view_3d, [0]
+
+                def faulty(*a_, **k_):
+                    n_[0] += 1
+                    if n_[0] == 1:
+                        raise RuntimeError("bench fault injection")
+                    return real_(*a_, **k_)
+                view._view_3d = faulty
+            for v in ("normal", "top", "3d"):
+                view.set_view(v)
+                if prof and v == "3d":
+                    prof.enable()
+                view.v3["intro"] = None
+                ts = []
+                for i in range(int(os.environ.get("DOCKWATCH_BENCH_FRAMES", "30"))):
+                    view.v3["yaw"] = -28.0 + i * 7  # 3D: каждый кадр новый ракурс (без кэша картинки)
+                    t0 = time.perf_counter()
+                    view.render(img)
+                    ts.append((time.perf_counter() - t0) * 1000)
+                if os.environ.get("DOCKWATCH_BENCH_SAVE"):  # последний кадр каждого вида — для сравнения картинок
+                    view.v3["yaw"] = -28.0
+                    view.render(img)
+                    img.save(os.path.join(os.environ["DOCKWATCH_BENCH_SAVE"], f"bench-{v}.png"))
+                if prof and v == "3d":
+                    prof.disable()
+                    import pstats
+                    st = pstats.Stats(prof)
+                    st.sort_stats("tottime").print_stats(22)
+                    st.print_callers("readlink|_io.open|scandir")
+                ts.sort()
+                print(f"bench {v:6s}: median {ts[len(ts) // 2]:6.1f} ms  p90 {ts[int(len(ts) * 0.9)]:6.1f} ms  max {ts[-1]:6.1f} ms", flush=True)
+            view.set_view("normal")
+            app.quit()
+        sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
+        view.resize(int(sz[0]), int(sz[1]))
+        QTimer.singleShot(1500, bench)
+    elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
         QTimer.singleShot(400, lambda: (view.grab().save(os.environ["DOCKWATCH_SCREENSHOT"]), app.quit()))
@@ -5633,17 +6552,450 @@ def qt_app(mode):
     sys.exit(app.exec())
 
 
+# ---------------------------------------------------------------- Windows
+# На Windows нет /sys, pactl, nmcli… — те же функции, но данные из WMI/реестра/WinAPI (без прав администратора).
+# Определения ниже заменяют Linux-версии при запуске на Windows; остальная программа (окно, трей, 3D) общая.
+if IS_WIN:
+    import ctypes
+    import winreg
+
+    _NOWIN = 0x08000000  # CREATE_NO_WINDOW: не мигать консолью PowerShell
+
+    import threading as _th
+    _PSL = _th.Lock()
+    _PSP = {"p": None}
+
+    def _ps_reader(p_, q_):
+        """Читает stdout PowerShell в очередь — так у _ps настоящий таймаут (readline сам по себе висит вечно)."""
+        try:
+            for line in p_.stdout:
+                q_.put(line)
+        except (OSError, ValueError):
+            pass
+        q_.put(None)
+
+    def _ps(script, timeout=15):
+        """PowerShell → JSON. Один постоянный процесс powershell (запуск нового стоит ~1 с CPU и тормозил всё)."""
+        import base64
+        import queue as _q
+        with _PSL:
+            p_ = _PSP["p"]
+            if p_ is None or p_.poll() is not None:
+                try:
+                    p_ = subprocess.Popen(["powershell", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"],
+                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                          creationflags=_NOWIN, text=True, encoding="utf-8", errors="replace", bufsize=1)
+                    p_.stdin.write("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'\n")
+                    _PSP["p"], _PSP["q"] = p_, _q.Queue()
+                    _th.Thread(target=_ps_reader, args=(p_, _PSP["q"]), daemon=True, name="dockwatch-ps").start()
+                except OSError:
+                    return None
+            q_ = _PSP["q"]
+            tag = f"@@DW{time.monotonic_ns()}@@"
+            enc = base64.b64encode(script.encode("utf-16-le")).decode()
+            # скрипт приходит в base64 — не ломается от кавычек и переводов строк; ошибки не валят процесс
+            cmd = (f"try {{ $__s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{enc}')); "
+                   f"Invoke-Expression $__s | Out-String -Width 100000 | Write-Output }} catch {{ }}; Write-Output '{tag}'\n")
+            try:
+                p_.stdin.write(cmd); p_.stdin.flush()
+                out, t_end = [], time.monotonic() + timeout
+                while True:
+                    left = t_end - time.monotonic()
+                    if left <= 0:
+                        break
+                    try:
+                        line = q_.get(timeout=left)
+                    except _q.Empty:
+                        break
+                    if line is None:
+                        _PSP["p"] = None
+                        return None
+                    if line.strip() == tag:
+                        txt = "".join(out).strip()
+                        try:
+                            return json.loads(txt) if txt else None
+                        except ValueError:
+                            return None
+                    out.append(line)
+            except (OSError, ValueError):
+                pass
+            try:
+                p_.kill()  # завис — убиваем, следующий вызов запустит новый
+            except OSError:
+                pass
+            _PSP["p"] = None
+            return None
+
+    _CL = _th.Lock()
+    _CBUSY = set()
+
+    def _cached(key, ttl, fn):
+        """Кэш медленных запросов. Пока один поток обновляет значение, остальные сразу получают старое, а не ждут."""
+        c = _PREV.setdefault("_win_" + key, {"t": -1e9, "v": None})
+        if WIN_FAST["on"] and c["v"] is None:
+            return None  # быстрый старт: окно показываем сразу, данные дочитает фоновый поток
+        with _CL:
+            if time.monotonic() - c["t"] <= ttl or key in _CBUSY:
+                return c["v"]
+            _CBUSY.add(key)
+        try:
+            v = fn()
+        finally:
+            with _CL:
+                _CBUSY.discard(key)
+        if v is not None or c["t"] < 0:  # таймаут/сбой — оставляем прошлое значение, а не «всё отключилось»
+            c["v"] = v
+        c["t"] = time.monotonic()
+        return c["v"]
+
+    _WMI_DMI = {}
+    _DMIL = _th.Lock()
+
+    def dmi_read(keys=("sys_vendor", "product_family", "product_version", "product_name", "board_vendor")):  # noqa: F811
+        with _DMIL:
+            _dmi_fill()
+        return {k: _WMI_DMI.get(k, "") for k in keys}
+
+    def _dmi_fill():
+        if not _WMI_DMI:
+            r = _ps("$c=Get-CimInstance Win32_ComputerSystem; $p=Get-CimInstance Win32_ComputerSystemProduct; "
+                    "$b=Get-CimInstance Win32_BaseBoard; $s=Get-CimInstance Win32_BIOS; "
+                    "@{sys_vendor=$c.Manufacturer; product_name=$c.Model; product_version=$p.Version; product_family=$c.SystemFamily; "
+                    "board_vendor=$b.Manufacturer; board_name=$b.Product; bios_version=$s.SMBIOSBIOSVersion; "
+                    "chassis_type=[string](Get-CimInstance Win32_SystemEnclosure).ChassisTypes[0]} | ConvertTo-Json") or {}
+            _WMI_DMI.update({k: str(v or "").strip() for k, v in r.items()} or {"sys_vendor": ""})
+
+    _PNP_CLASS = {"HIDClass": "03", "Keyboard": "03", "Mouse": "03", "Image": "0e", "Camera": "0e", "MEDIA": "01",
+                  "AudioEndpoint": "01", "WPD": "06", "DiskDrive": "08", "USBSTOR": "08", "Bluetooth": "e0", "Net": "02",
+                  "Ports": "02", "Printer": "07", "SmartCardReader": "0b", "SCSIAdapter": "08"}
+
+    def _win_usb():
+        r = _ps(r"""$d=@(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match '^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\' })
+            $g=@{}
+            if ($d.Count) { foreach ($x in (Get-PnpDeviceProperty -InstanceId $d.InstanceId -ErrorAction SilentlyContinue -KeyName DEVPKEY_Device_LocationInfo,DEVPKEY_Device_Manufacturer,DEVPKEY_Device_BusReportedDeviceDesc)) {
+              if (-not $g.ContainsKey($x.InstanceId)) { $g[$x.InstanceId]=@{} }; $g[$x.InstanceId][$x.KeyName]=$x.Data } }
+            $out=foreach ($x in $d) { $q=$g[$x.InstanceId]; if (-not $q) { $q=@{} }
+              @{id=$x.InstanceId; name=$x.FriendlyName; cls=$x.Class; loc=$q['DEVPKEY_Device_LocationInfo']; mfg=$q['DEVPKEY_Device_Manufacturer']; bus=$q['DEVPKEY_Device_BusReportedDeviceDesc']} }
+            ConvertTo-Json -InputObject @($out) -Depth 3""", timeout=20)
+        devs = {}
+        for d in (r or []) if isinstance(r, list) else [r] if r else []:
+            m = re.match(r"USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\(.+)", d.get("id") or "", re.I)
+            if not m or (d.get("cls") or "") == "USB" and "hub" in (d.get("name") or "").lower():
+                continue
+            loc = re.match(r"Port_#(\d+)\.Hub_#(\d+)", d.get("loc") or "")
+            name = f"w{int(loc.group(2))}-{int(loc.group(1))}" if loc else "w-" + m.group(3)
+            cls = _PNP_CLASS.get(d.get("cls") or "", "")
+            devs[name] = {"name": name, "vid": m.group(1).lower(), "pid": m.group(2).lower(),
+                          "product": (d.get("bus") or d.get("name") or "").strip(), "maker": (d.get("mfg") or "").replace("(Standard USB Host Controller)", "").strip(),
+                          "speed": "", "cls": cls, "ifcls": cls, "removable": "removable", "ifaces": [],
+                          "serial": "" if "&" in m.group(3) else m.group(3), "version": ""}
+        return devs
+
+    def _usb_ids():
+        """Список подключённых USB-устройств через cfgmgr32 — мгновенно, без PowerShell (для обнаружения изменений)."""
+        try:
+            cm = ctypes.windll.cfgmgr32
+            flags = 0x1 | 0x100  # CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT
+            n = ctypes.c_ulong()
+            if cm.CM_Get_Device_ID_List_SizeW(ctypes.byref(n), "USB", flags) != 0:
+                return None
+            buf = ctypes.create_unicode_buffer(n.value + 2)
+            if cm.CM_Get_Device_ID_ListW("USB", buf, n.value + 2, flags) != 0:
+                return None
+            return frozenset(x for x in buf[:n.value].split("\0") if x)
+        except (OSError, AttributeError, ValueError):
+            return None
+
+    def usb_devices():  # noqa: F811
+        """Свойства устройств (PowerShell) пересчитываем только когда список изменился или раз в минуту."""
+        ids = _usb_ids()
+        c = _PREV.setdefault("_win_usbids", {"ids": None, "t": -1e9})
+        if ids is None or ids != c["ids"] or time.monotonic() - c["t"] > 60:
+            c.update(ids=ids, t=time.monotonic())
+            _PREV.setdefault("_win_usb", {"t": -1e9, "v": None})["t"] = -1e9  # сбросить кэш
+        return dict(_cached("usb", 3600, _win_usb) or {})
+
+    def scan_usb(dock, devs=None):  # noqa: F811
+        devs = devs if devs is not None else usb_devices()
+        out = []
+        for n, d in devs.items():
+            if "11" in (d["cls"], d["ifcls"]) or f"{d['vid']}:{d['pid']}" in set((dock or {}).get("internal_usb", [])):
+                continue
+            if d["cls"] in ("0e", "e0") and n.startswith("w"):  # встроенные камера и Bluetooth
+                continue
+            out.append(dict(d, key="lap:" + n[1:] if re.match(r"w\d+-\d+$", n) else "lap:?" + n, dock=False))
+        return out, False, devs, []
+
+    def peer_of(name):  # noqa: F811
+        return None
+
+    def root_ports():  # noqa: F811
+        return []
+
+    def usb_stats(name):  # noqa: F811
+        return "", 0.0
+
+    def usb_disks(name):  # noqa: F811
+        return []
+
+    class _SPS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte), ("BatteryLifePercent", ctypes.c_ubyte),
+                    ("SystemStatusFlag", ctypes.c_ubyte), ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+
+    def _win_batt():
+        r = _ps("$s=Get-CimInstance -Namespace root\\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue | Select-Object -First 1; "
+                "$f=Get-CimInstance -Namespace root\\wmi -ClassName BatteryFullChargedCapacity -ErrorAction SilentlyContinue | Select-Object -First 1; "
+                "$d=Get-CimInstance -Namespace root\\wmi -ClassName BatteryStaticData -ErrorAction SilentlyContinue | Select-Object -First 1; "
+                "$c=Get-CimInstance -Namespace root\\wmi -ClassName BatteryCycleCount -ErrorAction SilentlyContinue | Select-Object -First 1; "
+                "@{charge=$s.ChargeRate; discharge=$s.DischargeRate; full=$f.FullChargedCapacity; design=$d.DesignedCapacity; cycles=$c.CycleCount}"
+                " | ConvertTo-Json")
+        return r or {}
+
+    def power():  # noqa: F811
+        st = _SPS()
+        ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st))
+        ac = st.ACLineStatus == 1
+        has_bat = st.BatteryFlag != 128 and st.BatteryLifePercent != 255
+        b = _cached("batt", 20, _win_batt) or {}
+        mw = (b.get("charge") or 0) if ac else (b.get("discharge") or 0)
+        status = "" if not has_bat else ("Full" if ac and st.BatteryLifePercent >= 99 else "Charging" if ac and (st.BatteryFlag & 8)
+                                         else "Not charging" if ac else "Discharging")
+        return {"ac": ac, "status": status, "watts": round((mw or 0) / 1000, 1), "pct": str(st.BatteryLifePercent) if has_bat else ""}
+
+    def battery_info():  # noqa: F811
+        b = _cached("batt", 10, _win_batt) or {}
+        full, design = b.get("full"), b.get("design")
+        wear = round(100 - full * 100 / design) if full and design else None
+        return {"wear": wear, "cycles": str(b.get("cycles") or "")}
+
+    def docked_flag():  # noqa: F811
+        return None
+
+    def hw_signature():  # noqa: F811
+        """Windows: список USB (cfgmgr32, мгновенно) + питание от сети — для сторожа подключений."""
+        ids = _usb_ids()
+        st = _SPS()
+        ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st))
+        return ",".join(sorted(ids or ())) + f"|{st.ACLineStatus}"
+
+    def _win_video():
+        r = _ps("$id=Get-CimInstance -Namespace root\\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue; "
+                "$cp=Get-CimInstance -Namespace root\\wmi -ClassName WmiMonitorConnectionParams -ErrorAction SilentlyContinue; "
+                "$out=@(); foreach($c in $cp){ $m=$id | Where-Object { $_.InstanceName -eq $c.InstanceName } | Select-Object -First 1; "
+                "$n=if($m){ -join ($m.UserFriendlyName | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }) } else { '' }; "
+                "$iid=$c.InstanceName -replace '_\\d+$',''; "
+                "$par=(Get-PnpDeviceProperty -InstanceId $iid -KeyName DEVPKEY_Device_Parent -ErrorAction SilentlyContinue).Data; "
+                "$out += @{tech=$c.VideoOutputTechnology; name=$n; gpu=[string]$par} }; ConvertTo-Json -InputObject $out")
+        out, cnt = {}, {}
+        tech = {0: "VGA", 4: "DVI", 5: "HDMI-A", 10: "DP", 11: "DP", 15: "USB-C"}
+        for v in (r if isinstance(r, list) else [r] if r else []):
+            t = v.get("tech")
+            if t is None or t < 0 or t in (0x80000000, -2147483648, 6, 13, 16):  # встроенный экран
+                continue
+            base = tech.get(t, "DP")
+            if "VEN_8086" in (v.get("gpu") or "").upper() and _win_dgpu():
+                base = "MB-" + base  # монитор на встроенной графике (разъём материнки), а не на видеокарте
+            cnt[base] = cnt.get(base, 0) + 1
+            conn = f"{base}-{cnt[base]}"
+            out[conn] = {"conn": conn, "connected": True, "monitor": (v.get("name") or "").strip(), "mode": "", "edid": 128, "mst": ""}
+        return out
+
+    def video_outputs():  # noqa: F811
+        return dict(_cached("video", 15, _win_video) or {})
+
+    def _win_gpus():
+        r = _ps("Get-CimInstance Win32_VideoController | Select-Object Name,PNPDeviceID | ConvertTo-Json") or []
+        out = []
+        for g in (r if isinstance(r, list) else [r]):
+            m = re.match(r"PCI\\VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})&SUBSYS_([0-9A-F]{4})([0-9A-F]{4})", g.get("PNPDeviceID") or "", re.I)
+            if m and m.group(1).upper() != "8086":
+                out.append({"id": f"{m.group(1)}:{m.group(2)}:{m.group(4)}:{m.group(3)}".lower(), "name": (g.get("Name") or "GPU").strip()})
+        return out
+
+    def gpu_cards():  # noqa: F811
+        return _cached("gpus", 3600, _win_gpus) or []
+
+    def _win_dgpu():
+        return bool(gpu_cards())
+
+    def display_modes():  # noqa: F811
+        return {}
+
+    def _win_eth():
+        r = _ps("Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.MediaType -eq '802.3' } | "
+                "Select-Object Name,Status,LinkSpeed | ConvertTo-Json")
+        for a in (r if isinstance(r, list) else [r] if r else []):
+            if a.get("Status") == "Up":
+                sp = re.sub(r"\s*bps", "", str(a.get("LinkSpeed") or "")).replace(" G", "000").replace(" M", "")
+                return {"up": True, "speed": sp.split(".")[0], "rx": 0, "tx": 0}
+        return {"up": False, "speed": "", "rx": 0, "tx": 0}
+
+    def ethernet(cfg):  # noqa: F811
+        return _cached("eth", 15, _win_eth) or {"up": False, "speed": "", "rx": 0, "tx": 0}
+
+    def net_info():  # noqa: F811
+        def wifi():
+            try:
+                out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=4,
+                                     creationflags=_NOWIN, encoding="utf-8", errors="replace").stdout
+            except (OSError, subprocess.SubprocessError):
+                return None
+            ssid = re.search(r"^\s*SSID\s*:\s*(.+)$", out, re.M)
+            sig = re.search(r"^\s*(?:Signal|Сигнал|Уровень сигнала)\s*:\s*(\d+)%", out, re.M)
+            return (ssid.group(1).strip(), sig.group(1) if sig else "?") if ssid else None
+        return {"wifi": _cached("wifi", 20, wifi), "bt": []}
+
+    def _consent(kind):
+        """Кто сейчас использует камеру/микрофон: реестр «Конфиденциальность» Windows (LastUsedTimeStop == 0)."""
+        users = []
+        base = rf"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{kind}"
+        for sub in ("", "NonPackaged"):
+            try:
+                k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, base + ("\\" + sub if sub else ""))
+            except OSError:
+                continue
+            i = 0
+            while True:
+                try:
+                    name = winreg.EnumKey(k, i); i += 1
+                except OSError:
+                    break
+                if name == "NonPackaged":
+                    continue
+                try:
+                    stop, _ = winreg.QueryValueEx(winreg.OpenKey(k, name), "LastUsedTimeStop")
+                    if stop == 0:
+                        users.append(os.path.splitext(name.replace("#", "\\").rsplit("\\", 1)[-1])[0] or name)
+                except OSError:
+                    pass
+        return users
+
+    def media_state():  # noqa: F811
+        return {"mic_muted": None, "spk_muted": None, "mic_vol": None, "spk_vol": None, "mic_users": _consent("microphone"),
+                "cam_present": True, "cam_users": _consent("webcam"), "cam_name": "", "kbd": None, "kbd_max": 0}
+
+    def audio_jack():  # noqa: F811
+        return ""
+
+    def usb_audio_state(substr):  # noqa: F811
+        return None
+
+    def sensors():  # noqa: F811
+        temps = {}
+        nv = nvidia_temp()
+        if nv is not None:
+            temps["GPU"] = nv
+        return {"temps": temps, "fans": []}
+
+    def sys_stats():  # noqa: F811
+        import shutil
+
+        class MS(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong),
+                        ("ullAvailPhys", ctypes.c_ulonglong), ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        ms = MS(); ms.dwLength = ctypes.sizeof(MS)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
+        ft = [ctypes.c_ulonglong() for _ in range(3)]
+        ctypes.windll.kernel32.GetSystemTimes(*[ctypes.byref(x) for x in ft])
+        idle, kern, user = (x.value for x in ft)
+        out = {"mem_total": ms.ullTotalPhys, "mem_used": ms.ullTotalPhys - ms.ullAvailPhys, "mem_slots": []}
+        prev = _CPU.get("prev")
+        if prev:
+            di, dt_ = idle - prev[0], (kern + user) - prev[1]
+            out["cpu"] = round(100 * (1 - di / dt_)) if dt_ > 0 else 0
+        _CPU["prev"] = (idle, kern + user)
+        du = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+        out["disk_total"], out["disk_used"] = du.total, du.used
+        return out
+
+    def os_info():  # noqa: F811
+        import platform
+        rel, ver = platform.release(), platform.version()
+        build = int(ver.split(".")[-1]) if ver.split(".")[-1].isdigit() else 0
+        name = "Windows 11" if rel == "10" and build >= 22000 else f"Windows {rel}"
+        return {"name": name, "version": "", "logo": "", "logo_path": "", "kernel": ver, "desktop": ""}
+
+    def power_profile(set_to=None):  # noqa: F811
+        return ""
+
+    def lid_dot_writable():  # noqa: F811
+        return False
+
+    def system_dark():  # noqa: F811
+        try:
+            k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+            return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+        except OSError:
+            return None
+
+    def wallpaper_path():  # noqa: F811
+        try:
+            k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop")
+            p_ = winreg.QueryValueEx(k, "WallPaper")[0]
+            return p_ if p_ and os.path.isfile(p_) else ""
+        except OSError:
+            return ""
+
+    _th.Thread(target=dmi_read, daemon=True, name="dockwatch-dmi").start()  # модель ноутбука — пока грузится Qt
+
+    _RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+    def autostart(enable=None):  # noqa: F811
+        """Автозапуск через реестр HKCU\\…\\Run (без прав администратора)."""
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE)
+        if enable is True:
+            if getattr(sys, "frozen", False):
+                cmd = f'"{sys.executable}" tray'
+            else:
+                pyw = sys.executable.replace("python.exe", "pythonw.exe")
+                cmd = f'"{pyw}" "{os.path.realpath(__file__)}" tray'
+            winreg.SetValueEx(k, "DockWatch", 0, winreg.REG_SZ, cmd)
+        elif enable is False:
+            try:
+                winreg.DeleteValue(k, "DockWatch")
+            except OSError:
+                pass
+        try:
+            winreg.QueryValueEx(k, "DockWatch")
+            return True
+        except OSError:
+            return False
+
+    def generic_profile():  # noqa: F811
+        """Автосхема для ноутбука без профиля: на Windows разъёмы не видны системе — типовой набор по бокам."""
+        d = dmi()
+        brand, theme = brand_of(d)
+        model = d["product_version"] if d["product_version"] and d["product_version"].lower() not in ("none", "default string") else d["product_name"]
+        left = [{"id": "l_power", "kind": "dc", "label": "@power", "role": "power", "mark": "⎓"},
+                {"id": "l_usbc", "kind": "usbc", "label": "USB-C", "mark": "⇆"},
+                {"id": "l_usb1", "kind": "usb", "label": "USB 1", "mark": "SS"},
+                {"id": "l_hdmi", "kind": "hdmi", "label": "HDMI", "mark": "HDMI", "video": True, "drm": ["HDMI-A-1"]}]
+        right = [{"id": "r_audio", "kind": "audio", "label": "@audio", "role": "jack", "mark": "🎧"},
+                 {"id": "r_usb2", "kind": "usb", "label": "USB 2", "mark": "SS"}]
+        for side, ports_ in (("left", left), ("right", right)):
+            for i, p_ in enumerate(ports_):
+                p_.update(g=side, x=round(0.1 + 0.8 * (i + 0.5) / len(ports_), 3))
+        return {"id": "auto", "name": f"{d['sys_vendor']} {model}".strip(), "auto": True, "theme": theme, "brand": brand,
+                "groups": [{"id": "left", "row": 1, "w": 0.6, "height": 62, "title": TR["b_left"]},
+                           {"id": "right", "row": 1, "w": 0.4, "height": 62, "title": TR["b_right"]}],
+                "ports": left + right, "usb": {}}
+
+
+
 def main():
     global LANG
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     load_plugins()
     extra = {k: v for m in PLUGINS for k, v in getattr(m, "CLI", {}).items()}
-    ap.add_argument("mode", nargs="?", default="app", choices=["app", "tray", "gui", "tui", "calibrate", "dump", "json", "make-profile", "report", "waybar", *extra])
+    ap.add_argument("mode", nargs="?", default="app", choices=["app", "tray", "gui", "tui", "calibrate", "dump", "json", "make-profile", "report", "waybar", "mouse", *extra])
     ap.add_argument("--lang", choices=LANGS)
     a = ap.parse_args()
     LANG = detect_lang(load_config(), a.lang)
-    {"tui": tui, "calibrate": calibrate, "dump": dump, "json": dump_json, "make-profile": make_profile, "report": make_report, "waybar": waybar, **extra}.get(a.mode, lambda: qt_app(a.mode))()
+    {"tui": tui, "calibrate": calibrate, "dump": dump, "json": dump_json, "make-profile": make_profile, "report": make_report, "waybar": waybar,
+     "mouse": lambda: print(json.dumps(sw_mouse_status(raw=True), ensure_ascii=False, indent=2)), **extra}.get(a.mode, lambda: qt_app(a.mode))()
 
 
 if __name__ == "__main__":
     main()
+

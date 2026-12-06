@@ -38,9 +38,12 @@ class Logic(unittest.TestCase):
         self.assertFalse(dw.usb_slow({"version": "3.00", "speed": "480", "cls": "09"}))  # хаб
 
     def test_dock_compat(self):
-        l14 = json.load(open(os.path.join(dw.PROFILES, "laptops", "lenovo-thinkpad-l14-gen1.json")))
-        nitro = json.load(open(os.path.join(dw.PROFILES, "laptops", "acer-nitro-v15-anv15-51.json")))
-        aj = json.load(open(os.path.join(dw.PROFILES, "docks", "lenovo-thinkpad-ultra-dock-40aj.json")))
+        def load(*path):
+            with open(os.path.join(dw.PROFILES, *path), encoding="utf-8") as f:
+                return json.load(f)
+        l14 = load("laptops", "lenovo-thinkpad-l14-gen1.json")
+        nitro = load("laptops", "acer-nitro-v15-anv15-51.json")
+        aj = load("docks", "lenovo-thinkpad-ultra-dock-40aj.json")
         self.assertEqual(dw.dock_compat(aj, l14, False), "")
         self.assertNotEqual(dw.dock_compat(aj, nitro, False), "")
         self.assertEqual(dw.dock_compat(aj, nitro, True), "")  # уже в доке
@@ -53,6 +56,21 @@ class Logic(unittest.TestCase):
         a = dw.alerts(base, base, st, cfg)
         self.assertEqual([c for c, _ in a], ["temp"])
         self.assertEqual(dw.alerts(dict(base, ts=1), base, st, cfg), [])  # не повторяется
+
+    def test_unstable_connection(self):
+        cfg = {"alerts": True, "alert_temp": 90}
+        on = {"ts": 0, "sensors": {"temps": {}}, "power": {"ac": True, "status": "Full", "pct": "100"},
+              "slow_usb": [], "dock_nopower": False, "devs": {"046d:c52b:": "Unifying Receiver"}}
+        off = dict(on, devs={})
+        st, got = {}, []
+        for i in range(4):  # отвалился и вернулся 3 раза за минуту
+            got += dw.alerts(dict(off, ts=i * 20 + 10), dict(on, ts=i * 20), st, cfg)
+            got += dw.alerts(dict(on, ts=i * 20 + 15), dict(off, ts=i * 20 + 10), st, cfg)
+        cats = [c for c, _ in got]
+        self.assertEqual(cats.count("unstable"), 1)  # одно предупреждение, без повторов
+        self.assertIn("Unifying Receiver", next(t for c, t in got if c == "unstable"))
+        st2 = {}
+        self.assertEqual(dw.alerts(dict(off, ts=500), dict(on, ts=0), st2, cfg), [])  # одно отключение — не повод
 
     def test_auto_usb_typec_and_elimination(self):
         lap = {"id": "t", "groups": [{"id": "left"}, {"id": "right"}],
@@ -71,6 +89,7 @@ class Logic(unittest.TestCase):
         self.assertEqual(m["lap:1-2"], "a1")
         self.assertEqual(m["lap:3-1"], "a2")
 
+    @unittest.skipIf(sys.platform == "win32", "на Windows режимы мониторов не читаются")
     def test_mode_text_fallback(self):
         dw._DM.update(t=1e18, modes={"HDMI-A-1": (2560, 1440, 143.9, 1.25)})
         self.assertEqual(dw.mode_text("HDMI-A-1", "x"), "2560×1440 · 144 Hz · ×1.25")
@@ -79,3 +98,114 @@ class Logic(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Config(unittest.TestCase):
+    """Настройки: кэш видит изменения файла, битый файл не теряется, копии независимы."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+        self.saved = (dw.CONFIG, dw.OLD_CONFIG, dw.CONFIG_DIR)
+        dw.CONFIG_DIR = self.dir
+        dw.CONFIG = os.path.join(self.dir, "config.json")
+        dw.OLD_CONFIG = os.path.join(self.dir, "old.json")
+        dw._CFG_CACHE["key"] = None
+
+    def tearDown(self):
+        import shutil
+        dw.CONFIG, dw.OLD_CONFIG, dw.CONFIG_DIR = self.saved
+        dw._CFG_CACHE["key"] = None
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_roundtrip_and_isolation(self):
+        c = dw.load_config()
+        c["labels"]["usb1"] = "Мышь"
+        dw.save_config(c)
+        a = dw.load_config()
+        self.assertEqual(a["labels"]["usb1"], "Мышь")
+        a["labels"]["usb1"] = "changed, not saved"
+        self.assertEqual(dw.load_config()["labels"]["usb1"], "Мышь")  # кэш не портится чужими правками
+
+    def test_external_change_seen(self):
+        dw.save_config(dict(dw.load_config(), theme="ibm"))
+        self.assertEqual(dw.load_config()["theme"], "ibm")
+        with open(dw.CONFIG) as f:
+            raw = json.load(f)
+        raw["theme"] = "thinkpad"
+        with open(dw.CONFIG, "w") as f:
+            json.dump(raw, f, indent=4)  # другой размер файла
+        self.assertEqual(dw.load_config()["theme"], "thinkpad")
+
+    def test_broken_config_backed_up(self):
+        with open(dw.CONFIG, "w") as f:
+            f.write('{"usb": {"lap:1-1": "usb1"')  # обрезан
+        c = dw.load_config()
+        self.assertEqual(c["usb"], {})
+        backups = [x for x in os.listdir(self.dir) if x.startswith("config.json.broken-")]
+        self.assertEqual(len(backups), 1)
+
+
+class Cache(unittest.TestCase):
+    def test_ttl_cache(self):
+        n = []
+        f = lambda: n.append(1) or len(n)  # noqa: E731
+        self.assertEqual(dw.ttl_cache("t-test", 60, f), 1)
+        self.assertEqual(dw.ttl_cache("t-test", 60, f), 1)
+        self.assertEqual(dw.ttl_cache("t-test", 0, f), 2)
+
+
+class Desktop(unittest.TestCase):
+    def test_desktop_layout_from_firmware_panels(self):
+        saved = (dw.phys_usb_ports, dw.dmi, dw.IS_WIN)
+        try:
+            dw.IS_WIN = False
+            dw.dmi = lambda keys=None: {"sys_vendor": "ASUS", "product_name": "", "board_vendor": "ASUSTeK", "board_name": "PRIME B450M-A"}
+            dw.phys_usb_ports = lambda: [
+                {"keys": ["1-1", "2-1"], "panel": "back", "typec": False},
+                {"keys": ["1-2"], "panel": "back", "typec": True},
+                {"keys": ["1-5", "2-5"], "panel": "front", "typec": False},
+            ]
+            p = dw.generic_desktop()
+            ids = {x["id"]: x for x in p["ports"]}
+            self.assertTrue(p["desktop"])
+            self.assertEqual(ids["usb2"]["kind"], "usbc")
+            self.assertEqual(ids["f_usb1"]["g"], "front")
+            self.assertEqual(p["usb"]["lap:2-5"], "f_usb1")
+            self.assertEqual(p["usb"]["lap:2-1"], "usb1")
+            dw.phys_usb_ports = lambda: [{"keys": ["1-1"], "panel": "", "typec": False}]  # прошивка молчит
+            p = dw.generic_desktop()
+            self.assertEqual(p["usb"], {})
+            self.assertEqual(sum(1 for x in p["ports"] if x["kind"] == "usb"), 6)  # типовые 4 сзади + 2 спереди
+        finally:
+            dw.phys_usb_ports, dw.dmi, dw.IS_WIN = saved
+
+
+class UsbPower(unittest.TestCase):
+    def test_hub_overload(self):
+        devs = {
+            "3-1": {"cls": "09", "selfpow": False, "speed": "480", "product": "Cheap hub", "ma": 100},
+            "3-1.1": {"cls": "00", "ma": 500}, "3-1.2": {"cls": "00", "ma": 200},
+            "3-1.2.1": {"cls": "00", "ma": 500},  # внук — не прямой потомок, не считаем
+            "3-2": {"cls": "09", "selfpow": True, "speed": "480", "product": "Powered hub", "ma": 0},
+            "3-2.1": {"cls": "00", "ma": 900},
+        }
+        self.assertEqual(dw.hub_overload(devs), [("Cheap hub", 700, 500)])
+        devs["3-1"]["speed"] = "5000"  # USB 3: 900 мА — хватает
+        self.assertEqual(dw.hub_overload(devs), [])
+
+
+class SinoWealthMouse(unittest.TestCase):
+    def test_decode_pulsar2pro_block(self):
+        # начало реального блока HATOR Pulsar 2 Pro Wireless (отчёт 8, банк 0x21)
+        head = bytes.fromhex("08 21 00 00 00 00 00 00 64 11 04 37 00 04 00 09 00 0e 00 17 00 27 00 4f 00 9f 00")
+        b = head + bytes(520 - len(head))
+        d = dw.sw_decode(b)
+        self.assertEqual(d["dpi_stages"], [500, 1000, 1500, 2400, 4000, 8000, 16000])
+        self.assertEqual(d["dpi"], 1500)
+        self.assertEqual(d["polling"], 1000)
+        self.assertEqual(dw.sw_decode(b"\x05\x21" + bytes(60)), {})  # не тот отчёт
+
+    def test_text(self):
+        self.assertIn("32%", dw.sw_mouse_text({"battery": 32, "charging": False, "dpi": 1500, "polling": 1000, "linked": True}))
+        self.assertEqual(dw.sw_mouse_text({"error": "permission"}), "")
