@@ -4593,7 +4593,7 @@ def qt_app(mode):
                         q.restore()
                         self.port3d += [(t_.map(c), pid) for c, pid in centers]
             # ---- кабели из занятых портов: выходят наружу и уходят по столу
-            if load_config().get("cables3d", True) and not pc:  # у корпуса ПК кабели пока не рисуем
+            if load_config().get("cables3d", True):
                 p3 = top.get("ports3d", {})
                 ytab = -hb if dock else 0.0
                 for pt in ports.values():
@@ -4602,7 +4602,12 @@ def qt_app(mode):
                     if pt.get("role") == "power" and pt["owner"] == "laptop" and dock:
                         continue
                     f_ = p3.get(pt["id"], pt["x"])
-                    if pt["owner"] == "laptop":
+                    if pc:  # корпус ПК: разъём на передней или задней стенке, кабель уходит к столу
+                        hit_ = (self.__dict__.get("pc_port3d") or {}).get(pt["id"])
+                        if not hit_:
+                            continue
+                        o3, dv = hit_
+                    elif pt["owner"] == "laptop":
                         sd = side_of.get(pt["g"])
                         if sd == "left":
                             o3, dv = (-Wm / 2, Hb / 2, -Dm / 2 + f_ * Dm), (-1, 0, 0)
@@ -4809,6 +4814,18 @@ def qt_app(mode):
                     for j in range(7):
                         qq.drawEllipse(QPointF(w_ * (0.30 + i * 0.05), h_ * (0.30 + j * 0.035)), 5, 5)
 
+            # мировые координаты разъёмов и направление выхода кабеля (для проводов в 3D)
+            p3 = {}
+            for pt in front:
+                fx, fy = front_pos(pt)
+                p3[pt["id"]] = ((-Wm / 2 + fx * Wm, Hc - fy * Hc, Dm / 2), (0, 0, 1))
+            for pt in rear:
+                fx, fy = rear_pos(pt)
+                p3[pt["id"]] = ((Wm / 2 - fx * Wm, Hc - fy * Hc, -Dm / 2), (0, 0, -1))  # задняя грань: лево текстуры = +x
+            for pt in gpu:
+                fx, fy = gpu_pos(pt)
+                p3[pt["id"]] = ((Wm / 2 - fx * Wm, Hc - fy * Hc, -Dm / 2), (0, 0, -1))
+            self.__dict__["pc_port3d"] = p3
             fw, fh = 600, 600 * Hc / Wm
             rw, rh = 600, 600 * Hc / Wm
             front_centers = [(QPointF(fw * front_pos(pt)[0], fh * front_pos(pt)[1]), pt["id"]) for pt in front]
