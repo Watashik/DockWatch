@@ -3101,7 +3101,7 @@ def qt_app(mode):
     try:
         from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
         from PySide6.QtNetwork import QLocalServer, QLocalSocket
-        from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient,
+        from PySide6.QtGui import (QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient,
                                    QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient, QTransform, QImage)
         from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                        QFormLayout, QHeaderView, QInputDialog, QLabel, QMenu, QMessageBox, QSpinBox, QSystemTrayIcon,
@@ -3980,7 +3980,6 @@ def qt_app(mode):
                 tilt_a = math.atan2(hb, Dm)                       # перёд ноутбука лежит на столе
                 tw = 72.0
                 xt0, xt1 = xp0 - tw - 2, xp0 - 2   # зазор, чтобы башня и ноутбук не пересекались
-                xl, xr = xt0, xp1
                 zb = zpb - 15; zt = zb + 122
                 z1, z2 = zb + 122 * 0.56, zb + 122 * 0.86          # блок питания | слайдер | передняя ступенька
 
@@ -4085,7 +4084,6 @@ def qt_app(mode):
                 return QColor(80, 160, 255) if t < 50 else QColor(255, 170, 60) if t < 70 else QColor(255, 70, 50)
             XR = {**XRAY_L14, **(top.get("xray") or {})}
             fans_c = [(W_(f_[0]), Z_(f_[1]), Wm * f_[2]) for f_ in XR["fans"]]
-            fan_c = fans_c[0]  # по фото L14 без крышки  # по фото L14 без крышки (laptopmedia): вентилятор справа сзади
             if self.xray:
                 # внутренности — одна плоская «рентген-карта» внутри корпуса (без мерцания пересекающихся коробок);
                 # раскладка с фото L14 Gen 1 снизу (отражено): плата сзади, батарея спереди слева, SSD спереди справа
@@ -4234,7 +4232,6 @@ def qt_app(mode):
                 def paint_fan(qq, fx, fz, fr_):  # крыльчатка «улитки»: много изогнутых лопастей и ступица с наклейкой
                     ring = [pj((fx + fr_ * math.cos(a_), 6, fz + fr_ * math.sin(a_)))[0] for a_ in [i * math.pi / 16 for i in range(32)]]
                     qq.setPen(QPen(QColor(90, 90, 98, 220), 1.2)); qq.setBrush(QColor(12, 12, 14, 150)); qq.drawPolygon(QPolygonF(ring))
-                    ctr = pj((fx, 6, fz))[0]
                     qq.setPen(QPen(QColor(170, 170, 180, 220), 1.6))
                     for i in range(27):
                         a_ = math.radians(self.fan_a + i * 360 / 27)
@@ -4490,7 +4487,6 @@ def qt_app(mode):
             R = max(math.sqrt((p_[0] - mx) ** 2 + (p_[1] - yoff - my) ** 2 + (p_[2] - mz) ** 2) for p_ in allp)
             FIT.update(mx=mx, my=my, mz=mz, sc=min((W - 60) / (1.75 * R), avail_h / (1.75 * R)) * st["zoom"] * (0.82 if pc else 1.0),
                        cx=W / 2, cy=top_y + avail_h / 2)
-            cy = FIT["cy"]
             q.save()
             # тень на «полу» (только когда смотрим сверху)
             fy_ = -16.5 if dock else -0.5
@@ -6420,7 +6416,6 @@ def qt_app(mode):
     def populate(menu, in_window=False):
         menu.clear()
         cfg = load_config()
-        me = os.path.abspath(__file__)
         if not in_window:
             menu.addAction(tr("m_show"), lambda: (view.show(), view.raise_(), view.activateWindow()))
         menu.addAction(tr("m_settings"), settings)
