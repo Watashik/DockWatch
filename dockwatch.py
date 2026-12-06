@@ -746,8 +746,16 @@ def gpu_cards():
         v = rd(f"{d}/vendor")[2:]
         if v == "8086" or rd(f"{d}/boot_vga") == "1" and v != "10de":
             continue
+        name = {"10de": "NVIDIA", "1002": "AMD"}.get(v, "GPU")
+        try:  # модель из базы pci.ids (если есть lspci): «GeForce GTX 1650», «Radeon RX 6600»…
+            txt = subprocess.run(["lspci", "-s", os.path.basename(d)], capture_output=True, text=True, timeout=2).stdout
+            m = re.search(r"\[([^\]]*(?:GeForce|Radeon|Arc|Quadro|RTX)[^\]]*)\]", txt)
+            if m:
+                name = f"{name} {m.group(1).split('/')[0].strip()}"
+        except (OSError, subprocess.SubprocessError):
+            pass
         out.append({"id": ":".join(rd(f"{d}/{k}")[2:] for k in ("vendor", "device", "subsystem_vendor", "subsystem_device")),
-                    "name": {"10de": "NVIDIA", "1002": "AMD"}.get(v, "GPU")})
+                    "name": name})
     return out
 
 
@@ -757,13 +765,25 @@ GPU_DB = {
 }
 
 
+def gpu_outputs_guess(name):
+    """Типовые выходы по названию карты, если модели нет в GPU_DB: современные — HDMI + 3×DP, старые — с DVI."""
+    n = name.upper()
+    if re.search(r"RTX\s*[2-9]0\d\d|RX\s*[6-9]\d{3}|ARC\s*[AB]\d{3}|RTX\s*A\d{3,4}", n):
+        return ["hdmi", "dp", "dp", "dp"]
+    if re.search(r"GTX\s*16\d\d|RX\s*5[5-7]00", n):
+        return ["dvi", "hdmi", "dp"]
+    if re.search(r"GTX\s*10\d\d|GT\s*10\d\d|RX\s*[45][5-9]0|GTX\s*9\d\d|GT\s*7\d\d", n):
+        return ["dvi", "hdmi", "dp"]
+    return ["dvi", "hdmi", "dp"]
+
+
 def gpu_group(cards=None):
     """Блок «видеокарта» для ПК: выходы известной карты или типовой набор DVI + HDMI + DP."""
     cards = gpu_cards() if cards is None else cards
     if not cards:
         return None, []
     c = cards[0]
-    name, kinds = GPU_DB.get(c["id"].lower(), (c.get("name") or "GPU", ["dvi", "hdmi", "dp"]))
+    name, kinds = GPU_DB.get(c["id"].lower(), (c.get("name") or "GPU", gpu_outputs_guess(c.get("name") or "")))
     lab = {"dvi": "DVI", "hdmi": "HDMI", "dp": "DP", "vga": "VGA"}
     conn = {"dvi": ("DVI", "DVI-D", "DVI-I"), "hdmi": ("HDMI-A",), "dp": ("DP",), "vga": ("VGA",)}  # имена Windows и Linux
     cnt, ports = {}, []
