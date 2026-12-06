@@ -1,0 +1,125 @@
+{
+  "id": "hp-victus-15-fb0",
+  "name": "HP Victus 15 (15-fb0)",
+  "match": {
+    "dmi": [
+      "15-fb0"
+    ]
+  },
+  "theme": "omen",
+  "brand": "VICTUS",
+  "footer": "HP Victus 15",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://laptopmedia.com/in/review/hp-victus-15-15-fb0000-review-we-cracked-the-reason-for-the-low-price/",
+    "https://www.tomshardware.com/reviews/hp-victus-15"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "title": {
+        "uk": "HP Victus 15 · лівий бік",
+        "ru": "HP Victus 15 · левый бок",
+        "en": "HP Victus 15 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_dc",
+      "kind": "dc",
+      "g": "left",
+      "x": 0.08,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.24,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.4,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "l_sd",
+      "kind": "sdslot",
+      "g": "left",
+      "x": 0.56,
+      "mark": "SD",
+      "label": "@card",
+      "role": "card"
+    },
+    {
+      "id": "r_usbc",
+      "kind": "usbc",
+      "g": "right",
+      "x": 0.15,
+      "mark": "⇆",
+      "label": "USB-C"
+    },
+    {
+      "id": "r_eth",
+      "kind": "rj45",
+      "g": "right",
+      "x": 0.32,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.5,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "r_hdmi",
+      "kind": "hdmi",
+      "g": "right",
+      "x": 0.66,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    }
+  ],
+  "top": {
+    "size": [
+      358,
+      255
+    ],
+    "color": "#c6c8cc",
+    "keyboard": {
+      "layout": "numpad"
+    }
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "id": "msi-katana-15-b13v",
+  "name": "MSI Katana 15 (B13V)",
+  "match": {
+    "dmi": [
+      "Katana 15 B13V"
+    ]
+  },
+  "theme": "msi",
+  "brand": "MSI",
+  "footer": "MSI Katana 15",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://laptopmedia.com/review/msi-katana-15-b13v-review-the-generational-leap-is-huge-but-the-price-is-not-very-pleasant/p2/",
+    "https://www.tomshardware.com/reviews/msi-katana-15"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.38,
+      "height": 62,
+      "title": {
+        "uk": "MSI Katana 15 · лівий бік",
+        "ru": "MSI Katana 15 · левый бок",
+        "en": "MSI Katana 15 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.62,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_dc",
+      "kind": "dc",
+      "g": "left",
+      "x": 0.08,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    },
+    {
+      "id": "l_usb1",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.24,
+      "mark": "SS",
+      "label": "USB 1"
+    },
+    {
+      "id": "l_usb2",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.38,
+      "mark": "2.0",
+      "label": "USB 2.0"
+    },
+    {
+      "id": "r_audio",
+      "kind": "audio",
+      "g": "right",
+      "x": 0.12,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.26,
+      "mark": "SS",
+      "label": "USB 3"
+    },
+    {
+      "id": "r_usbc",
+      "kind": "usbc",
+      "g": "right",
+      "x": 0.4,
+      "mark": "⇆",
+      "label": "USB-C"
+    },
+    {
+      "id": "r_hdmi",
+      "kind": "hdmi",
+      "g": "right",
+      "x": 0.55,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "r_eth",
+      "kind": "rj45",
+      "g": "right",
+      "x": 0.72,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    }
+  ],
+  "top": {
+    "size": [
+      359,
+      259
+    ],
+    "color": "#1d1e21",
+    "keyboard": {
+      "layout": "numpad"
+    }
+  }
+}

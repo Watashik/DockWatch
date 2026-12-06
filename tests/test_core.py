@@ -238,6 +238,11 @@ class Detect(unittest.TestCase):
         (("V1.11", "Aspire A515-58M"), "acer-aspire-5-a515-58"),
         (("IdeaPad Slim 3 15IAH8", "83ER"), "lenovo-ideapad-slim-3-15-2023"),
         (("IdeaPad Gaming 3 15ACH6", "82K2"), "lenovo-ideapad-gaming-3-15ach6"),
+        (("LOQ 15IRH8", "82XV"), "lenovo-loq-15irh8"),
+        (("", "Victus by HP Gaming Laptop 15-fb0xxx"), "hp-victus-15-fb0"),
+        (("REV:1.0", "Katana 15 B13VFK"), "msi-katana-15-b13v"),
+        (("V1.07", "Nitro AN515-58"), "acer-nitro-5-an515-58"),
+        (("V1.04", "Nitro ANV15-51"), "acer-nitro-v15-anv15-51"),
     ]
 
     def test_dmi_matching(self):

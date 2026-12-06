@@ -1,0 +1,143 @@
+{
+  "id": "acer-nitro-5-an515-58",
+  "name": "Acer Nitro 5 (AN515-58)",
+  "match": {
+    "dmi": [
+      "AN515-58"
+    ]
+  },
+  "theme": "nitro",
+  "brand": "NITRO",
+  "footer": "Acer Nitro 5",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://laptopmedia.com/review/acer-nitro-5-an515-58/",
+    "https://www.notebookcheck.net/Acer-Nitro-5-AN515-58-review-Fast-QHD-gaming-notebook.624695.0.html"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.44,
+      "height": 62,
+      "title": {
+        "uk": "Acer Nitro 5 · лівий бік",
+        "ru": "Acer Nitro 5 · левый бок",
+        "en": "Acer Nitro 5 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.25,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    },
+    {
+      "id": "back",
+      "row": 2,
+      "w": 0.6,
+      "height": 62,
+      "title": {
+        "uk": "задня сторона",
+        "ru": "задняя сторона",
+        "en": "back"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_lock",
+      "kind": "lock",
+      "g": "left",
+      "x": 0.08,
+      "mark": "🔒",
+      "label": ""
+    },
+    {
+      "id": "l_eth",
+      "kind": "rj45",
+      "g": "left",
+      "x": 0.22,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.4,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.56,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb1",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.2,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "r_usb2",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.34,
+      "mark": "SS",
+      "label": "USB 3"
+    },
+    {
+      "id": "b_dc",
+      "kind": "dc",
+      "g": "back",
+      "x": 0.3,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    },
+    {
+      "id": "b_tb",
+      "kind": "usbc",
+      "g": "back",
+      "x": 0.5,
+      "mark": "⚡TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "b_hdmi",
+      "kind": "hdmi",
+      "g": "back",
+      "x": 0.7,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    }
+  ],
+  "top": {
+    "size": [
+      360,
+      271
+    ],
+    "color": "#1e1f22",
+    "keyboard": {
+      "layout": "numpad"
+    }
+  }
+}
