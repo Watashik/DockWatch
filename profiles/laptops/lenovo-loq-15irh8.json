@@ -1,0 +1,135 @@
+{
+  "id": "lenovo-loq-15irh8",
+  "name": "Lenovo LOQ 15IRH8",
+  "match": {
+    "dmi": [
+      "LOQ 15IRH8"
+    ]
+  },
+  "theme": "legion",
+  "brand": "LOQ",
+  "footer": "Lenovo LOQ 15",
+  "note": "Layout from the manufacturer's spec sheet and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://www.trustedreviews.com/reviews/lenovo-loq-15i-2023",
+    "https://www.tech-critter.com/review-lenovo-loq-15irh8-i7-13620h-rtx-4050-95w-1x8gb-ddr5-5200-512gb-nvme-ssd-15-6%E2%80%B3-1440p-165hz/"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.25,
+      "height": 62,
+      "title": {
+        "uk": "Lenovo LOQ 15 · лівий бік",
+        "ru": "Lenovo LOQ 15 · левый бок",
+        "en": "Lenovo LOQ 15 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.25,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    },
+    {
+      "id": "back",
+      "row": 2,
+      "w": 0.6,
+      "height": 62,
+      "title": {
+        "uk": "задня сторона",
+        "ru": "задняя сторона",
+        "en": "back"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_usbc",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.22,
+      "mark": "⚡",
+      "label": "USB-C ⚡"
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.42,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.22,
+      "mark": "SS",
+      "label": "USB 3"
+    },
+    {
+      "id": "b_dc",
+      "kind": "dc",
+      "g": "back",
+      "x": 0.15,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    },
+    {
+      "id": "b_hdmi",
+      "kind": "hdmi",
+      "g": "back",
+      "x": 0.32,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "b_eth",
+      "kind": "rj45",
+      "g": "back",
+      "x": 0.5,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "b_usb1",
+      "kind": "usb",
+      "g": "back",
+      "x": 0.68,
+      "mark": "SS",
+      "label": "USB 1"
+    },
+    {
+      "id": "b_usb2",
+      "kind": "usb",
+      "g": "back",
+      "x": 0.83,
+      "mark": "SS",
+      "label": "USB 2"
+    }
+  ],
+  "top": {
+    "size": [
+      360,
+      259
+    ],
+    "color": "#3f4247",
+    "keyboard": {
+      "layout": "numpad"
+    }
+  }
+}

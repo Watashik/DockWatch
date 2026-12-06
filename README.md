@@ -191,6 +191,10 @@ NetworkManager, bluez-utils, power-profiles-daemon. Only `/sys` and these user-l
 | Laptop | ASUS Vivobook 15 (X1504) | `profiles/laptops/asus-vivobook-15-x1504.json` |
 | Laptop | Acer Aspire 5 (A515-58) | `profiles/laptops/acer-aspire-5-a515-58.json` |
 | Laptop | Lenovo IdeaPad Slim 3 15 (2023) | `profiles/laptops/lenovo-ideapad-slim-3-15-2023.json` |
+| Laptop | Lenovo LOQ 15IRH8 | `profiles/laptops/lenovo-loq-15irh8.json` |
+| Laptop | HP Victus 15 (15-fb0) | `profiles/laptops/hp-victus-15-fb0.json` |
+| Laptop | MSI Katana 15 (B13V) | `profiles/laptops/msi-katana-15-b13v.json` |
+| Laptop | Acer Nitro 5 (AN515-58) | `profiles/laptops/acer-nitro-5-an515-58.json` |
 | Desktop | ECS H61H2-M2 (motherboard) | `profiles/laptops/ecs-h61h2-m2.json` |
 | Laptop | anything else | auto layout (see *Any laptop* above) |
 | Desktop | anything else | auto desktop layout (see *Desktop PCs* above) |

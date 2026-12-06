@@ -17,9 +17,9 @@
   a Mouse window and a low-battery alert.
 - **New alerts**: a device that keeps dropping out (bad cable / loose port / not enough power) and an unpowered USB hub
   asked for more current than the port gives.
-- **12 more laptops**: ThinkPad X1 Carbon Gen 12, T14 Gen 5, E14 Gen 6, Dell XPS 13 9340, ASUS ROG Zephyrus G14 (2024),
-  ASUS TUF Gaming A15, Lenovo Legion 5 16IRX9, HP EliteBook 840 G11, Framework Laptop 13, ASUS Vivobook 15, Acer Aspire 5,
-  Lenovo IdeaPad Slim 3 15 — each with its body colour in 3D.
+- **16 more laptops**: ThinkPad X1 Carbon Gen 12, T14 Gen 5, E14 Gen 6, Dell XPS 13 9340, ASUS ROG Zephyrus G14 (2024),
+  ASUS TUF Gaming A15, Lenovo Legion 5 16IRX9, Lenovo LOQ 15, HP EliteBook 840 G11, HP Victus 15, MSI Katana 15,
+  Acer Nitro 5, Framework Laptop 13, ASUS Vivobook 15, Acer Aspire 5, Lenovo IdeaPad Slim 3 15 — each with its body colour in 3D.
 - **Keyboard shortcuts**: `Ctrl+,` settings, `Ctrl+D` devices, `Ctrl+E` events, `Ctrl+S` picture, `F5` refresh.
 - Settings: background polling interval, headphone colourway, peripherals in 3D.
 
