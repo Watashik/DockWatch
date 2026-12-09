@@ -7691,6 +7691,13 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                              + ", " + tr("bw_longest", t=hm(lg[1] - lg[0]), a=lg[2], b=lg[3]))
             sub.setText("\n".join(lines)); chart.update()
             rows_ = []
+            if state["hours"] > 24 and spans:  # неделя: сколько часов без сети по дням
+                per_day = {}
+                for a_, b_, _pa, _pb in spans:
+                    d_ = time.strftime("%d.%m", time.localtime(a_))
+                    per_day[d_] = per_day.get(d_, 0) + (b_ - a_)
+                rows_.append("<tr><td></td><td colspan='3' style='color:#888'>" + " · ".join(
+                    f"{d_}: <b>{hm(v_)}</b>" for d_, v_ in per_day.items()) + "</td></tr>")
             for a_, b_, pa, pb in reversed(spans[-6:]):
                 same = time.strftime("%d.%m", time.localtime(a_)) == time.strftime("%d.%m")
                 t0_ = time.strftime("%H:%M" if same else "%d.%m %H:%M", time.localtime(a_))
