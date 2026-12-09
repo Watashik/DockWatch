@@ -8027,8 +8027,13 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             elif time.time() - state["sleep_warned"] > 60 and not state.get("slept"):
                 state["slept"] = True
                 log_event(f"suspend at {pw2_['pct']}% on battery")
-                cmd_ = ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"] if IS_WIN else ["systemctl", "suspend"]
-                subprocess.Popen(cmd_, stderr=subprocess.DEVNULL)
+                if IS_WIN:
+                    subprocess.Popen(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"], stderr=subprocess.DEVNULL)
+                else:  # systemd, elogind (Artix, Gentoo OpenRC), runit на Void (zzz)
+                    import shutil
+                    for cmd_ in (["systemctl", "suspend"], ["loginctl", "suspend"], ["zzz"]):
+                        if shutil.which(cmd_[0]) and subprocess.run(cmd_, capture_output=True, timeout=10).returncode == 0:
+                            break
         elif pw2_.get("ac"):
             state.pop("sleep_warned", None); state.pop("slept", None)
         if view.cal:
