@@ -302,6 +302,8 @@ TR = {
     "mouse_ro": {"uk": "Поки лише перегляд. Зміна DPI, частоти й підсвітки — після перевірки протоколу на цій моделі.",
                  "ru": "Пока только просмотр. Изменение DPI, частоты и подсветки — после проверки протокола на этой модели.",
                  "en": "View only for now. Changing DPI, polling and lighting comes after the protocol is verified on this model."},
+    "m_tools": {"uk": "Інструменти", "ru": "Инструменты", "en": "Tools"},
+    "m_look": {"uk": "Вигляд", "ru": "Вид", "en": "View"},
     "m_battery": {"uk": "Батарея…", "ru": "Батарея…", "en": "Battery…"},
     "bw_title": {"uk": "Батарея", "ru": "Батарея", "en": "Battery"},
     "bw_24h": {"uk": "Доба", "ru": "Сутки", "en": "24 h"},
@@ -568,6 +570,21 @@ def load_config():
         if key is not None and key == _cfg_key():
             _CFG_CACHE.update(key=key, cfg=copy.deepcopy(cfg))
     return cfg
+
+
+_CFG_FAST = {"t": 0.0}
+
+
+def cfg_get(key, default=None):
+    """Одна настройка без копии всего конфига — для отрисовки кадра (load_config делает глубокую копию).
+    Файл проверяется не чаще 4 раз в секунду. Возвращённое не менять."""
+    now = time.monotonic()
+    if now - _CFG_FAST["t"] > 0.25 or _CFG_CACHE["cfg"] is None:
+        _CFG_FAST["t"] = now
+        if _CFG_CACHE["cfg"] is None or _cfg_key() != _CFG_CACHE["key"]:
+            load_config()
+    c = _CFG_CACHE["cfg"]
+    return c.get(key, default) if c is not None else default
 
 
 def _read_config():
@@ -4364,7 +4381,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 g_ = QLinearGradient(sr.topLeft(), sr.bottomRight())
                 g_.setColorAt(0, QColor(18, 22, 34)); g_.setColorAt(1, QColor(6, 7, 10))
                 qq.setBrush(QBrush(g_)); qq.drawRect(sr)
-                wp = self.wallpaper(int(sr.width()), int(sr.height()), MIRROR if (load_config().get("mirror", False)
+                wp = self.wallpaper(int(sr.width()), int(sr.height()), MIRROR if (cfg_get("mirror", False)
                                     and os.path.exists(MIRROR) and time.time() - os.path.getmtime(MIRROR) < 60) else None)
                 if wp is not None:  # обои рабочего стола, под ними — полупрозрачная панель с DockWatch
                     qq.drawImage(sr.topLeft(), wp)
@@ -4575,7 +4592,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     slots.append(0)
                 slots.sort(key=lambda v_: v_ == 0)  # занятые — ближе к вентилятору, как на фото
 
-                photo = internals_photo(lap) if load_config().get("xray_photo", True) else ""
+                photo = internals_photo(lap) if cfg_get("xray_photo", True) else ""
                 self.has_photo = bool(internals_photo(lap))
 
                 def xray_map(qq, w_, h_):
@@ -4751,7 +4768,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
 
             def headset_model(nm, hx, hz):
                 """Наушники стоят как надетые: чашки (скруглённый прямоугольник) амбушюрами друг к другу, дуга сверху."""
-                cfg_ = load_config()
+                cfg_ = {"periph_color": cfg_get("periph_color") or {}}
                 body, dome, cush, band, accent = "#2c2c31", "#3a3a40", "#1f1f22", "#26262a", None
                 for rx_, ways in HEADSETS:
                     if re.search(rx_, nm.lower()):
@@ -4871,7 +4888,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             jack = next((pt for pt in ports.values() if pt.get("role") == "jack" and pt["items"]), None)
             if jack:
                 per.append(("headset", tr("headphones").split(" ", 1)[-1], None))
-            if not load_config().get("periph3d", True):  # настройка: модель без периферии вокруг
+            if not cfg_get("periph3d", True):  # настройка: модель без периферии вокруг
                 per = []
             for kd, name_, bat_ in per:
                 if kd in seen_k:
@@ -4986,11 +5003,19 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             # (надёжнее сравнения центров, из-за которого док «просвечивал» при наклоне)
             import functools
             bb = {}
-            for f_ in faces:
-                for p_ in f_[0]:
-                    b_ = bb.setdefault(f_[6], [list(p_), list(p_)])
+            for f_ in faces:  # габариты объектов: min/max по осям сразу для всей грани (раньше — по вершине и оси)
+                xs_, ys_, zs_ = zip(*f_[0])
+                lo_, hi_ = (min(xs_), min(ys_), min(zs_)), (max(xs_), max(ys_), max(zs_))
+                b_ = bb.get(f_[6])
+                if b_ is None:
+                    bb[f_[6]] = [list(lo_), list(hi_)]
+                else:
+                    b0_, b1_ = b_
                     for k in range(3):
-                        b_[0][k] = min(b_[0][k], p_[k]); b_[1][k] = max(b_[1][k], p_[k])
+                        if lo_[k] < b0_[k]:
+                            b0_[k] = lo_[k]
+                        if hi_[k] > b1_[k]:
+                            b1_[k] = hi_[k]
             # глубина центра габаритов каждого объекта (раньше — среднее по всем вершинам, лишний проход)
             gz = {k: rot(((b_[0][0] + b_[1][0]) / 2 - FIT["mx"], (b_[0][1] + b_[1][1]) / 2 - FIT["my"],
                           (b_[0][2] + b_[1][2]) / 2 - FIT["mz"]))[2] for k, b_ in bb.items()}
@@ -5030,8 +5055,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             for pts, n, color, tex, layer, shell, group in faces:
                 np_ = len(pts)
                 nr = rot(n)
-                cr = rot((sum(v[0] for v in pts) / np_ - FIT["mx"], sum(v[1] for v in pts) / np_ - yoff - FIT["my"],
-                          sum(v[2] for v in pts) / np_ - FIT["mz"]))
+                xs_, ys_, zs_ = zip(*pts)
+                cr = rot((sum(xs_) / np_ - FIT["mx"], sum(ys_) / np_ - yoff - FIT["my"], sum(zs_) / np_ - FIT["mz"]))
                 if -nr[0] * cr[0] - nr[1] * cr[1] + nr[2] * (F - cr[2]) <= 0:
                     continue  # грань смотрит от нас — отсекаем до проекции (раньше проецировали все)
                 pr = [proj(p_) for p_ in pts]
@@ -5046,7 +5071,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             pen_edge, pen_glass = QPen(EDGE, 1), QPen(QColor(150, 170, 190, 150), 1.2)
             shades = {}  # цвет грани с учётом освещения — сотни граней одного цвета, не создаём QColor/QPen заново
             def cables(away):  # кабели из занятых портов: выходят наружу и уходят по столу
-                if not load_config().get("cables3d", True):
+                if not cfg_get("cables3d", True):
                     return
                 p3 = top.get("ports3d", {})
                 ytab = -hb if dock else 0.0
@@ -5659,12 +5684,12 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 self.bg = texture(self.width(), self.height(), BGC)
             q.drawPixmap(0, 0, self.bg)
             # мягкое масштабирование: на большом экране чуть крупнее, но не во всю ширину (1920 px → ×1.3)
-            ui = float(load_config().get("ui_scale", 1.0) or 1.0)
+            ui = float(cfg_get("ui_scale", 1.0) or 1.0)
             self.scale = s = min(1.3, max(1.0, 1 + (self.width() / BASE_W - 1) * 0.4)) * ui
             q.scale(s, s)
             W, H = self.width() / s, self.height() / s
             if self.view3d:  # 3D — на всё окно, интерфейс рисуется поверх
-                if load_config().get("mirror", False):
+                if cfg_get("mirror", False):
                     import threading
                     threading.Thread(target=mirror_screen, daemon=True).start()
                 self.view_3d(q, 0, W, H)
@@ -5746,7 +5771,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 self.photobtn = None
                 if self.xray and getattr(self, "has_photo", False):  # фото внутренностей вкл/выкл
                     self.photobtn = QRectF(186, y + 24, 120, 26)
-                    on_ = load_config().get("xray_photo", True)
+                    on_ = cfg_get("xray_photo", True)
                     q.setPen(QPen(LED_ON if on_ else EDGE, 1.2)); q.setBrush(KEYC); q.drawRoundedRect(self.photobtn, 13, 13)
                     q.setFont(font(11, bold=on_)); q.setPen(TXT if on_ else DIM)
                     q.drawText(self.photobtn, Qt.AlignCenter, "🖼 " + tr("x_photo"))
@@ -7232,38 +7257,44 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         na = menu.addAction(tr("s_notif_all"))  # быстрый выключатель уведомлений
         na.setCheckable(True); na.setChecked(bool(cfg.get("notifications", True)))
         na.toggled.connect(lambda on: apply(notifications=on))
-        menu.addAction(tr("m_edit_done") if view.editing else tr("m_edit"), lambda: toggle_edit(not view.editing))
-        if any(p_ and p_.get("user") for p_ in (view.s.get("laptop"), view.s.get("dock"))):
-            menu.addAction(tr("m_edit_reset"), reset_edits)
-        plugin_call("menu", lambda title, fn: menu.addAction(title, fn), ctx)
-        menu.addAction(tr("m_tui"), lambda: run_in_terminal("tui"))
-        menu.addAction(tr("m_builder"), port_builder)
-        menu.addAction(tr("m_cal"), cal_start)
-        menu.addAction(tr("m_community"), community_ui)
-        if (view.s.get("laptop") or {}).get("auto") or (view.s.get("laptop") or {}).get("user"):
-            menu.addAction(tr("m_share_auto"), lambda: share_ui("laptop"))
         if any(p_.get("disks") for p_ in view.s["ports"].values()):
             menu.addAction(tr("m_eject_all"), eject_all)
-        menu.addAction(tr("m_wizard"), wizard)
-        menu.addAction(tr("m_update"), check_updates_ui)
-        menu.addAction(tr("m_report"), make_report_ui)
+        menu.addAction(tr("m_history"), lambda: (os.makedirs(os.path.dirname(HISTORY), exist_ok=True),
+                                                  open(HISTORY, "a").close(),
+                                                  open_path(HISTORY)))
+        plugin_call("menu", lambda title, fn: menu.addAction(title, fn), ctx)
         menu.addSeparator()
+        tools = menu.addMenu(tr("m_tools"))  # схема и база: правка, конструктор, калибровка, мастер, отчёт
+        tools.addAction(tr("m_edit_done") if view.editing else tr("m_edit"), lambda: toggle_edit(not view.editing))
+        if any(p_ and p_.get("user") for p_ in (view.s.get("laptop"), view.s.get("dock"))):
+            tools.addAction(tr("m_edit_reset"), reset_edits)
+        tools.addAction(tr("m_builder"), port_builder)
+        tools.addAction(tr("m_cal"), cal_start)
+        tools.addAction(tr("m_wizard"), wizard)
+        tools.addSeparator()
+        tools.addAction(tr("m_community"), community_ui)
+        if (view.s.get("laptop") or {}).get("auto") or (view.s.get("laptop") or {}).get("user"):
+            tools.addAction(tr("m_share_auto"), lambda: share_ui("laptop"))
+        tools.addAction(tr("m_report"), make_report_ui)
+        tools.addAction(tr("m_tui"), lambda: run_in_terminal("tui"))
+        tools.addAction(tr("m_update"), check_updates_ui)
+        look = menu.addMenu(tr("m_look"))  # что показывать: потребление, док, точка на крышке
         for key, opt in (("m_stats", "show_stats"), ("m_hidedock", "hide_dock")):
-            a = menu.addAction(tr(key))
+            a = look.addAction(tr(key))
             a.setCheckable(True)
             a.setChecked(bool(cfg.get(opt)))
             a.toggled.connect(lambda v, o=opt: apply(**{o: v}))
         if lid_dot_writable():
-            a = menu.addAction(tr("m_lid"))
+            a = look.addAction(tr("m_lid"))
             a.setCheckable(True)
             a.setChecked(bool(cfg.get("lid_blink")))
             a.toggled.connect(lambda v: (apply(lid_blink=v), v and blink(2)))
-            a = menu.addAction(tr("m_lid_on"))
+            a = look.addAction(tr("m_lid_on"))
             a.setCheckable(True)
             a.setChecked(bool(cfg.get("lid_on")))
             a.toggled.connect(lambda v: (apply(lid_on=v), lid_dot(v)))
         elif os.path.exists(LID_DOT):
-            a = menu.addAction(tr("m_lid_na"))
+            a = look.addAction(tr("m_lid_na"))
             a.setEnabled(False)
         a = menu.addAction(tr("m_autostart"))
         a.setCheckable(True)
@@ -7279,9 +7310,6 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 a.setChecked(prof == cur)
                 grp.addAction(a)
                 a.triggered.connect(lambda _=False, pr=prof: (power_profile(pr), setattr(view, "profile", power_profile()), view.update()))
-        menu.addAction(tr("m_history"), lambda: (os.makedirs(os.path.dirname(HISTORY), exist_ok=True),
-                                                  open(HISTORY, "a").close(),
-                                                  open_path(HISTORY)))
         det_dock, det_laptop = detect_profiles(cfg, usb_devices())
         for title, kind, choice_key, det, extra in (
                 ("m_laptop", "laptops", "laptop_choice", det_laptop, []),
