@@ -6878,7 +6878,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             else:
                 self.setToolTip("")
 
-    def tray_icon(n, docked):
+    def tray_icon(n, docked, on_bat=False):
         pm = QPixmap(64, 64); pm.fill(Qt.transparent)
         q = QPainter(pm); q.setRenderHint(QPainter.Antialiasing)
         q.setPen(QPen(QColor("#9a9a9a"), 2.5)); q.setBrush(QColor("#1b1b1c"))
@@ -6888,6 +6888,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             q.drawRect(QRectF(11 + i * 11, 30, 7, 5))
         q.setBrush(RED if docked else QColor("#555"))
         q.drawEllipse(QPointF(52, 12), 7, 7)
+        if on_bat:  # нет сети — жёлтая молния в углу (видно, что света нет, не открывая окно)
+            q.setBrush(QColor("#f5c518")); q.setPen(Qt.NoPen)
+            q.setPen(QPen(QColor("#1b1b1c"), 2))
+            q.drawPolygon(QPolygonF([QPointF(20, 36), QPointF(4, 56), QPointF(14, 56), QPointF(9, 64), QPointF(28, 44),
+                                     QPointF(18, 44), QPointF(24, 36)]))
         q.end()
         return QIcon(pm)
 
@@ -7996,7 +8001,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             if left:
                 notify(tr("forgot", x=", ".join(left)), "forgot")
         if tray:
-            tray.setIcon(tray_icon(s["busy"], s["docked"]))
+            pwt_ = s.get("power") or {}
+            tray.setIcon(tray_icon(s["busy"], s["docked"], str(pwt_.get("pct") or "").isdigit() and not pwt_.get("ac")))
             tip_ = [f"dockwatch · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}"]
             pw_ = s.get("power") or {}
             if str(pw_.get("pct") or "").isdigit():
