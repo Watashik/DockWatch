@@ -2679,9 +2679,19 @@ def mouse_estimate(rows=None, now=None):
     return p1 / per_day if per_day > 0 else None
 
 
+_FAST_START = {"on": False}
+
+
 def sw_mouse_cached():
-    """Заряд мыши не чаще раза в минуту — опрос будит радиоканал и тратит её батарею."""
-    return ttl_cache("sw_mouse", 60, sw_mouse_status) if not IS_WIN else None
+    """Заряд мыши не чаще раза в минуту — опрос будит радиоканал и тратит её батарею.
+    Первый кадр при запуске мышь не ждёт (~0.13 с на запросы) — её данные придут со следующим опросом."""
+    if IS_WIN:
+        return None
+    if _FAST_START["on"]:
+        with _TTL_LOCK:
+            hit = _TTL.get("sw_mouse")
+        return hit[1] if hit else None
+    return ttl_cache("sw_mouse", 60, sw_mouse_status)
 
 
 # расцветки наушников по названию (BT-имя) и выбранной в настройках расцветке
@@ -2777,7 +2787,9 @@ def snapshot(cfg=None):
             fw_ = (sw_mouse_cached() or {}).get("firmware")
             if fw_ in SW_MODELS:
                 _SW_NAME[k] = SW_MODELS[fw_]  # запомнить: спящая мышь не отвечает, а имя не должно прыгать (иначе «переподключения»)
-            nm = _SW_NAME.get(k, nm)
+                if cfg.setdefault("sw_model", {}).get(k) != SW_MODELS[fw_]:  # и в конфиг — чтобы при запуске имя было сразу
+                    cfg["sw_model"][k] = SW_MODELS[fw_]; seen_dirty = True
+            nm = _SW_NAME.get(k) or cfg.get("sw_model", {}).get(k) or nm
         nm = cfg["names"].get(k) or nm
         devmap[k] = nm
         item = f"{usb_icon(d)} {nm}"
@@ -2869,6 +2881,8 @@ def snapshot(cfg=None):
             with CONFIG_LOCK:  # опрос идёт в фоне — дописываем только «seen», не затирая свежие настройки
                 fresh = load_config()
                 fresh["seen"].update(cfg["seen"])
+                if cfg.get("sw_model"):
+                    fresh.setdefault("sw_model", {}).update(cfg["sw_model"])
                 save_config(fresh)
         except OSError:
             pass
@@ -3980,7 +3994,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             self.setWindowTitle("dockwatch")
             self.setMinimumSize(900, 560)
             self.resize(1100, 640)
-            self.s = snapshot()
+            _FAST_START["on"] = True
+            try:
+                self.s = snapshot()
+            finally:
+                _FAST_START["on"] = False
             self.log = []
             self.log_seen = 0     # сколько событий было, когда окно событий открывали в последний раз
             self.evwin = None
@@ -4026,7 +4044,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             self.lit = {}        # pid -> когда порт загорелся (для плавного зажигания)
             self.fan_angle = 0.0
             self.anim_t = time.monotonic()
-            self.profile = power_profile()
+            self.profile = ""  # powerprofilesctl — ~0.15 с; узнаём в фоне (фоновый опрос всё равно обновит)
+            threading.Thread(target=lambda: setattr(self, "profile", power_profile()), daemon=True).start()
             self.setMouseTracking(True)
             self.setFocusPolicy(Qt.StrongFocus)
 
