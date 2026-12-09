@@ -11,6 +11,22 @@
 - **Real shapes**: each laptop has its own thickness (base and lid, from the official dimensions), a wedge that is thinner
   at the front and rounded corners — ultrabooks are thin and soft, gaming laptops thick and squarer (`top.body`).
   Legion 5 and LOQ have the rear port bump behind the hinges, with the back ports on it (`top.body.rear`).
+- **Mouse settings for SinoWealth mice** (HATOR, Redragon…): DPI stages, indicator colours, current stage and polling rate
+  are written into the mouse (Linux and Windows); the original settings are kept for *Restore original*.
+- **Battery window**: charge history for a day / week with power cuts marked, time left, wear; alerts when the laptop goes on
+  battery and when AC comes back.
+- **Peripherals** section with battery bars (SinoWealth mice, Bluetooth, Logitech / gamepads / Wacom from the kernel).
+- Click the F1 / F4 / backlight keys in the header to mute sound / microphone or change the keyboard backlight.
+- Quiet hours for notifications.
+- Windows, menus and tooltips follow the theme (dark, rounded, the brand accent); can be turned off in Settings.
+- The menu is grouped (*Tools*, *View*); the Connected and Events windows have cards / a time column and search.
+
+**Faster**
+- 3D frame a little lighter: settings are read without copying the whole config several times a frame, object bounds are
+  computed per face.
+
+**Fixed**
+- Long labels under ports (e.g. USB-C PD details) no longer run into the neighbouring port.
 
 ## 0.7.0
 

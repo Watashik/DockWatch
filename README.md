@@ -112,11 +112,23 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 - Right-click a drive: **Test speed** (real write/read MB/s, bypassing the cache). Menu → **Safely remove everything** before
   undocking. Right-click a monitor port: **brightness** over DDC/CI (needs `ddcutil` and access to `/dev/i2c-*`).
 - **Wireless SinoWealth mice** (HATOR, Redragon and other `258a:002f` receivers): battery, charging, current DPI and polling rate
-  next to the receiver and in the 3D label, low-battery alert (read-only for now). Needs access to the receiver's hidraw node once:
+  next to the receiver and in the 3D label, low-battery alert. **Mouse settings** (menu → *Mouse…* or click the mouse under
+  *Peripherals*): DPI stages (add/remove, 100–25600), the indicator colour of each stage, the current stage and the polling rate
+  are written into the mouse itself, the way the vendor app does it (read the settings block, change only those bytes, write it
+  back, read again and compare). The original settings are saved before the first change — *Restore original* puts them back.
+  Needs access to the receiver's hidraw node once:
   `printf '%s\n' 'KERNEL=="hidraw*", ATTRS{idVendor}=="258a", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules`
   then `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw`. On Windows nothing is needed (hid.dll).
   `dockwatch mouse` prints the raw state.
 - Top view shows connected **Bluetooth devices** (headphones, mouse, keyboard, gamepad, phone) with their battery.
+- **Peripherals** in the normal view: mouse, keyboard, headphones and gamepads with battery bars — SinoWealth mice, Bluetooth
+  devices and anything whose battery the kernel reports (Logitech via hid-logitech-hidpp, DualSense / Xbox pads, Wacom).
+- **Battery window** (menu → *Battery…* or click the battery line): charge over the last day / week, time off AC (power cuts)
+  shaded red with how long and how much charge they took, time left estimate, wear and cycles. The charge is logged once a
+  minute (`~/.local/share/dockwatch/battery.csv`, 14 days). Alerts when the laptop goes on battery (with the time left) and
+  when AC comes back (after how long, how much was spent).
+- **Header keys work**: click F1 / F4 to mute sound / microphone, the backlight key to cycle keyboard backlight levels.
+- **Quiet hours** (Settings → *Notifications*): no pop-ups and no plug sound in a chosen time range; events are still logged.
 
 ## Views
 | Command | What it does |
