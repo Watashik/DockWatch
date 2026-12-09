@@ -3618,8 +3618,14 @@ def qt_app(mode):
                     c_.setAlpha(0); g_.setColorAt(1, c_); q.setPen(Qt.NoPen); q.setBrush(QBrush(g_))
                     q.drawRoundedRect(r.adjusted(-5, -5, 5, 5), 6, 6)
                     r = r.translated(0, 1)
-                if glow > 0 and not down:  # подсветка клавиатуры: свет из-под клавиш
-                    q.setPen(Qt.NoPen); q.setBrush(QColor(235, 240, 255, int(55 * glow))); q.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), 3, 3)
+                if glow > 0 and not down:  # подсветка клавиатуры: свет из-под клавиш (цвет модели: белый, красный, RGB…)
+                    kl = top.get("kbd_light")
+                    if kl == "rgb":  # RGB по зонам слева направо
+                        hue = int(360 * min(0.999, max(0.0, (r.center().x() - x0) / max(1.0, lw))))
+                        lc = QColor.fromHsv(hue, 200, 255)
+                    else:
+                        lc = QColor(kl) if kl else QColor(235, 240, 255)
+                    lc.setAlpha(int(55 * glow)); q.setPen(Qt.NoPen); q.setBrush(lc); q.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), 3, 3)
                 q.setPen(QPen(RED if down else KEY_EDGE, 1)); q.setBrush(RED.darker(160) if down else KEYC)
                 q.drawRoundedRect(r, 2.5, 2.5)
                 if lab and r.width() > 9:
@@ -3956,14 +3962,11 @@ def qt_app(mode):
                 qq.setBrush(QBrush(hl)); qq.setPen(Qt.NoPen); qq.drawRect(sr)
                 qq.setBrush(QColor(30, 30, 32)); qq.drawEllipse(QPointF(w_ / 2, h_ * 0.025), 3, 3)  # камера
 
-            def lid_logo(qq, w_, h_):
-                txt = lap.get("brand") or "ThinkPad"
-                qq.save(); qq.translate(w_ * 0.82, h_ * 0.86); qq.rotate(-37 if txt == "ThinkPad" else 0)
-                qq.setFont(font(34, True, True)); qq.setPen(QColor(170, 170, 175, 200))
-                qq.drawText(QRectF(-160, -30, 320, 60), Qt.AlignCenter, txt)
-                if txt == "ThinkPad":
-                    qq.setPen(Qt.NoPen); qq.setBrush(RED); qq.drawEllipse(QPointF(14, -20), 4.5, 4.5)
-                qq.restore()
+            lid_spec = top.get("lid") or {}
+
+            def lid_logo(qq, w_, h_):  # текстура верха крышки лежит «вверх ногами» относительно взгляда сзади — разворачиваем,
+                qq.save(); qq.translate(w_, h_); qq.rotate(180)  # чтобы координаты профиля были как на фото крышки сзади
+                self.draw_lid(qq, w_, h_, lap, lid_spec); qq.restore()
 
             body_c = QColor(BODY).lighter(165) if BGC.lightness() < 100 else QColor(BODY)  # тёмный корпус на тёмном фоне — чуть светлее
             if top.get("color"):  # цвет корпуса модели из профиля (серебристый алюминий, белый, синий…)
@@ -3995,7 +3998,8 @@ def qt_app(mode):
                     "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hb * 3)}, shell=True)
                 box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
                     "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
-                    "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand")), [])}, xf=lid_xf, shell=True, group="lid")
+                    "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand"), json.dumps(lid_spec, sort_keys=True)), [])},
+                xf=lid_xf, shell=True, group="lid")
             tilt_a = 0.0  # в доке ноутбук лежит с наклоном: зад поднят толстой частью дока, перёд — на тонкой плите
 
             def tl(v, normal=False):
@@ -4771,6 +4775,98 @@ def qt_app(mode):
             for c, pid in self.port3d:  # для «куда вставили?» и подсказок
                 self.rects[pid] = QRectF(c.x() - 12, c.y() - 12, 24, 24)
             return bot_y
+
+        def draw_lid(self, qq, w_, h_, lap, spec):
+            """Внешняя сторона крышки по описанию профиля ("top": {"lid": {...}}): фактура, декор, логотип, светодиоды.
+            Без описания — как раньше: название бренда в углу (у ThinkPad — наискосок, с красной точкой)."""
+            brand = lap.get("brand") or "ThinkPad"
+            if not spec:
+                spec = {"logo": brand, "pos": [0.82, 0.86], "angle": -37 if brand == "ThinkPad" else 0}
+                if brand == "ThinkPad":
+                    spec["dot"] = True
+            # фактура поверхности
+            tex = spec.get("texture")
+            if tex == "brushed":  # шлифованный алюминий: тонкие светлые штрихи
+                qq.setPen(QPen(QColor(255, 255, 255, 14), 1))
+                for i in range(0, int(h_), 3):
+                    qq.drawLine(QPointF(0, i), QPointF(w_, i + (i * 7 % 5) - 2))
+            elif tex == "carbon":  # карбоновое плетение (X1 Carbon)
+                qq.setPen(Qt.NoPen)
+                for yy in range(0, int(h_), 12):
+                    for xx in range(0, int(w_), 12):
+                        qq.setBrush(QColor(255, 255, 255, 9 if (xx // 12 + yy // 12) % 2 else 3)); qq.drawRect(QRectF(xx, yy, 12, 12))
+            # декор
+            for d in spec.get("decor", []):
+                t, col = d.get("type"), QColor(d.get("color", "#d71921"))
+                if t == "line":  # тонкая цветная линия (акцент)
+                    a_, b_ = d["from"], d["to"]
+                    qq.setPen(QPen(col, d.get("width", 4), Qt.SolidLine, Qt.RoundCap))
+                    qq.drawLine(QPointF(w_ * a_[0], h_ * a_[1]), QPointF(w_ * b_[0], h_ * b_[1]))
+                elif t == "stripes":  # диагональные полосы по всей крышке
+                    qq.setPen(QPen(col, d.get("width", 2)))
+                    step = d.get("step", 26)
+                    for k in range(-int(h_), int(w_), step):
+                        qq.drawLine(QPointF(k, h_), QPointF(k + h_ * d.get("slope", 0.6), 0))
+                elif t == "slash":  # световая полоса из сегментов (ROG Zephyrus G14 2024)
+                    a_, b_ = d["from"], d["to"]
+                    n_ = d.get("segments", 7)
+                    for k in range(n_):
+                        f0, f1 = k / n_, (k + 0.62) / n_
+                        p0 = QPointF(w_ * (a_[0] + (b_[0] - a_[0]) * f0), h_ * (a_[1] + (b_[1] - a_[1]) * f0))
+                        p1 = QPointF(w_ * (a_[0] + (b_[0] - a_[0]) * f1), h_ * (a_[1] + (b_[1] - a_[1]) * f1))
+                        g_ = QColor(col); g_.setAlpha(70)
+                        qq.setPen(QPen(g_, d.get("width", 10) * 2.6, Qt.SolidLine, Qt.RoundCap)); qq.drawLine(p0, p1)
+                        qq.setPen(QPen(col, d.get("width", 10), Qt.SolidLine, Qt.RoundCap)); qq.drawLine(p0, p1)
+                elif t == "corners":  # «технические» уголки и винты (TUF)
+                    qq.setPen(QPen(col, d.get("width", 5)))
+                    m_, L_ = 26, 90
+                    for cx_, cy_, sx, sy in ((m_, m_, 1, 1), (w_ - m_, m_, -1, 1), (m_, h_ - m_, 1, -1), (w_ - m_, h_ - m_, -1, -1)):
+                        qq.drawLine(QPointF(cx_, cy_), QPointF(cx_ + sx * L_, cy_)); qq.drawLine(QPointF(cx_, cy_), QPointF(cx_, cy_ + sy * L_))
+                        qq.setBrush(QColor(0, 0, 0, 90)); qq.drawEllipse(QPointF(cx_ + sx * 18, cy_ + sy * 18), 6, 6)
+                elif t == "chevron":  # большая «V» (HP Victus)
+                    c_ = QPointF(w_ * d.get("x", 0.5), h_ * d.get("y", 0.5)); sz = d.get("size", 120)
+                    qq.setPen(QPen(col, d.get("width", 10), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); qq.setBrush(Qt.NoBrush)
+                    qq.drawPolyline(QPolygonF([c_ + QPointF(-sz * 0.55, -sz * 0.45), c_ + QPointF(0, sz * 0.45), c_ + QPointF(sz * 0.55, -sz * 0.45)]))
+            # логотип
+            logo = spec.get("logo", brand)
+            shape = spec.get("shape")
+            c_ = QPointF(w_ * spec.get("pos", [0.5, 0.5])[0], h_ * spec.get("pos", [0.5, 0.5])[1])
+            lcol = QColor(spec.get("color", "#aaaaaf")); lcol.setAlpha(spec.get("alpha", 210))
+            qq.save(); qq.translate(c_); qq.rotate(spec.get("angle", 0))
+            sz = spec.get("size", 34)
+            if spec.get("glow"):  # подсвеченный логотип
+                g_ = QRadialGradient(QPointF(0, 0), sz * 3); gc = QColor(spec["glow"]); gc.setAlpha(110); g_.setColorAt(0, gc)
+                gc.setAlpha(0); g_.setColorAt(1, gc); qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g_)); qq.drawEllipse(QPointF(0, 0), sz * 3, sz * 3)
+            if shape == "circle":  # круглая эмблема (Dell, HP)
+                qq.setPen(QPen(lcol, max(3, sz * 0.09))); qq.setBrush(Qt.NoBrush); qq.drawEllipse(QPointF(0, 0), sz * 1.25, sz * 1.25)
+            elif shape == "gear":  # шестерёнка (Framework)
+                qq.setPen(QPen(lcol, max(3, sz * 0.12))); qq.setBrush(Qt.NoBrush)
+                qq.drawEllipse(QPointF(0, 0), sz * 0.55, sz * 0.55)
+                for k in range(8):
+                    a_ = math.radians(k * 45)
+                    qq.drawLine(QPointF(math.cos(a_) * sz * 0.8, math.sin(a_) * sz * 0.8), QPointF(math.cos(a_) * sz * 1.05, math.sin(a_) * sz * 1.05))
+                logo = ""
+            elif shape == "shield":  # щит с драконом (MSI)
+                path_ = QPainterPath(); path_.moveTo(0, -sz * 1.2); path_.lineTo(sz * 1.0, -sz * 0.7); path_.lineTo(sz * 0.8, sz * 0.5)
+                path_.lineTo(0, sz * 1.2); path_.lineTo(-sz * 0.8, sz * 0.5); path_.lineTo(-sz * 1.0, -sz * 0.7); path_.closeSubpath()
+                qq.setPen(QPen(lcol, max(3, sz * 0.08))); qq.setBrush(Qt.NoBrush); qq.drawPath(path_)
+            if logo:
+                f_ = font(int(sz), spec.get("bold", True), spec.get("italic", brand == "ThinkPad"))
+                if spec.get("spacing"):
+                    f_.setLetterSpacing(QFont.AbsoluteSpacing, spec["spacing"])
+                qq.setFont(f_); qq.setPen(lcol)
+                qq.drawText(QRectF(-sz * 8, -sz, sz * 16, sz * 2), Qt.AlignCenter, logo)
+            if spec.get("dot"):  # красная точка над «i» — у ThinkPad это светодиод, горит, пока ноутбук включён
+                dp = QPointF(*spec.get("dot_at", [14, -20])) if isinstance(spec.get("dot"), bool) else QPointF(*spec["dot"])
+                g_ = QRadialGradient(dp, 16); gc = QColor(RED); gc.setAlpha(150); g_.setColorAt(0, gc); gc.setAlpha(0); g_.setColorAt(1, gc)
+                qq.setPen(Qt.NoPen); qq.setBrush(QBrush(g_)); qq.drawEllipse(dp, 16, 16)
+                qq.setBrush(QColor(255, 60, 50)); qq.drawEllipse(dp, 4.5, 4.5)
+            qq.restore()
+            for sub in spec.get("extra", []):  # дополнительные надписи (X1, IdeaPad…)
+                qq.save(); qq.translate(w_ * sub["pos"][0], h_ * sub["pos"][1]); qq.rotate(sub.get("angle", 0))
+                sc_ = QColor(sub.get("color", "#9a9aa0")); sc_.setAlpha(sub.get("alpha", 200))
+                qq.setFont(font(int(sub.get("size", 22)), sub.get("bold", True), sub.get("italic", False))); qq.setPen(sc_)
+                qq.drawText(QRectF(-400, -40, 800, 80), Qt.AlignCenter, sub["text"]); qq.restore()
 
         def pc_tower(self, box, faces, ports, side_of, Wm, Dm):
             """Корпус Midi-Tower (по фото ПК владельца): спереди заглушка 5,25", полоска портов, кнопки; сзади БП сверху,
