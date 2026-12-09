@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1
+
+**Packages for more distributions**
+- Every release now also has an **openSUSE** rpm, an **Arch** package (`.pkg.tar.zst`, also for CachyOS, EndeavourOS,
+  Manjaro, Artix) and a universal **AppImage** for any other x86_64 distribution.
+- **NixOS**: `nix run github:Watashik/DockWatch` / `nix profile install github:Watashik/DockWatch` (flake in the repository).
+- **Void**: an xbps-src template in `packaging/void/`; **Gentoo**: an ebuild for a local overlay in `packaging/gentoo/`.
+- "Sleep at low battery" works without systemd too (elogind `loginctl suspend`, Void `zzz`).
+
 ## 0.8.0
 
 **New**
