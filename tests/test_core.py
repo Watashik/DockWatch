@@ -417,3 +417,60 @@ class InternetAlerts(unittest.TestCase):
         out = dw.alerts(mk("full", 10 + 3600), mk("none", 3000), st, {"alerts": True})
         self.assertEqual([c for c, _ in out], ["net"])
         self.assertEqual(dw.alerts(mk("full", 5), mk(None, 0), {}, {"alerts": True}), [])  # первое значение — без тревоги
+
+
+class MouseApply(unittest.TestCase):
+    """sw_apply с поддельной мышью: бэкап перед первой записью, проверка чтением, «вернуть как было», спящая мышь."""
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = (dw.SW_BACKUP, dw.sw_open)
+        dw.SW_BACKUP = os.path.join(self.tmp.name, "mouse-backup.bin")
+        head = bytes.fromhex("08 21 00 00 00 00 00 00 64 11 04 37 00 04 00 09 00 0e 00 17 00 27 00 4f 00 9f 00")
+        blk = bytearray(head + bytes(dw.SW_CFG_LEN - len(head))); blk[dw.SW_CFG_LEN - 2] = 0xA5
+        test = self
+
+        class Fake:
+            kind = "receiver"
+            linked = True
+            mem = bytes(blk) + bytes(520 - dw.SW_CFG_LEN)
+            drop = False
+
+            def cmd(self, c):
+                return bytes([5, c, 1 if Fake.linked else 0]) + bytes(5)
+
+            def bank(self):
+                return Fake.mem
+
+            def write_bank(self, b):
+                test.writes += 1
+                if not Fake.drop:  # «мышь» приняла запись
+                    Fake.mem = bytes(b[:dw.SW_CFG_LEN]) + bytes(520 - dw.SW_CFG_LEN)
+
+            def close(self):
+                pass
+        self.Fake, self.writes = Fake, 0
+        dw.sw_open = lambda: Fake()
+
+    def tearDown(self):
+        dw.SW_BACKUP, dw.sw_open = self.old
+        self.tmp.cleanup()
+
+    def test_write_backup_restore(self):
+        st, err = dw.sw_apply(polling=500, stages=[800, 1600])
+        self.assertEqual(err, "")
+        self.assertEqual((st["polling"], st["dpi_stages"]), (500, [800, 1600]))
+        self.assertTrue(os.path.exists(dw.SW_BACKUP))
+        st, err = dw.sw_apply(restore=True)
+        self.assertEqual((err, st["polling"], len(st["dpi_stages"])), ("", 1000, 7))
+
+    def test_no_write_when_unchanged(self):
+        dw.sw_apply(polling=1000)
+        self.assertEqual(self.writes, 0)
+
+    def test_sleeping_and_verify(self):
+        self.Fake.linked = False
+        self.assertEqual(dw.sw_apply(polling=500), (None, "off"))
+        self.Fake.linked, self.Fake.drop = True, True
+        self.assertEqual(dw.sw_apply(polling=500)[1], "verify")
+        self.assertEqual(dw.sw_apply(polling=333)[1], "polling 333")
