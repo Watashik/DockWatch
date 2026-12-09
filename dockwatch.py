@@ -2923,6 +2923,12 @@ def header_key(which, media):
     """Клавиши в шапке работают: звук и микрофон — вкл/выкл (PipeWire/PulseAudio), подсветка клавиатуры — следующий
     уровень по кругу (через UPower, без root)."""
     try:
+        if IS_WIN:  # Windows: клавиша «без звука» (как на клавиатуре); микрофон и подсветку отсюда не переключить
+            if which == "spk":
+                import ctypes
+                for flags in (0, 2):  # нажать и отпустить VK_VOLUME_MUTE
+                    ctypes.windll.user32.keybd_event(0xAD, 0, flags, 0)
+            return
         if which == "spk":
             subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], timeout=2, capture_output=True)
         elif which == "mic":
@@ -6693,7 +6699,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 settings()
                 return
             hk_ = next((k_ for k_, r_ in (getattr(self, "hkeys", None) or {}).items() if r_.contains(pos)), None)
-            if e.button() == Qt.LeftButton and hk_ and not IS_WIN:
+            if e.button() == Qt.LeftButton and hk_ and (not IS_WIN or hk_ == "spk"):
                 header_key(hk_, self.s.get("media") or {})
                 self.flash = ("hk", time.monotonic()); refresh_ev.set()
                 return
@@ -6821,7 +6827,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     self.setCursor(Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor); self.setToolTip("")
             if mnh_:
                 self.setCursor(Qt.PointingHandCursor); self.setToolTip(tr("menu_btn")); return
-            hkhov = not IS_WIN and any(r_.contains(pos) for r_ in (getattr(self, "hkeys", None) or {}).values())
+            hkhov = any(r_.contains(pos) for k_, r_ in (getattr(self, "hkeys", None) or {}).items() if not IS_WIN or k_ == "spk")
             bhov = hkhov or not self.view3d and ((getattr(self, "batbtn", None) is not None and self.batbtn.contains(pos)) or
                                         (not self.topview and any(r_.contains(pos) for r_, _a in getattr(self, "periph_rects", [])
                                                                   + getattr(self, "row_rects", []))))
