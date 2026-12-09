@@ -7547,10 +7547,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         """Все настройки одним файлом: config.json, свои профили, копия настроек мыши, история заряда и устройств."""
         from PySide6.QtWidgets import QFileDialog
         import zipfile
-        f_, _ = QFileDialog.getSaveFileName(view, tr("m_export"), os.path.expanduser(time.strftime("~/dockwatch-settings-%Y%m%d.zip")), "ZIP (*.zip)")
+        f_ = os.environ.get("DOCKWATCH_EXPORT_TO") or \
+            QFileDialog.getSaveFileName(view, tr("m_export"), os.path.expanduser(time.strftime("~/dockwatch-settings-%Y%m%d.zip")), "ZIP (*.zip)")[0]
         if not f_:
             return
-        with zipfile.ZipFile(f_, "w", zipfile.ZIP_DEFLATED) as z:
+        with zipfile.ZipFile(f_, "w", zipfile.ZIP_DEFLATED) as z:  # noqa: SIM117
             for root_, base_ in ((CONFIG_DIR, "config"), (os.path.dirname(HISTORY), "data")):
                 for dp, _dn, fn in os.walk(root_):
                     if "community" in dp.split(os.sep) or "__pycache__" in dp:
@@ -8348,7 +8349,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                                                               "active": 1, "dpi": 1600, "polling": 1000,
                                                               "colors": ["#00ff00", "#0000ff", "#ff0000", "#ffff00"]}
         QTimer.singleShot(int(os.environ.get("DOCKWATCH_DIALOG_DELAY", "1500")), shot_dialog)
-        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window, "devices": view.show_devices, "palette": command_palette, "whatsnew": whats_new}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
+        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window, "devices": view.show_devices, "palette": command_palette, "whatsnew": whats_new,
+                                     "export": lambda: (settings_export(), app.quit())}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
     elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))

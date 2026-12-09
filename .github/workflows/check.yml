@@ -52,6 +52,8 @@ jobs:
           done
           DOCKWATCH_DIALOG=settings DOCKWATCH_DIALOG_ACCEPT=1 DOCKWATCH_SCREENSHOT=dlg-save.png timeout 60 python dockwatch.py gui
           python -c "import json,os; c=json.load(open(os.path.expanduser('~/.config/dockwatch/config.json'))); assert 'quiet' in c and 'styled_windows' in c, c"
+          DOCKWATCH_DIALOG=export DOCKWATCH_SCREENSHOT=x.png DOCKWATCH_EXPORT_TO=$PWD/settings.zip timeout 60 python dockwatch.py gui
+          python -c "import zipfile; n=zipfile.ZipFile('settings.zip').namelist(); assert 'config/config.json' in n, n"
   windows:
     runs-on: windows-latest
     steps:
