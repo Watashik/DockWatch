@@ -259,3 +259,13 @@ class Detect(unittest.TestCase):
                     self.assertEqual(got, want, f"{ver!r} / {name!r}")
         finally:
             dw.dmi = saved
+
+
+class Events(unittest.TestCase):
+    def test_mouse_battery_change_is_not_a_replug(self):
+        def snap(bat):
+            return {"docked": False, "loose": [], "media": {},
+                    "ports": {"usb1": {"label": "USB 1", "items": [f"🖱 Receiver · USB 1 · 🔋 {bat}% · 1500 DPI · 1000 Гц"]}}}
+        self.assertEqual(dw.diff(snap(27), snap(26)), [])
+        gone = dict(snap(27), ports={"usb1": {"label": "USB 1", "items": []}})
+        self.assertEqual(len(dw.diff(snap(27), gone)), 1)  # настоящее отключение — по-прежнему событие

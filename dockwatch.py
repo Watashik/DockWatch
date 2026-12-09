@@ -2543,13 +2543,19 @@ def mark_calibrated(cfg, s, owner):
         cfg["calibrated"].append(prof["id"])
 
 
+_VOLATILE = re.compile(r"^(🔋|🔌)|^\d+ DPI$|^\d+ (Гц|Hz)$")
+
+
 def diff(old, new):
     ev = []
     if old is None:
         return ev
     if old["docked"] != new["docked"]:
         ev.append(tr("ev_docked") if new["docked"] else tr("ev_undocked"))
-    norm = lambda x: x[:1] if x.startswith(("⚡", "🌐", "🔗")) else x  # noqa: E731 — watts/traffic change constantly
+    def norm(x):  # меняющееся само по себе — ватты, трафик, заряд/DPI мыши — не повод писать «отключено/подключено»
+        if x.startswith(("⚡", "🌐", "🔗")):
+            return x[:1]
+        return " · ".join(seg for seg in x.split(" · ") if not _VOLATILE.search(seg))
     for pid, p in new["ports"].items():
         o = old["ports"].get(pid, {"items": []})
         a, b = {norm(x): x for x in o["items"]}, {norm(x): x for x in p["items"]}
@@ -2567,7 +2573,7 @@ def diff(old, new):
             ev.append(f"⌨ {tr('kbd')}: " + (f"{nm['kbd']}/{nm['kbd_max']}" if nm["kbd"] else tr("kbd_off")))
         if bool(om.get("mic_users")) != bool(nm.get("mic_users")):
             ev.append(f"🎙 {tr('mic')}: " + (tr("recording", x=", ".join(nm["mic_users"])) if nm["mic_users"] else tr("cam_free")))
-    strip = lambda s: s.rsplit("  [", 1)[0]  # noqa: E731
+    strip = lambda s: norm(s.rsplit("  [", 1)[0])  # noqa: E731
     for x in sorted(set(map(strip, new["loose"])) - set(map(strip, old["loose"]))):
         ev.append(f"🔴 {x}")
     for x in sorted(set(map(strip, old["loose"])) - set(map(strip, new["loose"]))):
