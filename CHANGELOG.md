@@ -10,6 +10,7 @@
   Legion and Nitro 5, white elsewhere. Profiles describe it with `top.lid` and `top.kbd_light`.
 - **Real shapes**: each laptop has its own thickness (base and lid, from the official dimensions), a wedge that is thinner
   at the front and rounded corners — ultrabooks are thin and soft, gaming laptops thick and squarer (`top.body`).
+  Legion 5 and LOQ have the rear port bump behind the hinges, with the back ports on it (`top.body.rear`).
 
 ## 0.7.0
 

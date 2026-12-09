@@ -3847,6 +3847,8 @@ def qt_app(mode):
             Hf = float((bspec.get("h") or [Hb, Hb])[-1]) if not pc else Hb  # высота у переднего края (клин)
             Ht = float(bspec.get("lid", 6.0))                             # толщина крышки
             Rc = float(bspec.get("r", 0.0))                               # скругление углов в плане, мм
+            rear = bspec.get("rear") if not pc else None  # выступ сзади за петлями с портами (Legion, LOQ): {"d": мм, "w": доля ширины, "h": мм}
+            Zb = -Dm / 2 + (float(rear["d"]) if rear else 0.0)            # задний край основной части и крышки
             dock = self.s.get("dock") if (self.s.get("docked") and not self.s.get("dock_hidden")) else None  # в 3D док — только когда ноут в нём
             top_y, bot_y = 70.0, H - 40.0           # 3D на всё окно (интерфейс поверх); центр чуть ниже шапки
             avail_h = max(160.0, bot_y - top_y)
@@ -3941,7 +3943,7 @@ def qt_app(mode):
             # крышка вращается вокруг оси петель (вдоль X, у заднего верхнего края)
             a = math.radians(st["lid"])
             ca, sa = math.cos(a), math.sin(a)
-            pz, py_ = -Dm / 2 + 5, Hb
+            pz, py_ = Zb + 5, Hb
 
             def lid_xf(v, normal=False):
                 x_, y_, z_ = v
@@ -3958,7 +3960,7 @@ def qt_app(mode):
                                     "back" if ("rear" in gid or "back" in gid) else "front" if "front" in gid else None)
             self.port3d = []
 
-            def side_tex(owner, side, w_, h_):
+            def side_tex(owner, side, w_, h_, span=1.0):  # span — доля ширины стороны, которую занимает грань (выступ сзади)
                 sel_ = [pt for pt in ports.values() if pt["owner"] == owner and pt["kind"] != "led"
                         and (owner != "laptop" or side_of.get(pt["g"]) == side)]
 
@@ -3967,8 +3969,11 @@ def qt_app(mode):
                 vents = [v3.get(side, g_["vents"]) for g_ in self.s["groups"] if g_.get("vents") and g_.get("owner") == owner
                          and side_of.get(g_["id"]) == side] if owner == "laptop" else []
 
+                o_ = (1 - span) / 2
+                vents = [((a_ - o_) / span, (b_ - o_) / span) for a_, b_ in vents]
+
                 def X3(pt):  # место разъёма на боку в 3D (по фото корпуса), иначе — как в схеме
-                    return p3.get(pt["id"], pt["x"])
+                    return (p3.get(pt["id"], pt["x"]) - o_) / span
 
                 def draw(qq, w2, h2):
                     for a_, b_ in vents:  # решётка как у настоящего L14: ~10 вертикальных прорезей, как в виде сбоку
@@ -4050,11 +4055,16 @@ def qt_app(mode):
                 Hs = (Hb + Hf) / 2  # высота боковой текстуры (порты) — средняя по клину
                 rbody(-Wm / 2 + bev, Wm / 2 - bev, 0, bev, -Dm / 2 + bev, Dm / 2 - bev, max(0.0, Rc - bev), body_c.darker(130),
                       {"bottom": (Wm * 3, Dm * 3, bottom_tex, ("bottom", THEME["name"]), [])}, shell=True)  # скос и дно
-                rbody(-Wm / 2, Wm / 2, bev, Hb, -Dm / 2, Dm / 2, Rc, body_c, {
+                if rear:  # выступ сзади: блок уже корпуса, порты задней стороны — на нём
+                    rw, rh = Wm * float(rear.get("w", 0.8)), float(rear.get("h", Hb - 2))
+                    rbody(-rw / 2, rw / 2, bev, rh, -Dm / 2, Zb + Rc + 2, min(Rc, 4.0), body_c.darker(108),
+                          {"back": side_tex("laptop", "back", rw * 3, rh * 3, span=rw / Wm)}, shell=True)
+                rbody(-Wm / 2, Wm / 2, bev, Hb, Zb, Dm / 2, Rc, body_c, {
                     "top": (840, 840 * Dm / Wm, deck, deck_sig, []),
                     "left": side_tex("laptop", "left", Dm * 3, Hs * 3), "right": side_tex("laptop", "right", Dm * 3, Hs * 3),
-                    "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hf * 3)}, shell=True, y1f=Hf)
-                rbody(-Wm / 2, Wm / 2, Hb, Hb + Ht, -Dm / 2, Dm / 2, Rc, body_c, {
+                    "back": None if rear else side_tex("laptop", "back", Wm * 3, Hb * 3),
+                    "front": side_tex("laptop", "front", Wm * 3, Hf * 3)}, shell=True, y1f=Hf)
+                rbody(-Wm / 2, Wm / 2, Hb, Hb + Ht, Zb, Dm / 2, Rc, body_c, {
                     "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
                     "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand"), json.dumps(lid_spec, sort_keys=True)), [])},
                       xf=lid_xf, shell=True, group="lid")
