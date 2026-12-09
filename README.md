@@ -231,6 +231,7 @@ NetworkManager, bluez-utils, power-profiles-daemon. Only `/sys` and these user-l
 | Laptop | HP Pavilion 15 (15-eg / 15-eh) | `profiles/laptops/hp-pavilion-15-eg-eh.json` |
 | Laptop | Lenovo ThinkPad T480 (side dock: Ultra / Pro / Basic Dock) | `profiles/laptops/lenovo-thinkpad-t480.json` |
 | Laptop | Lenovo ThinkPad T490 (side dock: Ultra / Pro / Basic Dock) | `profiles/laptops/lenovo-thinkpad-t490.json` |
+| Laptop | Lenovo ThinkPad T14 Gen 1 / Gen 2 (side dock: Ultra / Pro / Basic Dock) | `profiles/laptops/lenovo-thinkpad-t14-gen1-gen2.json` |
 | Laptop | Lenovo IdeaPad Slim 5 14 Gen 9 | `profiles/laptops/lenovo-ideapad-slim-5-14-gen9.json` |
 | Desktop | ECS H61H2-M2 (motherboard) | `profiles/laptops/ecs-h61h2-m2.json` |
 | Laptop | anything else | auto layout (see *Any laptop* above) |
@@ -242,7 +243,7 @@ Only the ThinkPad L14 + 40AJ pair is verified on real hardware (`"verified": tru
 
 Docks are detected by the VID:PID of their internal USB hubs, laptops by DMI; both can be chosen manually in the menu.
 
-All 27 laptops in the database, as the 3D view draws them (body colour, keyboard, ports on their sides):
+All 28 laptops in the database, as the 3D view draws them (body colour, keyboard, ports on their sides):
 
 ![Laptops in the database](docs/laptops.png)
 
