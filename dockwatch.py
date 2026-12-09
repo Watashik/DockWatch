@@ -319,6 +319,28 @@ TR = {
     "wn_none": {"uk": "Список змін не знайдено.", "ru": "Список изменений не найден.", "en": "No changelog found."},
     "palette_hint": {"uk": "Що зробити? (усі пункти меню)", "ru": "Что сделать? (все пункты меню)", "en": "What to do? (every menu item)"},
     "find": {"uk": "Пошук…", "ru": "Поиск…", "en": "Search…"},
+    "s_saver": {"uk": "Без мережі — енергозбереження (повернути, коли мережа з'явиться)",
+                "ru": "Без сети — энергосбережение (вернуть, когда сеть появится)", "en": "On battery — power saver (restore when AC is back)"},
+    "saver_on": {"uk": "⚡ Немає мережі — увімкнено енергозбереження", "ru": "⚡ Нет сети — включено энергосбережение", "en": "⚡ On battery — power saver on"},
+    "saver_off": {"uk": "🔌 Мережа є — профіль живлення повернуто", "ru": "🔌 Сеть есть — профиль питания возвращён", "en": "🔌 AC back — power profile restored"},
+    "col_white": {"uk": "біла", "ru": "белая", "en": "white"}, "col_black": {"uk": "чорна", "ru": "чёрная", "en": "black"},
+    "col_pink": {"uk": "рожева", "ru": "розовая", "en": "pink"}, "col_yellow": {"uk": "жовта", "ru": "жёлтая", "en": "yellow"},
+    "col_grey": {"uk": "сіра", "ru": "серая", "en": "grey"}, "col_silver": {"uk": "срібна", "ru": "серебристая", "en": "silver"},
+    "s_sleep": {"uk": "Приспати ноутбук на", "ru": "Усыпить ноутбук на", "en": "Suspend the laptop at"},
+    "s_sleep_hint": {"uk": "Без мережі на цьому заряді — сповіщення, а за хвилину сон (щоб не вимкнувся посеред роботи)",
+                     "ru": "Без сети на этом заряде — уведомление, а через минуту сон (чтобы не выключился посреди работы)",
+                     "en": "On battery at this charge: a notification, then sleep a minute later (so it does not die mid-work)"},
+    "al_sleep": {"uk": "🔋 {p}% без мережі — за хвилину ноутбук засне", "ru": "🔋 {p}% без сети — через минуту ноутбук уснёт",
+                 "en": "🔋 {p}% on battery — the laptop will sleep in a minute"},
+    "s_on_plug": {"uk": "Команда при підключенні", "ru": "Команда при подключении", "en": "Command on plug-in"},
+    "s_on_plug_hint": {"uk": "Виконується щоразу, коли пристрій з'являється (наприклад: dockwatch mouse --dpi 800,1600 або notify-send …)",
+                       "ru": "Выполняется каждый раз, когда устройство появляется (например: dockwatch mouse --dpi 800,1600 или notify-send …)",
+                       "en": "Runs every time the device appears (e.g. dockwatch mouse --dpi 800,1600 or notify-send …)"},
+    "audio_out": {"uk": "Вивід звуку", "ru": "Вывод звука", "en": "Sound output"},
+    "menu_btn": {"uk": "Меню (усі дії — також Ctrl+K)", "ru": "Меню (все действия — также Ctrl+K)", "en": "Menu (every action — also Ctrl+K)"},
+    "where_port": {"uk": "Показати, де цей роз'єм", "ru": "Показать, где этот разъём", "en": "Show where this port is"},
+    "s_g_look": {"uk": "Вигляд", "ru": "Вид", "en": "Look"},
+    "s_g_behave": {"uk": "Поведінка", "ru": "Поведение", "en": "Behaviour"},
     "s_quiet": {"uk": "Тихі години", "ru": "Тихие часы", "en": "Quiet hours"},
     "periph": {"uk": "Периферія", "ru": "Периферия", "en": "Peripherals"},
     "m_tools": {"uk": "Інструменти", "ru": "Инструменты", "en": "Tools"},
@@ -338,9 +360,11 @@ TR = {
     "bw_legend": {"uk": "червоним — без мережі (світло вимкнули або від'єднали зарядку)",
                   "ru": "красным — без сети (выключили свет или отключили зарядку)",
                   "en": "red — off AC (power cut or charger unplugged)"},
+    "bw_hatch": {"uk": "штрихом — відключення за графіком", "ru": "штрихом — отключения по графику", "en": "hatched — scheduled cuts"},
     "bw_limit": {"uk": "заряджається до {p}%", "ru": "заряжается до {p}%", "en": "charges to {p}%"},
     "bw_health": {"uk": "Знос {w}% · {c} циклів", "ru": "Износ {w}% · {c} циклов", "en": "Wear {w}% · {c} cycles"},
     "h_m": {"uk": "{h} год {m} хв", "ru": "{h} ч {m} мин", "en": "{h} h {m} min"},
+    "mouse_days": {"uk": "≈ {n} дн.", "ru": "≈ {n} дн.", "en": "≈ {n} d"},
     "mouse_stages": {"uk": "Ступені DPI", "ru": "Ступени DPI", "en": "DPI stages"},
     "mouse_stage_tip": {"uk": "Кнопка DPI на миші перемикає ці ступені по колу. Кружечок — поточна ступінь, квадрат — колір індикатора.",
                         "ru": "Кнопка DPI на мыши переключает эти ступени по кругу. Кружок — текущая ступень, квадрат — цвет индикатора.",
@@ -360,6 +384,12 @@ TR = {
                          "en": "the mouse did not take everything — check the values"},
     "n_power_cut": {"uk": "Немає мережі / мережа повернулась", "ru": "Нет сети / сеть вернулась", "en": "AC lost / AC back"},
     "al_full": {"uk": "🔋 Батарея заряджена ({p}%)", "ru": "🔋 Батарея заряжена ({p}%)", "en": "🔋 Battery charged ({p}%)"},
+    "al_outage": {"uk": "⚡ О {t} за графіком вимкнуть світло (до {e})", "ru": "⚡ В {t} по графику выключат свет (до {e})",
+                  "en": "⚡ Scheduled power cut at {t} (until {e})"},
+    "og_plan": {"uk": "за графіком", "ru": "по графику", "en": "scheduled"},
+    "og_now": {"uk": "за графіком без світла до {e}", "ru": "по графику без света до {e}", "en": "scheduled cut until {e}"},
+    "og_next": {"uk": "відключення {a}–{b}", "ru": "отключение {a}–{b}", "en": "power cut {a}–{b}"},
+    "s_off": {"uk": "вимкнено", "ru": "выключено", "en": "off"},
     "al_cut": {"uk": "⚡ Ноутбук перейшов на батарею ({p}%)", "ru": "⚡ Ноутбук перешёл на батарею ({p}%)", "en": "⚡ Running on battery ({p}%)"},
     "al_back": {"uk": "🔌 Мережа повернулась через {t} · батарея {p}% (−{d}%)", "ru": "🔌 Сеть вернулась через {t} · батарея {p}% (−{d}%)",
                 "en": "🔌 AC is back after {t} · battery {p}% (−{d}%)"},
@@ -1737,6 +1767,18 @@ def log_event(text):
         pass
 
 
+# ---------------------------------------------------------------- запланированные отключения питания (от плагина)
+# Плагин может положить сюда свой график: dw._OUTAGE["spans"] = [(начало, конец, "off"|"maybe")] (секунды эпохи).
+# Тогда ближайшее отключение видно в шапке и трее, за 15 минут приходит уведомление, в окне «Батарея» — штриховка.
+_OUTAGE = {"spans": []}
+
+
+def outage_next(now=None):
+    """Текущее или ближайшее отключение по графіку: (начало, конец, вид) или None."""
+    now = now or time.time()
+    return next(((a, b, k) for a, b, k in _OUTAGE["spans"] if b > now), None)
+
+
 DEV_SEEN = os.path.expanduser("~/.local/share/dockwatch/devices.json")
 _DEVSEEN = {"keys": None, "data": None}
 
@@ -1951,10 +1993,22 @@ _PA = {"ver": 0, "ok": False, "started": False, "cache": {}}
 _PA_LOCK = threading.Lock()
 
 
+def _die_with_parent():
+    """Для дочерних процессов-наблюдателей: умереть вместе с DockWatch. Иначе `pactl subscribe` переживал выход/убийство
+    программы, копился (видели 58 штук) и звуковой сервер начинал отказывать всем: «too many client connections»."""
+    try:
+        import ctypes
+        import signal
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
+    except Exception:  # noqa: BLE001 — не Linux/glibc: просто без этого
+        pass
+
+
 def _pa_watch():
     while True:
         try:
-            p_ = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            p_ = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                  preexec_fn=_die_with_parent)
         except OSError:
             return  # pactl нет — работаем по короткому таймауту
         _PA["ok"] = True
@@ -1993,6 +2047,19 @@ def _pactl(args, parse_json):
 
 def _pactl_json(*args):
     return _pactl(args, True)
+
+
+def audio_outputs():
+    """[(имя, описание, по умолчанию?)] выходов звука — для быстрого переключения из «Периферии»."""
+    cur = _pactl(("get-default-sink",), False)
+    return [(x.get("name", ""), x.get("description") or x.get("name", ""), x.get("name") == cur) for x in (_pactl_json("list", "sinks") or [])]
+
+
+def set_audio_output(name):
+    try:
+        subprocess.run(["pactl", "set-default-sink", name], timeout=3, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def media_state():
@@ -2549,6 +2616,53 @@ def device_batteries_cached():
     return ttl_cache("dev_bat", 20, device_batteries) if not IS_WIN else {}
 
 
+MOUSE_LOG = os.path.expanduser("~/.local/share/dockwatch/mouse.csv")
+_MLOG = {"last": None}
+
+
+def mouse_log(st):
+    """Заряд мыши — строка «время,%,заряжается» при каждом изменении (для оценки, на сколько дней хватит)."""
+    if not st or st.get("battery") is None:
+        return
+    key = (st["battery"], bool(st.get("charging")))
+    if key == _MLOG["last"]:
+        return
+    _MLOG["last"] = key
+    try:
+        os.makedirs(os.path.dirname(MOUSE_LOG), exist_ok=True)
+        with open(MOUSE_LOG, "a") as f:
+            f.write(f"{int(time.time())},{key[0]},{int(key[1])}\n")
+    except OSError:
+        pass
+
+
+def mouse_estimate(rows=None, now=None):
+    """Дней до разряда мыши по снижению заряда с последней зарядки (нужно ≥ 6 ч и ≥ 3 %), иначе None."""
+    if rows is None:
+        rows = []
+        try:
+            with open(MOUSE_LOG) as f:
+                for ln in f:
+                    a = ln.strip().split(",")
+                    if len(a) == 3 and a[0].isdigit():
+                        rows.append((int(a[0]), int(a[1]), a[2] == "1"))
+        except OSError:
+            return None
+    seg = []
+    for t, p, ch in rows:  # хвост без зарядки и без роста заряда
+        if ch or (seg and p > seg[-1][1]):
+            seg = []
+        if not ch:
+            seg.append((t, p))
+    if len(seg) < 2:
+        return None
+    (t0, p0), (t1, p1) = seg[0], seg[-1]
+    if t1 - t0 < 6 * 3600 or p0 - p1 < 3:
+        return None
+    per_day = (p0 - p1) / ((t1 - t0) / 86400)
+    return p1 / per_day if per_day > 0 else None
+
+
 def sw_mouse_cached():
     """Заряд мыши не чаще раза в минуту — опрос будит радиоканал и тратит её батарею."""
     return ttl_cache("sw_mouse", 60, sw_mouse_status) if not IS_WIN else None
@@ -2659,6 +2773,7 @@ def snapshot(cfg=None):
         dbat = None
         if (d["vid"], d["pid"]) in SW_IDS:  # мышь SinoWealth (HATOR…): заряд, DPI, частота опроса
             swm = sw_mouse_cached()
+            mouse_log(swm)
             if sw_mouse_text(swm):
                 item += " · " + sw_mouse_text(swm)
         else:  # другая беспроводная периферия с зарядом от ядра (Logitech, геймпады…)
@@ -2780,7 +2895,7 @@ def snapshot(cfg=None):
                 p["led_color"] = lc.get("full", "#ffffff") if pct >= lc.get("full_at", 90) else lc.get("low", "#ff3b30")
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
-            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs), "sw_mouse": any((d_["vid"], d_["pid"]) in SW_IDS for d_ in (devs.values() if isinstance(devs, dict) else devs)),
+            "outage": outage_next(), "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs), "sw_mouse": any((d_["vid"], d_["pid"]) in SW_IDS for d_ in (devs.values() if isinstance(devs, dict) else devs)),
             "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(), "desktop": desktop,
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
@@ -2855,6 +2970,13 @@ def alerts(s, prev, st, cfg):
     pst = (prev.get("power") or {}).get("status")
     if pst == "Charging" and pw.get("status") in ("Full", "Not charging") and pw.get("ac") and pct >= 79:  # дозарядилась (до порога)
         out.append(("battery", tr("al_full", p=pct)))
+    og = s.get("outage")
+    if og and og[2] == "off" and 0 < og[0] - now <= 15 * 60 and st.get("og_warned") != og[0]:  # скоро выключат по графіку
+        st["og_warned"] = og[0]
+        txt = tr("al_outage", t=time.strftime("%H:%M", time.localtime(og[0])), e=time.strftime("%H:%M", time.localtime(og[1])))
+        if str(pw.get("pct", "")).isdigit():
+            txt += " · " + tr("bat_head", p=pw["pct"], st="").rstrip(" ·")
+        out.append(("power_cut", txt))
     if not pw.get("ac") and pct <= 15:
         if not st.get("low_told"):
             st["low_told"] = True
@@ -5986,6 +6108,13 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 extra.append(tr("bat_health", w=b["wear"], c=b.get("cycles") or "?"))
             if self.profile:
                 extra.append(tr(self.profile))
+            og, og_txt = self.s.get("outage"), ""
+            if og:  # графік відключень: ближайшее или текущее — отдельной строкой цветом акцента
+                now_ = time.time(); hm_ = lambda t: time.strftime("%H:%M", time.localtime(t))  # noqa: E731
+                if og[0] <= now_:
+                    og_txt = "⚡ " + tr("og_now", e=hm_(og[1]))
+                elif og[0] - now_ < 20 * 3600:
+                    og_txt = "⚡ " + tr("og_next", a=hm_(og[0]), b=hm_(og[1])) + (" ?" if og[2] == "maybe" else "")
             line2 = []
             if n.get("wifi"):
                 line2.append(f"📶 {n['wifi'][0]} {n['wifi'][1]}%")
@@ -5997,6 +6126,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             if line2:
                 q.drawText(QRectF(W - 324, 79, 300, 16), Qt.AlignRight,
                            QFontMetricsF(font(10)).elidedText("   ".join(line2), Qt.ElideRight, 300))
+            if og_txt:  # слева от строки износа, чтобы не налезать на док под шапкой
+                ew_ = QFontMetricsF(font(10)).horizontalAdvance(" · ".join(extra)) if extra else 0
+                q.setFont(font(10, bold=True)); q.setPen(RED)
+                q.drawText(QRectF(W - 24 - ew_ - 14 - 300, 64, 300, 16), Qt.AlignRight, og_txt)
             if any(g.get("bezel") for g in self.s["groups"]):
                 left = max(x_after + 28, 190)
                 self.header_media(q, left, W / 2, 38, min(W - 2 * (left + 130), 2 * (W - 300 - W / 2)))
@@ -6143,7 +6276,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     q.setPen(DIM); q.drawText(QPointF(40, yy), tr("nothing")); yy += 20
                 ex = W * 0.60
                 colw = ex - 150 - 20  # текст списка не должен залезать на колонку «События»
+                self.row_rects = []  # клик по строке — порт на схеме мигнёт
                 for lab, it, st, col in rows:
+                    if pid_of.get((lab, it)):
+                        self.row_rects.append((QRectF(off + 28, yy - 15, colw + 120, 20), pid_of[(lab, it)]))
                     if yy > H - 100 - (16 if st else 0):  # не заезжать на подвал и кнопки
                         break
                     q.setPen(Qt.NoPen); q.setBrush(col); q.drawEllipse(QPointF(36, yy - 4), 3.5, 3.5)
@@ -6237,7 +6373,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             q.drawRect(QRectF(ic.center().x() - 3, ic.bottom() - 6, 6, 4))
             # кнопка «События»: значок — список, красная метка с числом новых
             # кнопка «3D»: значок — куб
-            self.v3btn = QRectF(W - 142, fy - 60, 34, 34)
+            sh_ = 42 if pc_off else 0  # у ПК нет кнопки «сверху» — остальные сдвигаются на её место
+            self.v3btn = QRectF(W - 142 + sh_, fy - 60, 34, 34)
             q.setPen(QPen(RED if fl == "3d" else LED_ON if self.view3d else EDGE, 1.2))
             q.setBrush(KEYC.darker(140) if fl == "3d" else KEYC)
             q.drawRoundedRect(self.v3btn.translated(0, 1) if fl == "3d" else self.v3btn, 7, 7)
@@ -6247,8 +6384,16 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                                      QPointF(cc.x(), cc.y() + 9), QPointF(cc.x() - 8, cc.y() + 4.5), QPointF(cc.x() - 8, cc.y() - 4.5)]))
             q.drawLine(QPointF(cc.x() - 8, cc.y() - 4.5), cc); q.drawLine(QPointF(cc.x() + 8, cc.y() - 4.5), cc); q.drawLine(cc, QPointF(cc.x(), cc.y() + 9))
             compact = self.topview or self.view3d
-            self.evbtn = QRectF(W - 184, fy - 60, 34, 34) if compact else None
-            self.devbtn = QRectF(W - 226, fy - 60, 34, 34) if compact else None
+            self.evbtn = QRectF(W - 184 + sh_, fy - 60, 34, 34) if compact else None
+            self.devbtn = QRectF(W - 226 + sh_, fy - 60, 34, 34) if compact else None
+            # кнопка меню (то же, что правый клик / трей): всё, что умеет программа
+            self.menubtn = QRectF(((W - 268) if compact else (W - 184)) + sh_, fy - 60, 34, 34)
+            mh_ = getattr(self, "menu_hover", False)
+            q.setPen(QPen(RED if fl == "menu" else EDGE, 1.2)); q.setBrush(KEYC.darker(140) if fl == "menu" else KEYC)
+            q.drawRoundedRect(self.menubtn.translated(0, 1) if fl == "menu" else self.menubtn, 7, 7)
+            q.setPen(Qt.NoPen); q.setBrush(TXT if mh_ else DIM)  # «⋮» — три точки, чтобы не путать со списком событий
+            for i in range(3):
+                q.drawEllipse(QPointF(self.menubtn.center().x(), self.menubtn.top() + 10 + i * 7), 1.9, 1.9)
             if compact:  # в виде сверху и 3D: кнопки «Подключено» и «События»
                 q.setPen(QPen(RED if fl == "ev" else EDGE, 1.2)); q.setBrush(KEYC.darker(140) if fl == "ev" else KEYC)
                 q.drawRoundedRect(self.evbtn.translated(0, 1) if fl == "ev" else self.evbtn, 7, 7)
@@ -6457,20 +6602,35 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             for p_ in self.s.get("periph", []):
                 nm = p_["name"]
                 act_ = "mouse" if p_["kind"] == "mouse" and self.s.get("sw_mouse") else None
+                if act_ == "mouse" and p_.get("bat") is not None:
+                    est_ = ttl_cache("mouse_est", 300, mouse_estimate)  # «≈ 8 дн.» — на сколько хватит заряда
+                    if est_:
+                        nm += " · " + tr("mouse_days", n=max(1, round(est_)))
                 if (p_["kind"], nm) not in seen_:
                     seen_.add((p_["kind"], nm)); out.append((p_["kind"], nm, p_.get("bat"), act_))
             for name_, bat_, ic in (self.s.get("net") or {}).get("bt", []):
                 kd = "headset" if "audio" in ic or "headset" in ic or "headphone" in ic else "mouse" if "mouse" in ic else \
                      "keyboard" if "keyboard" in ic else "gamepad" if "joystick" in ic or "gaming" in ic else "bt"
-                out.append((kd, name_, bat_, None))
+                out.append((kd, name_, bat_, "audio" if kd == "headset" and not IS_WIN else None))
             return out[:6]
 
         def mousePressEvent(self, e):
             pos = e.position() / self.scale
-            if e.button() == Qt.LeftButton and not (self.view3d or self.topview):
+            if e.button() == Qt.LeftButton and not (self.view3d or self.topview or self.editing):
+                rp_ = next((p_ for r_, p_ in getattr(self, "row_rects", []) if r_.contains(pos)), None)
+                if rp_:  # где этот разъём? — подсветить его на схеме
+                    self.lit[rp_] = time.monotonic(); self.update()
+                    return
                 hit_ = next((a_ for r_, a_ in getattr(self, "periph_rects", []) if r_.contains(pos)), None)
                 if hit_ == "mouse":
                     mouse_window()
+                    return
+                if hit_ == "audio":  # наушники: куда выводить звук
+                    m_ = QMenu(self); m_.addSection(tr("audio_out"))
+                    for nm_, desc_, cur_ in audio_outputs():
+                        a_ = m_.addAction(desc_); a_.setCheckable(True); a_.setChecked(cur_)
+                        a_.triggered.connect(lambda _=False, n_=nm_: (set_audio_output(n_), refresh_ev.set()))
+                    m_.exec(e.globalPosition().toPoint())
                     return
             if self.cal and e.button() == Qt.LeftButton:
                 cal_next()
@@ -6480,6 +6640,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 if hit:
                     ask_answer(hit)
                     return
+            if e.button() == Qt.LeftButton and getattr(self, "menubtn", None) is not None and self.menubtn.contains(pos):
+                self.flash = ("menu", time.monotonic()); self.repaint()
+                m_ = QMenu(self); populate(m_, in_window=True); m_.exec(e.globalPosition().toPoint())
+                return
             if e.button() == Qt.LeftButton and getattr(self, "gear", None) is not None and self.gear.contains(pos):
                 self.flash = ("gear", time.monotonic()); self.repaint()
                 settings()
@@ -6606,16 +6770,25 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 self.setCursor(Qt.PointingHandCursor if (hov or thov or ehov or dhov or vhov) else
                                Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor)
                 self.update()
+            mnh_ = getattr(self, "menubtn", None) is not None and self.menubtn.contains(pos)
+            if mnh_ != getattr(self, "menu_hover", False):
+                self.menu_hover = mnh_; self.update()
+                if not mnh_:
+                    self.setCursor(Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor); self.setToolTip("")
+            if mnh_:
+                self.setCursor(Qt.PointingHandCursor); self.setToolTip(tr("menu_btn")); return
             hkhov = not IS_WIN and any(r_.contains(pos) for r_ in (getattr(self, "hkeys", None) or {}).values())
             bhov = hkhov or not self.view3d and ((getattr(self, "batbtn", None) is not None and self.batbtn.contains(pos)) or
-                                        (not self.topview and any(r_.contains(pos) for r_, _a in getattr(self, "periph_rects", []))))
+                                        (not self.topview and any(r_.contains(pos) for r_, _a in getattr(self, "periph_rects", [])
+                                                                  + getattr(self, "row_rects", []))))
             if bhov != getattr(self, "bat_hover", False):
                 self.bat_hover = bhov
                 self.setCursor(Qt.PointingHandCursor if bhov else Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor)
             if bhov:
                 hk_ = next((k_ for k_, r_ in (getattr(self, "hkeys", None) or {}).items() if r_.contains(pos)), None)
+                rowh_ = any(r_.contains(pos) for r_, _p in getattr(self, "row_rects", []))
                 self.setToolTip(tr("hk_" + hk_) if hk_ else tr("m_battery").rstrip("…") if self.batbtn and self.batbtn.contains(pos)
-                                else tr("m_mouse").rstrip("…"))
+                                else tr("where_port") if rowh_ else tr("m_mouse").rstrip("…"))
                 return
             if hov or thov or ehov or dhov or vhov:
                 self.setToolTip(tr("m_settings").rstrip("…") if hov else tr("top_view") if thov else
@@ -6756,16 +6929,26 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         cfg.setdefault("periph3d", True)
         opts = [("show_stats", "m_stats"), ("hide_dock", "m_hidedock"), ("sound", "s_sound"), ("animations", "s_anim"), ("periph3d", "s_periph3d"),
                 ("follow_system", "s_follow"), ("styled_windows", "s_styled"), ("plug_anim", "s_plug")]
+        if power_profile():
+            opts.insert(4, ("saver_on_battery", "s_saver"))
         if lid_dot_writable():
             opts += [("lid_blink", "m_lid"), ("lid_on", "m_lid_on")]
+        from PySide6.QtWidgets import QGroupBox, QGridLayout
+        look_opts = {"show_stats", "hide_dock", "animations", "periph3d", "follow_system", "styled_windows", "plug_anim"}
+        g_look, g_beh = QGroupBox(tr("s_g_look")), QGroupBox(tr("s_g_behave"))  # галочки двумя группами в две колонки
+        gl_look, gl_beh = QGridLayout(g_look), QGridLayout(g_beh)
         for opt, key in opts:
-            c = QCheckBox(tr(key)); c.setChecked(bool(cfg.get(opt))); form.addRow(c); checks[opt] = c
-        auto = QCheckBox(tr("m_autostart")); auto.setChecked(autostart()); form.addRow(auto)
+            c = QCheckBox(tr(key)); c.setChecked(bool(cfg.get(opt))); checks[opt] = c
+            gl_ = gl_look if opt in look_opts else gl_beh
+            n_ = gl_.count(); gl_.addWidget(c, n_ // 2, n_ % 2)
+        auto = QCheckBox(tr("m_autostart")); auto.setChecked(autostart())
+        n_ = gl_beh.count(); gl_beh.addWidget(auto, n_ // 2, n_ % 2)
+        form.addRow(g_look); form.addRow(g_beh)
         hs_combos = {}  # расцветка наушников для 3D-модели — для подключённых моделей с несколькими расцветками
         for nm_, *_ in (view.s.get("net") or {}).get("bt", []):
             ways = next((w for rx_, w in HEADSETS if re.search(rx_, nm_.lower())), None)
             if ways and len(ways) > 1 and nm_ not in hs_combos:
-                cb = QComboBox(); [cb.addItem(k_, k_) for k_ in ways]
+                cb = QComboBox(); [cb.addItem(tr("col_" + k_) if "col_" + k_ in TR else k_, k_) for k_ in ways]
                 cur = (cfg.get("periph_color") or {}).get(nm_)
                 if cur in ways:
                     cb.setCurrentIndex(list(ways).index(cur))
@@ -6790,6 +6973,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         q_on.setChecked(bool(cfg.get("quiet")))
         ql.addWidget(q_on); ql.addWidget(q_a); ql.addWidget(QLabel("—")); ql.addWidget(q_b); ql.addStretch(1)
         nform.addRow(qrow)
+        sleep_sp = QSpinBox(); sleep_sp.setRange(0, 30); sleep_sp.setSuffix(" %"); sleep_sp.setSpecialValueText(tr("s_off"))
+        sleep_sp.setValue(int(cfg.get("sleep_at") or 0)); sleep_sp.setToolTip(tr("s_sleep_hint")); nform.addRow(tr("s_sleep"), sleep_sp)
         tabs.addTab(ntab, tr("s_notif"))
         # порты
         ports = [(pid, p) for pid, p in view.s["ports"].items()]
@@ -6803,11 +6988,13 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         # устройства
         seen = sorted(cfg["seen"].items(), key=lambda kv: kv[1].lower())
         dw = QWidget(); dl = QVBoxLayout(dw); dl.addWidget(QLabel(tr("s_hint_dev")))
-        dt = QTableWidget(len(seen), 2); dt.setHorizontalHeaderLabels([tr("s_device"), tr("s_my_name")])
+        dt = QTableWidget(len(seen), 3); dt.setHorizontalHeaderLabels([tr("s_device"), tr("s_my_name"), tr("s_on_plug")])
         dt.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        dt.horizontalHeaderItem(2).setToolTip(tr("s_on_plug_hint"))
         for i, (k, nm) in enumerate(seen):
             it = QTableWidgetItem(nm); it.setToolTip(k); it.setFlags(Qt.ItemIsEnabled); dt.setItem(i, 0, it)
             dt.setItem(i, 1, QTableWidgetItem(cfg["names"].get(k, "")))
+            dt.setItem(i, 2, QTableWidgetItem((cfg.get("on_plug") or {}).get(k, "")))
         dl.addWidget(dt)
         if view.s.get("sw_mouse"):  # настройки мыши — и отсюда
             from PySide6.QtWidgets import QPushButton
@@ -6822,6 +7009,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         for opt, c in checks.items():
             cfg[opt] = c.isChecked()
         cfg["alert_temp"] = atemp.value()
+        cfg["sleep_at"] = sleep_sp.value()
         cfg["quiet"] = [q_a.time().hour() * 60 + q_a.time().minute(), q_b.time().hour() * 60 + q_b.time().minute()] if q_on.isChecked() else None
         cfg["notifications"] = nall.isChecked()
         cfg["notify"] = {cat: c.isChecked() for cat, c in ncats.items()}
@@ -6836,6 +7024,9 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         for i, (k, _) in enumerate(seen):
             v = (dt.item(i, 1).text() if dt.item(i, 1) else "").strip()
             cfg["names"].pop(k, None) if not v else cfg["names"].__setitem__(k, v)
+            c_ = (dt.item(i, 2).text() if dt.item(i, 2) else "").strip()
+            op_ = cfg.setdefault("on_plug", {})
+            op_.pop(k, None) if not c_ else op_.__setitem__(k, c_)
         save_config(cfg)
         autostart(auto.isChecked())
         if cfg.get("lid_on") and lid_dot_writable():
@@ -7377,7 +7568,9 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 cw, ch = W_ - L - R, H_ - T - B
                 now = time.time(); t0 = now - state["hours"] * 3600
                 hist = bat_history(state["hours"])
-                X = lambda t: L + (t - t0) / (now - t0) * cw
+                plan = [sp_ for sp_ in _OUTAGE["spans"] if sp_[1] > now and sp_[0] < now + 12 * 3600] if state["hours"] <= 24 else []
+                t1 = now + (6 * 3600 if plan else 0)  # с графіком — ещё 6 часов вперёд
+                X = lambda t: L + (t - t0) / (t1 - t0) * cw
                 Y = lambda p: T + ch * (1 - p / 100)
                 q.setPen(QPen(QColor(DIM.red(), DIM.green(), DIM.blue(), 50), 1))
                 q.setFont(font(9))
@@ -7387,7 +7580,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     q.setPen(QPen(QColor(DIM.red(), DIM.green(), DIM.blue(), 50), 1))
                 step = 3 * 3600 if state["hours"] <= 24 else 86400
                 tt = (int(t0) // step + 1) * step
-                while tt < now:  # подписи времени
+                while tt < t1:  # подписи времени
                     lt = time.localtime(tt)
                     x_ = X(tt); q.drawLine(QPointF(x_, T), QPointF(x_, T + ch))
                     q.setPen(DIM)
@@ -7397,6 +7590,13 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     tt += step
                 if state.get("limit"):  # порог заряда (заряжается только до N%)
                     q.setPen(QPen(QColor("#3fb950"), 1, Qt.DashLine)); q.drawLine(QPointF(L, Y(state["limit"])), QPointF(L + cw, Y(state["limit"])))
+                if plan:  # впереди по графіку — штриховка; линия «сейчас»
+                    for a_, b_, k_ in plan:
+                        xa, xb = X(max(a_, now)), X(min(b_, t1))
+                        if xb > xa:
+                            q.fillRect(QRectF(xa, T, xb - xa, ch), QBrush(QColor(RED.red(), RED.green(), RED.blue(), 110 if k_ == "off" else 55),
+                                                                          Qt.BDiagPattern))
+                    q.setPen(QPen(DIM, 1, Qt.DashLine)); q.drawLine(QPointF(X(now), T), QPointF(X(now), T + ch))
                 for a_, b_, _pa, _pb in bat_spans(hist):  # без сети — красная подложка
                     q.fillRect(QRectF(X(a_), T, max(1.5, X(b_) - X(a_)), ch), QColor(RED.red(), RED.green(), RED.blue(), 45))
                 if len(hist) >= 2:
@@ -7428,7 +7628,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     q.setPen(DIM); q.drawText(QRectF(L, T, cw, ch), Qt.AlignCenter | Qt.TextWordWrap, tr("bw_empty"))
                 q.end()
         chart = Chart(); chart.setMinimumHeight(240); lay.addWidget(chart, 1)
-        leg = QLabel(tr("bw_legend")); leg.setStyleSheet("color:#888;font-size:11px;"); lay.addWidget(leg)
+        leg = QLabel(tr("bw_legend") + ("; " + tr("bw_hatch") if _OUTAGE["spans"] else ""))
+        leg.setStyleSheet("color:#888;font-size:11px;"); lay.addWidget(leg)
         cuts = QLabel(); cuts.setTextFormat(Qt.RichText); lay.addWidget(cuts)  # последние периоды без сети списком
         row = QHBoxLayout(); grp = QButtonGroup(dlg)
         for hrs, key in ((24, "bw_24h"), (24 * 7, "bw_7d")):
@@ -7466,9 +7667,16 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 t0_ = time.strftime("%H:%M" if same else "%d.%m %H:%M", time.localtime(a_))
                 rows_.append(f"<tr><td style='color:{RED.name()}'>⚡</td><td>{t0_}–{time.strftime('%H:%M', time.localtime(b_))}</td>"
                              f"<td style='padding-left:14px'>{hm(b_ - a_)}</td><td style='padding-left:14px;color:#888'>{pa}% → {pb}%</td></tr>")
+            plan_ = [(a_, b_, k_) for a_, b_, k_ in _OUTAGE["spans"] if b_ > time.time()]
+            if plan_:  # по графіку впереди (сегодня/завтра)
+                rows_.insert(0, f"<tr><td></td><td colspan='3' style='color:#888;padding-top:4px'>{tr('og_plan')}: " + ", ".join(
+                    time.strftime("%H:%M", time.localtime(a_)) + "–" + time.strftime("%H:%M", time.localtime(b_)) + ("?" if k_ == "maybe" else "")
+                    for a_, b_, k_ in plan_[:5]) + "</td></tr>")
             cuts.setText(f"<table cellspacing='0' cellpadding='2'>{''.join(rows_)}</table>" if rows_ else "")
         refresh()
         tm = QTimer(dlg); tm.timeout.connect(refresh); tm.start(30000)
+        if not _OUTAGE["spans"] and PLUGINS:
+            QTimer.singleShot(3000, refresh)  # графік мог ещё не скачаться
         dlg.exec()
 
     def mouse_window():
@@ -7493,7 +7701,9 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             if st.get("battery") is not None or st.get("charging"):
                 b = st.get("battery")
                 col = "#3fb950" if (b or 100) > 40 else "#d29922" if (b or 100) > 15 else "#f85149"
-                bl = QLabel(("🔌 " if st.get("charging") else "🔋 ") + (f"{b}%" if b is not None else tr("Charging")))
+                est_ = mouse_estimate() if not st.get("charging") else None
+                bl = QLabel(("🔌 " if st.get("charging") else "🔋 ") + (f"{b}%" if b is not None else tr("Charging"))
+                            + (" · " + tr("mouse_days", n=max(1, round(est_))) if est_ else ""))
                 bl.setStyleSheet(f"color:{col};font-weight:600;"); head.addWidget(bl)
             lay.addLayout(head)
 
@@ -7636,6 +7846,39 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             view.log.insert(0, time.strftime("%H:%M:%S  ") + a)
             view.refresh_events()
             notify(a, cat)
+        if prev and load_config().get("saver_on_battery") and str((s.get("power") or {}).get("pct") or "").isdigit():
+            was_ac, ac_ = (prev.get("power") or {}).get("ac"), (s.get("power") or {}).get("ac")
+            if was_ac and not ac_:  # пропала сеть — энергосбережение, запомнить прежний профиль
+                cur_ = power_profile()
+                if cur_ and cur_ != "power-saver":
+                    state["saver_prev"] = cur_
+                    power_profile("power-saver"); view.profile = "power-saver"
+                    view.log.insert(0, time.strftime("%H:%M:%S  ") + tr("saver_on"))
+            elif not was_ac and ac_ and state.get("saver_prev"):  # вернулась — прежний профиль
+                power_profile(state.pop("saver_prev")); view.profile = power_profile()
+                view.log.insert(0, time.strftime("%H:%M:%S  ") + tr("saver_off"))
+        acts_ = load_config().get("on_plug") or {}
+        if prev and acts_:  # своя команда при подключении устройства (Настройки → Устройства)
+            for k_ in set((s.get("devs") or {})) - set((prev.get("devs") or {})):
+                if acts_.get(k_):
+                    log_event(f"on_plug {k_}: {acts_[k_]}")
+                    try:
+                        subprocess.Popen(acts_[k_], shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=not IS_WIN)
+                    except OSError:
+                        pass
+        thr_ = int(load_config().get("sleep_at") or 0)
+        pw2_ = s.get("power") or {}
+        if thr_ and not pw2_.get("ac") and str(pw2_.get("pct") or "").isdigit() and int(pw2_["pct"]) <= thr_:
+            if not state.get("sleep_warned"):  # предупредить и через минуту усыпить, если сеть так и не появилась
+                state["sleep_warned"] = time.time()
+                notify(tr("al_sleep", p=pw2_["pct"]), "battery")
+            elif time.time() - state["sleep_warned"] > 60 and not state.get("slept"):
+                state["slept"] = True
+                log_event(f"suspend at {pw2_['pct']}% on battery")
+                cmd_ = ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"] if IS_WIN else ["systemctl", "suspend"]
+                subprocess.Popen(cmd_, stderr=subprocess.DEVNULL)
+        elif pw2_.get("ac"):
+            state.pop("sleep_warned", None); state.pop("slept", None)
         if view.cal:
             cal_step(s)
         else:
@@ -7661,6 +7904,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 tip_.append(("🔌 " if pw_.get("ac") else "🔋 ") + f"{pw_['pct']}%" + (f" · {pw_['watts']} {tr('W')}" if pw_.get("watts") else ""))
             tip_ += [f"{ {'mouse': '🖱', 'keyboard': '⌨', 'gamepad': '🎮'}.get(p_['kind'], '•') } {p_['name'].split(' · ')[0]} · {p_['bat']}%"
                      for p_ in s.get("periph", []) if p_.get("bat") is not None]  # заряд периферии — видно, не открывая окно
+            og_ = s.get("outage")
+            if og_ and og_[0] - time.time() < 20 * 3600:
+                tip_.append("⚡ " + (tr("og_now", e=time.strftime("%H:%M", time.localtime(og_[1]))) if og_[0] <= time.time() else
+                                    tr("og_next", a=time.strftime("%H:%M", time.localtime(og_[0])), b=time.strftime("%H:%M", time.localtime(og_[1])))))
             tray.setToolTip("\n".join(tip_))
             ncfg = load_config()
             if ncfg.get("notifications", True) and ncfg.get("notify", {}).get("plug", True):
@@ -7906,6 +8153,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
     if not IS_WIN:
         threading.Thread(target=sw_listen, args=(refresh_ev.set,), daemon=True, name="dockwatch-mouse").start()
 
+
     def hw_watch():
         """Сторож подключений: раз в 0.5 с сравнивает дешёвую подпись железа и будит опрос при изменении."""
         last = None
@@ -7996,7 +8244,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
     elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
-        QTimer.singleShot(400, lambda: (view.grab().save(os.environ["DOCKWATCH_SCREENSHOT"]), app.quit()))
+        QTimer.singleShot(int(os.environ.get("DOCKWATCH_SHOT_DELAY", "400")), lambda: (view.grab().save(os.environ["DOCKWATCH_SCREENSHOT"]), app.quit()))
         view.show()
     sys.exit(app.exec())
 

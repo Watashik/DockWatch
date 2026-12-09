@@ -18,6 +18,10 @@
 - **Peripherals** section with battery bars (SinoWealth mice, Bluetooth, Logitech / gamepads / Wacom from the kernel).
 - Click the F1 / F4 / backlight keys in the header to mute sound / microphone or change the keyboard backlight.
 - Quiet hours for notifications.
+- Optional: switch to the power-saver profile on battery and back on AC.
+- Command on plug-in per device (Settings → Devices).
+- Click the headphones under Peripherals to choose the sound output.
+- Optional: put the laptop to sleep at a chosen charge on battery (warning first, sleep a minute later).
 - **Command palette** (`Ctrl+K`): every menu item, submenus included, in one searchable list.
 - Device history: the Connected window lists devices seen before, when last and how many times.
 - Shortcuts `Ctrl+B` (battery) and `Ctrl+M` (mouse); `dockwatch mouse --dpi/--stage/--poll/--colors/--restore`.
@@ -31,6 +35,8 @@
   computed per face.
 
 **Fixed**
+- `pactl subscribe` outlived DockWatch when it was killed or crashed; dozens piled up and the sound server started refusing
+  every program ("too many client connections"). It now exits together with DockWatch.
 - Long labels under ports (e.g. USB-C PD details) no longer run into the neighbouring port.
 
 ## 0.7.0

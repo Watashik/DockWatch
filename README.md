@@ -131,6 +131,12 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 - **Device history**: the Connected window (`Ctrl+D`) also lists devices seen before — when last and how many times
   (`~/.local/share/dockwatch/devices.json`); search works on both.
 - **Header keys work**: click F1 / F4 to mute sound / microphone, the backlight key to cycle keyboard backlight levels.
+- **Power saver on battery** (Settings, optional): when AC is lost the power profile switches to power-saver and goes back
+  when AC returns.
+- **Sleep at low battery** (Settings → *Notifications*, off by default): on battery at the chosen charge — a warning, then
+  sleep a minute later.
+- **Command on plug-in** (Settings → *Devices*, third column): a shell command run every time that device appears — e.g.
+  `dockwatch mouse --dpi 800,1600` for a mouse, a backup script for a drive.
 - **Quiet hours** (Settings → *Notifications*): no pop-ups and no plug sound in a chosen time range; events are still logged.
 
 ## Views

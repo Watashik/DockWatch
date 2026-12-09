@@ -386,3 +386,24 @@ class BatteryFull(unittest.TestCase):
         out = dw.alerts(mk("Full", 100, 2), mk("Charging", 99, 1), {}, {"alerts": True})
         self.assertEqual([c for c, _ in out], ["battery"])
         self.assertEqual(dw.alerts(mk("Full", 100, 3), mk("Full", 100, 2), {}, {"alerts": True}), [])
+
+
+class OutageSchedule(unittest.TestCase):
+    def test_next(self):
+        dw._OUTAGE["spans"] = [(100, 200, "off"), (300, 400, "off")]
+        try:
+            self.assertEqual(dw.outage_next(150)[0], 100)
+            self.assertEqual(dw.outage_next(250)[0], 300)
+            self.assertIsNone(dw.outage_next(500))
+        finally:
+            dw._OUTAGE["spans"] = []
+
+
+class MouseEstimate(unittest.TestCase):
+    def test_days(self):
+        d = 86400
+        rows = [(0, 100, True), (100, 100, False), (100 + d, 90, False), (100 + 2 * d, 80, False)]  # −10 %/сутки
+        self.assertAlmostEqual(dw.mouse_estimate(rows), 8.0, delta=0.1)
+        self.assertIsNone(dw.mouse_estimate(rows[:2]))
+        self.assertIsNone(dw.mouse_estimate([(0, 50, False), (3600, 49, False)]))  # мало данных
+        self.assertIsNone(dw.mouse_estimate(rows + [(200 + 2 * d, 81, True)]))     # поставили заряжаться
