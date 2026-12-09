@@ -33,7 +33,7 @@ jobs:
       - run: git config --global --add safe.directory "$PWD" && sh packaging/fedora/build-rpm.sh > build.log 2>&1
       - if: failure()
         run: tail -n 25 build.log | sed 's/^/::warning::/'
-      - run: for f in ~/rpmbuild/RPMS/noarch/dockwatch-*.rpm; do cp "$f" "./$(basename "$f" .noarch.rpm).opensuse.noarch.rpm"; done; ls *.rpm
+      - run: for f in "$(rpm --eval %_rpmdir)"/noarch/dockwatch-*.rpm; do cp "$f" "./$(basename "$f" .noarch.rpm).opensuse.noarch.rpm"; done; ls *.rpm
       - uses: actions/upload-artifact@v4
         with: {name: suse, path: "dockwatch-*.opensuse.noarch.rpm"}
   arch:

@@ -27,6 +27,8 @@ export PYTHONHOME="$HERE/opt/python3.12"
 exec "$HERE/usr/bin/python3.12" -s "$HERE/opt/dockwatch/dockwatch.py" "$@"
 RUN
 chmod +x "$R/AppRun"
+rm -rf "$R"/usr/share/tcltk "$R"/opt/python3.12/lib/python3.12/tkinter "$R"/opt/python3.12/lib/python3.12/test  # не нужны — меньше файл
+chmod -R a+rX "$R"  # распакованное лежит с правами 0700 — у других пользователей AppImage не запустился бы
 curl -fsSL -o "$W/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
 chmod +x "$W/appimagetool"
 ARCH=x86_64 "$W/appimagetool" --appimage-extract-and-run "$R" DockWatch-x86_64.AppImage >/dev/null 2>&1 || \
