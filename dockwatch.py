@@ -2395,6 +2395,39 @@ def sw_encode(b, polling=None, stages=None, active=None, colors=None):
     return nb
 
 
+def sw_listen(on_change):
+    """Мышь сама сообщает о смене ступени DPI (входной отчёт 7) — сразу обновить состояние, не дожидаясь минутного опроса.
+    Только чтение; если узла нет или нет доступа — тихо ждём и пробуем снова."""
+    import select
+    while True:
+        dev = sw_hidraw()
+        if not dev:
+            time.sleep(10); continue
+        try:
+            fd = os.open(dev[0], os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            time.sleep(30); continue
+        try:
+            while True:
+                r, _, _ = select.select([fd], [], [], 5)
+                if not r:
+                    if not os.path.exists(dev[0]):
+                        break
+                    continue
+                data = os.read(fd, 64)
+                if not data:
+                    break
+                if data[0] == 7:  # смена DPI кнопкой на мыши
+                    with _TTL_LOCK:
+                        _TTL.pop("sw_mouse", None)
+                    on_change()
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+        time.sleep(2)
+
+
 def sw_frame(blk):
     """520-байтная запись отчёта 8, как у родной программы: блок, байт [3] = длина − 8, нули."""
     fr = bytearray(520)
@@ -7843,6 +7876,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             period = 1.0 if state.get("visible", True) else float(load_config().get("idle_poll", 3))
             refresh_ev.wait(max(0.2, period - (time.monotonic() - t0)))
     threading.Thread(target=snap_worker, daemon=True, name="dockwatch-snapshot").start()
+    if not IS_WIN:
+        threading.Thread(target=sw_listen, args=(refresh_ev.set,), daemon=True, name="dockwatch-mouse").start()
 
     def hw_watch():
         """Сторож подключений: раз в 0.5 с сравнивает дешёвую подпись железа и будит опрос при изменении."""
