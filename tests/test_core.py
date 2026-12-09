@@ -282,6 +282,7 @@ class Detect(unittest.TestCase):
         (("ThinkPad T14 Gen 1", "20S0000SUS"), "lenovo-thinkpad-t14-gen1-gen2"),
         (("ThinkPad T14 Gen 2i", "20W0000SUS"), "lenovo-thinkpad-t14-gen1-gen2"),
         (("ThinkPad L14 Gen 2", "20X1000SUS"), "lenovo-thinkpad-l14-gen2"),
+        (("ThinkPad X280", "20KF001JUS"), "lenovo-thinkpad-x280"),
         (("", "OMEN by HP Gaming Laptop 16-wf1xxx"), "hp-omen-16-wf1"),
         (("", "HP Pavilion Laptop 15-eh3xxx"), "hp-pavilion-15-eg-eh"),
         (("", "HP Pavilion Laptop 15-eg3xxx"), "hp-pavilion-15-eg-eh"),
