@@ -515,7 +515,7 @@ TR = {
     "showcase": {"uk": "Вітрина", "ru": "Витрина", "en": "Showcase"},
     "show_hint": {"uk": "Вітрина · S — зберегти картинку · Esc — вийти", "ru": "Витрина · S — сохранить картинку · Esc — выйти",
                   "en": "Showcase · S — save picture · Esc — exit"},
-    "saved_pic": {"uk": "Картинку збережено: {x}", "ru": "Картинка сохранена: {x}", "en": "Picture saved: {x}"},
+    "saved_pic": {"uk": "Картинку збережено (і скопійовано): {x}", "ru": "Картинка сохранена (и скопирована): {x}", "en": "Picture saved (and copied): {x}"},
     "v3_help": {"uk": "Тягніть мишею — обертати|Колесо — наблизити|Shift + колесо — кришка|X — рентген · 1/2/3 — вигляди",
                 "ru": "Тяните мышкой — вращать|Колесо — приблизить|Shift + колесо — крышка|X — рентген · 1/2/3 — виды",
                 "en": "Drag — rotate|Wheel — zoom|Shift + wheel — lid|X — x-ray · 1/2/3 — views"},
@@ -4074,7 +4074,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         def save_picture(self):
             d_ = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True).stdout.strip() or os.path.expanduser("~")
             f_ = os.path.join(d_, time.strftime("dockwatch-%Y%m%d-%H%M%S.png"))
-            self.grab().save(f_)
+            pm_ = self.grab(); pm_.save(f_)
+            try:
+                QApplication.clipboard().setPixmap(pm_)  # и в буфер обмена — сразу вставить в чат
+            except Exception:  # noqa: BLE001 — без буфера (нет сессии) картинка всё равно сохранена
+                pass
             self.log.insert(0, time.strftime("%H:%M:%S  ") + tr("saved_pic", x=f_)); self.refresh_events()
             notify(tr("saved_pic", x=f_))
 
