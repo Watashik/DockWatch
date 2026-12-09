@@ -5319,6 +5319,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             fm_ = QFontMetricsF(font(11))
             ext = 0.95 * FIT["sc"] * R
             cols_ = {"l": [], "r": []}
+            self.label3d = []  # подписи, по которым можно кликнуть (мышь → её настройки)
             for p3, txt, col in labels:
                 sp_ = proj(p3)[0]
                 cols_["l" if sp_.x() < FIT["cx"] else "r"].append((sp_, txt, col))
@@ -5342,6 +5343,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     q.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 170), 1)); q.setBrush(QColor(10, 10, 12, 215))
                     q.drawRoundedRect(r_, 11, 11)
                     q.setFont(font(11)); q.setPen(QColor(238, 238, 242)); q.drawText(r_, Qt.AlignCenter, txt)
+                    if txt.startswith("🖱 ") and self.s.get("sw_mouse"):
+                        self.label3d.append((r_, "mouse"))
             q.restore()
             for c, pid in self.port3d:  # для «куда вставили?» и подсказок
                 self.rects[pid] = QRectF(c.x() - 12, c.y() - 12, 24, 24)
@@ -6374,6 +6377,9 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 return
             if self.view3d and e.button() == Qt.LeftButton and getattr(self, "xraybtn", None) is not None and self.xraybtn.contains(pos):
                 self.xray = not self.xray; self.update()
+                return
+            if self.view3d and e.button() == Qt.LeftButton and any(r_.contains(pos) for r_, _a in getattr(self, "label3d", [])):
+                mouse_window()  # клик по подписи мыши в 3D
                 return
             if self.view3d and e.button() == Qt.LeftButton:  # 3D: начинаем вращение
                 self.v3["drag"] = (pos, self.v3["yaw"], self.v3["pitch"], time.monotonic())
