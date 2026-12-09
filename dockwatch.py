@@ -336,6 +336,8 @@ TR = {
     "s_on_plug_hint": {"uk": "Виконується щоразу, коли пристрій з'являється (наприклад: dockwatch mouse --dpi 800,1600 або notify-send …)",
                        "ru": "Выполняется каждый раз, когда устройство появляется (например: dockwatch mouse --dpi 800,1600 или notify-send …)",
                        "en": "Runs every time the device appears (e.g. dockwatch mouse --dpi 800,1600 or notify-send …)"},
+    "no_inet": {"uk": "без інтернету", "ru": "без интернета", "en": "no internet"},
+    "inet_portal": {"uk": "потрібен вхід у мережу", "ru": "нужен вход в сеть", "en": "network login needed"},
     "audio_out": {"uk": "Вивід звуку", "ru": "Вывод звука", "en": "Sound output"},
     "menu_btn": {"uk": "Меню (усі дії — також Ctrl+K)", "ru": "Меню (все действия — также Ctrl+K)", "en": "Menu (every action — also Ctrl+K)"},
     "where_port": {"uk": "Показати, де цей роз'єм", "ru": "Показать, где этот разъём", "en": "Show where this port is"},
@@ -1664,7 +1666,11 @@ def net_info():
 
 def _net_info():
     """Wi-Fi (NetworkManager) и Bluetooth-устройства с зарядом — без root."""
-    out = {"wifi": None, "bt": []}
+    out = {"wifi": None, "bt": [], "inet": None}
+    try:  # есть ли интернет (NetworkManager сам проверяет): без света роутер часто тоже молчит
+        out["inet"] = subprocess.run(["nmcli", "networking", "connectivity"], capture_output=True, text=True, timeout=2).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        pass
     try:
         r = subprocess.run(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL", "dev", "wifi"], capture_output=True, text=True, timeout=2).stdout
         for line in r.splitlines():
@@ -6116,6 +6122,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 elif og[0] - now_ < 20 * 3600:
                     og_txt = "⚡ " + tr("og_next", a=hm_(og[0]), b=hm_(og[1])) + (" ?" if og[2] == "maybe" else "")
             line2 = []
+            if n.get("inet") in ("none", "limited", "portal"):  # сеть есть, а интернета нет
+                line2.append("🌐 " + tr("no_inet" if n["inet"] != "portal" else "inet_portal"))
             if n.get("wifi"):
                 line2.append(f"📶 {n['wifi'][0]} {n['wifi'][1]}%")
             for name, bat, *_ in n.get("bt", []):
