@@ -3918,8 +3918,21 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
 
         def show_events(self):
             """Отдельное окно со всеми событиями сессии (новые сверху)."""
-            if self.evwin is None:
-                self.evwin, self.evtext = self.popup(tr("events"))
+            if self.evwin is None:  # события: время отдельно, поиск, полный журнал (history.log) одной кнопкой
+                from PySide6.QtWidgets import QTextBrowser, QLineEdit, QHBoxLayout, QPushButton
+                w = QDialog(self); w.setWindowTitle("DockWatch · " + tr("events")); w.resize(760, 560)
+                lay = QVBoxLayout(w); top_ = QHBoxLayout()
+                self.evfind = QLineEdit(); self.evfind.setPlaceholderText(tr("find")); self.evfind.setClearButtonEnabled(True)
+                top_.addWidget(self.evfind, 1)
+                hb = QPushButton(tr("m_history").rstrip("…")); top_.addWidget(hb)
+                hb.clicked.connect(lambda: (os.makedirs(os.path.dirname(HISTORY), exist_ok=True), open(HISTORY, "a").close(), open_path(HISTORY)))
+                lay.addLayout(top_)
+                t = QTextBrowser()
+                t.setStyleSheet(f"QTextBrowser {{ background:{BGC.name()}; color:{TXT.name()}; border:1px solid {EDGE.name()};"
+                                f" border-radius:8px; padding:6px; font-size:14px; }}")
+                lay.addWidget(t)
+                self.evwin, self.evtext, self.evhtml = w, t, ""
+                self.evfind.textChanged.connect(lambda _: self.refresh_events())
             self.evwin.show(); self.evwin.raise_(); self.evwin.activateWindow()
             self.log_seen = len(self.log)
             self.refresh_events()
@@ -3978,7 +3991,19 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
 
         def refresh_events(self):
             if self.evwin is not None and self.evwin.isVisible():
-                self.evtext.setPlainText("\n".join(self.log) or tr("quiet"))
+                import html as html_
+                needle = self.evfind.text().strip().lower() if getattr(self, "evfind", None) else ""
+                rows = [ln for ln in self.log if needle in ln.lower()]
+                e = html_.escape
+                out = []
+                for ln in rows:
+                    tm, _, txt = ln.partition("  ")
+                    out.append(f"<tr><td width='70' style='color:{DIM.name()};font-family:monospace'>{e(tm)}</td>"
+                               f"<td style='color:{TXT.name()}'>{e(txt)}</td></tr>")
+                doc = (f"<table cellspacing='0' cellpadding='4' width='100%'>{''.join(out)}</table>" if out
+                       else f"<p style='color:{DIM.name()}'>{e(tr('quiet'))}</p>")
+                if doc != self.evhtml:
+                    self.evhtml = doc; self.evtext.setHtml(doc)
                 self.log_seen = len(self.log)
 
         def plug(self, q, c, kz, dt, kind, angle=0.0, edge=None):
