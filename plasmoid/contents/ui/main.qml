@@ -116,6 +116,10 @@ PlasmoidItem {
                     const f = ((root.st.sensors || {}).fans || [])[0]
                     let parts = Object.keys(t).map(k => k + " " + Math.round(t[k]) + "°")
                     if (f) parts.push("🌀 " + f)
+                    // заряд беспроводной периферии (мышь, клавиатура, геймпад)
+                    const ic = {mouse: "🖱", keyboard: "⌨", gamepad: "🎮", headset: "🎧"}
+                    for (const p of (root.st.periph || []))
+                        if (p.bat !== null && p.bat !== undefined) parts.push((ic[p.kind] || "•") + " " + p.bat + "%")
                     return parts.join("  ·  ")
                 }
             }

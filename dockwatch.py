@@ -3072,7 +3072,7 @@ def state_json(s, events=None):
                       for p in s["ports"].values()],
             "loose": s["loose"], "loose_stats": s["loose_stats"], "media": s["media"], "sensors": s["sensors"],
             "power": s["power"], "battery": s.get("battery"), "net": s.get("net"), "os": s["os"],
-            "events": events or [], "dock_hidden": s.get("dock_hidden"),
+            "events": events or [], "dock_hidden": s.get("dock_hidden"), "periph": s.get("periph", []),
             "tr": {k: tr(k) for k in ("docked", "undocked", "connected", "events", "nothing", "quiet", "free", "mic", "cam", "spk",
                                       "muted", "on", "cam_free", "cam_none", "kbd", "kbd_off", "rpm", "dock_hidden")}}
 
