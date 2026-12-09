@@ -315,6 +315,12 @@ TR = {
                   "en": "1 / 2 / 3 — normal, top, 3D view\nX — x-ray (3D) · Esc — back\nCtrl+K — every action, searchable\n"
                         "Ctrl+, — settings · Ctrl+D — devices · Ctrl+E — events\nCtrl+B — battery · Ctrl+M — mouse\n"
                         "Ctrl+S — save picture · F5 — refresh now\n3D: drag — rotate, wheel — zoom, Shift+wheel — lid"},
+    "m_export": {"uk": "Зберегти налаштування у файл…", "ru": "Сохранить настройки в файл…", "en": "Save settings to a file…"},
+    "m_import": {"uk": "Відновити налаштування з файлу…", "ru": "Восстановить настройки из файла…", "en": "Restore settings from a file…"},
+    "exported": {"uk": "Налаштування збережено: {x}", "ru": "Настройки сохранены: {x}", "en": "Settings saved: {x}"},
+    "import_ask": {"uk": "Замінити поточні налаштування тими, що у файлі? DockWatch перезапуститься.",
+                   "ru": "Заменить текущие настройки теми, что в файле? DockWatch перезапустится.",
+                   "en": "Replace the current settings with the ones in the file? DockWatch will restart."},
     "m_whatsnew": {"uk": "Що нового…", "ru": "Что нового…", "en": "What's new…"},
     "wn_none": {"uk": "Список змін не знайдено.", "ru": "Список изменений не найден.", "en": "No changelog found."},
     "palette_hint": {"uk": "Що зробити? (усі пункти меню)", "ru": "Что сделать? (все пункты меню)", "en": "What to do? (every menu item)"},
@@ -7511,6 +7517,42 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         else:
             QMessageBox.information(view, "DockWatch", tr("base_found", x=lap.get("name", "")))
 
+    def settings_export():
+        """Все настройки одним файлом: config.json, свои профили, копия настроек мыши, история заряда и устройств."""
+        from PySide6.QtWidgets import QFileDialog
+        import zipfile
+        f_, _ = QFileDialog.getSaveFileName(view, tr("m_export"), os.path.expanduser(time.strftime("~/dockwatch-settings-%Y%m%d.zip")), "ZIP (*.zip)")
+        if not f_:
+            return
+        with zipfile.ZipFile(f_, "w", zipfile.ZIP_DEFLATED) as z:
+            for root_, base_ in ((CONFIG_DIR, "config"), (os.path.dirname(HISTORY), "data")):
+                for dp, _dn, fn in os.walk(root_):
+                    if "community" in dp.split(os.sep) or "__pycache__" in dp:
+                        continue  # базу профилей можно скачать заново
+                    for n_ in fn:
+                        if not n_.endswith((".tmp", ".pyc")):
+                            full = os.path.join(dp, n_)
+                            z.write(full, os.path.join(base_, os.path.relpath(full, root_)))
+        notify(tr("exported", x=f_))
+
+    def settings_import():
+        from PySide6.QtWidgets import QFileDialog
+        import zipfile
+        f_, _ = QFileDialog.getOpenFileName(view, tr("m_import"), os.path.expanduser("~"), "ZIP (*.zip)")
+        if not f_ or QMessageBox.question(view, "DockWatch", tr("import_ask")) != QMessageBox.Yes:
+            return
+        with zipfile.ZipFile(f_) as z:
+            for n_ in z.namelist():
+                base_, _, rel = n_.partition("/")
+                root_ = {"config": CONFIG_DIR, "data": os.path.dirname(HISTORY)}.get(base_)
+                if not root_ or not rel or ".." in rel.split("/"):
+                    continue  # только свои папки, без выхода наружу
+                dst = os.path.join(root_, *rel.split("/"))
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with z.open(n_) as src, open(dst, "wb") as out_:
+                    out_.write(src.read())
+        os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), *sys.argv[1:]])  # перезапуск с новыми настройками
+
     def whats_new():
         """Что нового: раздел CHANGELOG.md (неопубликованное и текущая версия) — из меню и сам после обновления."""
         from PySide6.QtWidgets import QTextBrowser, QPushButton
@@ -8000,6 +8042,9 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         tools.addAction(tr("m_tui"), lambda: run_in_terminal("tui"))
         tools.addAction(tr("m_update"), check_updates_ui)
         tools.addAction(tr("m_whatsnew"), whats_new)
+        tools.addSeparator()
+        tools.addAction(tr("m_export"), settings_export)
+        tools.addAction(tr("m_import"), settings_import)
         look = menu.addMenu(tr("m_look"))  # что показывать: потребление, док, точка на крышке
         for key, opt in (("m_stats", "show_stats"), ("m_hidedock", "hide_dock")):
             a = look.addAction(tr(key))

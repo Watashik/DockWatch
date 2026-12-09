@@ -18,6 +18,7 @@
 - **Peripherals** section with battery bars (SinoWealth mice, Bluetooth, Logitech / gamepads / Wacom from the kernel).
 - Click the F1 / F4 / backlight keys in the header to mute sound / microphone or change the keyboard backlight.
 - Quiet hours for notifications.
+- Save / restore all settings as one zip (Tools menu).
 - "No internet" in the header and notifications when the internet drops / comes back.
 - Optional: switch to the power-saver profile on battery and back on AC.
 - Command on plug-in per device (Settings → Devices).
