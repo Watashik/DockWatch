@@ -145,6 +145,11 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 | `dockwatch report` | collect everything needed for a new laptop profile into `~/dockwatch-report-<model>.tar.gz` (no serial numbers, user or host names) — also in the menu |
 | `dockwatch make-profile` | print a profile of this laptop (auto layout) as JSON |
 | `dockwatch json` | machine-readable state for scripts and widgets |
+| `dockwatch mouse` | SinoWealth mouse state; with `--dpi`, `--stage`, `--poll`, `--colors`, `--restore` — change its settings |
+
+Mouse settings, battery history and the connected devices with history:
+
+<p><img src="docs/win-mouse.png" width="32%"> <img src="docs/win-battery.png" width="40%"> <img src="docs/win-devices.png" width="26%"></p>
 
 ## Install
 ```sh
