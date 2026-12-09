@@ -1,0 +1,150 @@
+{
+  "id": "lenovo-ideapad-slim-5-14-gen9",
+  "name": "Lenovo IdeaPad Slim 5 14 Gen 9",
+  "match": {
+    "dmi": [
+      "Slim 5 14IMH9",
+      "Slim 5 14AHP9",
+      "Slim 5 14APH9"
+    ]
+  },
+  "theme": "lenovo",
+  "brand": "Lenovo",
+  "footer": "IdeaPad Slim 5 14",
+  "note": "Layout from reviews (LaptopMedia, Notebookcheck) and sibling models (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://laptopmedia.com/review/lenovo-ideapad-slim-5-gen-9-14-amd-review-long-battery-life-quiet-performance/",
+    "https://www.notebookcheck.net/Lenovo-IdeaPad-Slim-5-14-laptop-review-A-successful-allrounder-with-an-OLED-display.813094.0.html"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.55,
+      "height": 62,
+      "title": {
+        "uk": "IdeaPad Slim 5 14 · лівий бік",
+        "ru": "IdeaPad Slim 5 14 · левый бок",
+        "en": "IdeaPad Slim 5 14 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.45,
+      "height": 62,
+      "vents": [
+        0.68,
+        0.96
+      ],
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_usbc1",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.12,
+      "mark": "⇆⚡",
+      "label": "USB-C ⚡",
+      "role": "power"
+    },
+    {
+      "id": "l_usbc2",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.28,
+      "mark": "⇆",
+      "label": "USB-C"
+    },
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.48,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.72,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_sd",
+      "kind": "sdslot",
+      "g": "right",
+      "x": 0.14,
+      "mark": "microSD",
+      "label": "@card",
+      "role": "card"
+    },
+    {
+      "id": "r_usb1",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.32,
+      "mark": "SS⚡",
+      "label": "USB ⚡"
+    },
+    {
+      "id": "r_usb2",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.5,
+      "mark": "SS",
+      "label": "USB 2"
+    }
+  ],
+  "top": {
+    "size": [
+      312,
+      221
+    ],
+    "color": "#4a4f57",
+    "body": {
+      "h": [
+        12.6,
+        11.8
+      ],
+      "lid": 4.3,
+      "r": 7
+    },
+    "lid": {
+      "logo": "IdeaPad",
+      "pos": [
+        0.16,
+        0.86
+      ],
+      "size": 26,
+      "italic": false,
+      "color": "#8a8f96",
+      "texture": "brushed",
+      "extra": [
+        {
+          "text": "Lenovo",
+          "pos": [
+            0.85,
+            0.12
+          ],
+          "size": 18,
+          "color": "#7c8188",
+          "alpha": 150
+        }
+      ]
+    }
+  }
+}
