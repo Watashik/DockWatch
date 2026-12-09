@@ -40,6 +40,18 @@ jobs:
           timeout 300 python dockwatch.py gui 2>&1 | sed 's/^bench/bench-pc/' | tee -a bench.txt  # 3D корпуса ПК
           grep -q "bench-pc 3d" bench.txt || { echo "::error title=bench::desktop 3D view did not render"; exit 1; }
           echo "::notice title=bench::$(grep bench bench.txt | tr '\n' ' ')"
+      - name: Windows open and save (offscreen)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          DOCKWATCH_DEMO_MOUSE: "1"
+        run: |
+          echo '{"laptop_choice": "lenovo-thinkpad-l14-gen1", "setup_done": true}' > ~/.config/dockwatch/config.json
+          for d in settings mouse battery devices wizard; do
+            DOCKWATCH_DIALOG=$d DOCKWATCH_SCREENSHOT=dlg-$d.png timeout 60 python dockwatch.py gui 2>&1 | tee dlg-$d.txt
+            if grep -q Traceback dlg-$d.txt || [ ! -s dlg-$d.png ]; then echo "::error title=dialog::$d window failed"; exit 1; fi
+          done
+          DOCKWATCH_DIALOG=settings DOCKWATCH_DIALOG_ACCEPT=1 DOCKWATCH_SCREENSHOT=dlg-save.png timeout 60 python dockwatch.py gui
+          python -c "import json,os; c=json.load(open(os.path.expanduser('~/.config/dockwatch/config.json'))); assert 'quiet' in c and 'styled_windows' in c, c"
   windows:
     runs-on: windows-latest
     steps:

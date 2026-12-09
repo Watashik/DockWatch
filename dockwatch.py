@@ -7727,7 +7727,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         def shot_dialog():  # снимок окна-диалога (для README и проверки вёрстки): DOCKWATCH_DIALOG=mouse|settings|wizard
             w_ = QApplication.activeModalWidget() or (view.devwin if os.environ["DOCKWATCH_DIALOG"] == "devices" else None)
             if w_:
-                w_.grab().save(os.environ["DOCKWATCH_SCREENSHOT"]); w_.reject()
+                w_.grab().save(os.environ["DOCKWATCH_SCREENSHOT"])
+                (w_.accept if os.environ.get("DOCKWATCH_DIALOG_ACCEPT") else w_.reject)()  # ACCEPT=1 — проверка сохранения (CI)
             app.quit()
         if os.environ.get("DOCKWATCH_DEMO_MOUSE"):  # картинка для README без настоящей мыши
             globals()["sw_mouse_status"] = lambda raw=False: {"kind": "receiver", "firmware": "2610", "linked": True, "battery": 64,
