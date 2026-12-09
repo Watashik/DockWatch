@@ -302,6 +302,7 @@ TR = {
     "mouse_ro": {"uk": "Поки лише перегляд. Зміна DPI, частоти й підсвітки — після перевірки протоколу на цій моделі.",
                  "ru": "Пока только просмотр. Изменение DPI, частоты и подсветки — после проверки протокола на этой модели.",
                  "en": "View only for now. Changing DPI, polling and lighting comes after the protocol is verified on this model."},
+    "find": {"uk": "Пошук…", "ru": "Поиск…", "en": "Search…"},
     "s_quiet": {"uk": "Тихі години", "ru": "Тихие часы", "en": "Quiet hours"},
     "periph": {"uk": "Периферія", "ru": "Периферия", "en": "Peripherals"},
     "m_tools": {"uk": "Інструменти", "ru": "Инструменты", "en": "Tools"},
@@ -3936,22 +3937,44 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             return w, t
 
         def show_devices(self):
-            if self.devwin is None:
-                self.devwin, self.devtext = self.popup(tr("connected"))
+            if self.devwin is None:  # список подключённого: карточки по портам и поиск
+                from PySide6.QtWidgets import QTextBrowser, QLineEdit
+                w = QDialog(self); w.setWindowTitle("DockWatch · " + tr("connected")); w.resize(760, 600)
+                lay = QVBoxLayout(w)
+                self.devfind = QLineEdit(); self.devfind.setPlaceholderText(tr("find")); self.devfind.setClearButtonEnabled(True)
+                lay.addWidget(self.devfind)
+                t = QTextBrowser(); t.setOpenLinks(False)
+                t.setStyleSheet(f"QTextBrowser {{ background:{BGC.name()}; color:{TXT.name()}; border:1px solid {EDGE.name()};"
+                                f" border-radius:8px; padding:6px; font-size:14px; }}")
+                lay.addWidget(t)
+                self.devwin, self.devtext, self.devhtml = w, t, ""
+                self.devfind.textChanged.connect(lambda _: self.refresh_devices())
             self.devwin.show(); self.devwin.raise_(); self.devwin.activateWindow()
             self.refresh_devices()  # после show: обновляется только видимое окно
 
         def refresh_devices(self):
             if self.devwin is None or not self.devwin.isVisible():
                 return
-            lines = []
-            for pt in self.s["ports"].values():
-                for it, st in zip(pt["items"], pt["stats"]):
-                    lines.append(f"●  {pt['label']}    {it}" + (f"\n        {st}" if st else ""))
-            lines += [f"?  {it}" + (f"\n        {st}" if st else "") for it, st in zip(self.s["loose"], self.s["loose_stats"])]
-            text = "\n".join(lines) or tr("nothing")
-            if text != self.devtext.toPlainText():
-                self.devtext.setPlainText(text)
+            import html as html_
+            needle = self.devfind.text().strip().lower() if getattr(self, "devfind", None) else ""
+            rows = [(pt["label"], it, st, accent(pt["kind"]).name()) for pt in self.s["ports"].values()
+                    for it, st in zip(pt["items"], pt["stats"])]
+            rows += [("?", it, st, "#c9a227") for it, st in zip(self.s["loose"], self.s["loose_stats"])]
+            if needle:
+                rows = [r_ for r_ in rows if needle in (r_[0] + " " + r_[1] + " " + r_[2]).lower()]
+            e = html_.escape
+            parts = []
+            for lab, it, st, col in rows:
+                parts.append(f"<table width='100%' cellspacing='0' cellpadding='6' style='margin-bottom:6px;"
+                             f"background:{BODY_HI.name()};border-radius:8px'><tr>"
+                             f"<td width='110' style='color:{col};font-weight:600'>● {e(lab)}</td>"
+                             f"<td><span style='color:{TXT.name()}'>{e(it)}</span>"
+                             + (f"<br><span style='color:{STATC.name()};font-size:12px'>{e(st)}</span>" if st else "") + "</td></tr></table>")
+            doc = "".join(parts) or f"<p style='color:{DIM.name()}'>{e(tr('nothing'))}</p>"
+            if doc != self.devhtml:
+                self.devhtml = doc
+                sb = self.devtext.verticalScrollBar().value()
+                self.devtext.setHtml(doc); self.devtext.verticalScrollBar().setValue(sb)
 
         def refresh_events(self):
             if self.evwin is not None and self.evwin.isVisible():
@@ -7635,7 +7658,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         QTimer.singleShot(1500, bench)
     elif os.environ.get("DOCKWATCH_SCREENSHOT") and os.environ.get("DOCKWATCH_DIALOG"):
         def shot_dialog():  # снимок окна-диалога (для README и проверки вёрстки): DOCKWATCH_DIALOG=mouse|settings|wizard
-            w_ = QApplication.activeModalWidget()
+            w_ = QApplication.activeModalWidget() or (view.devwin if os.environ["DOCKWATCH_DIALOG"] == "devices" else None)
             if w_:
                 w_.grab().save(os.environ["DOCKWATCH_SCREENSHOT"]); w_.reject()
             app.quit()
@@ -7645,7 +7668,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                                                               "active": 1, "dpi": 1600, "polling": 1000,
                                                               "colors": ["#00ff00", "#0000ff", "#ff0000", "#ffff00"]}
         QTimer.singleShot(int(os.environ.get("DOCKWATCH_DIALOG_DELAY", "1500")), shot_dialog)
-        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
+        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window, "devices": view.show_devices}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
     elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
