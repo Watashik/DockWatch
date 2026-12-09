@@ -216,6 +216,42 @@ class SinoWealthMouse(unittest.TestCase):
         self.assertEqual(d["polling"], 1000)
         self.assertEqual(dw.sw_decode(b"\x05\x21" + bytes(60)), {})  # не тот отчёт
 
+    def block(self):
+        head = bytes.fromhex("08 21 00 00 00 00 00 00 64 11 04 37 00 04 00 09 00 0e 00 17 00 27 00 4f 00 9f 00")
+        b = bytearray(head + bytes(dw.SW_CFG_LEN - len(head)))
+        b[0x2D:0x30] = bytes.fromhex("00ff00")
+        b[dw.SW_CFG_LEN - 2] = 0xA5
+        return bytes(b) + bytes(520 - dw.SW_CFG_LEN)
+
+    def test_encode_changes_only_named_bytes(self):
+        b = self.block()
+        nb = dw.sw_encode(b, polling=500)
+        self.assertEqual([i for i in range(dw.SW_CFG_LEN) if nb[i] != b[i]], [0x0A])
+        d = dw.sw_decode(bytes(dw.sw_encode(b, stages=[400, 800, 3200], active=2, colors=["#ff0000", "00ff00", "#0000FF"])))
+        self.assertEqual(d["dpi_stages"], [400, 800, 3200])
+        self.assertEqual(d["dpi"], 3200)
+        self.assertEqual(d["colors"], ["#ff0000", "#00ff00", "#0000ff"])
+        self.assertEqual(dw.sw_encode(b), bytearray(b[:dw.SW_CFG_LEN]))  # без изменений — тот же блок
+
+    def test_encode_rejects_bad_values(self):
+        b = self.block()
+        for kw in ({"polling": 333}, {"stages": [150]}, {"stages": [30000]}, {"stages": []}, {"stages": [800] * 9},
+                   {"active": 7}, {"colors": ["red"]}):
+            with self.assertRaises(ValueError, msg=kw):
+                dw.sw_encode(b, **kw)
+        with self.assertRaises(ValueError):
+            dw.sw_encode(bytes(520))  # не блок настроек — не пишем
+
+    def test_shrinking_stages_keeps_active_valid(self):
+        d = dw.sw_decode(bytes(dw.sw_encode(self.block(), stages=[800, 1600])))  # была активна 3-я из 7
+        self.assertEqual(d["dpi"], 800)
+
+    def test_frame(self):
+        fr = dw.sw_frame(self.block())
+        self.assertEqual(len(fr), 520)
+        self.assertEqual(fr[3], dw.SW_CFG_LEN - 8)
+        self.assertEqual(fr[dw.SW_CFG_LEN - 2], 0xA5)
+
     def test_text(self):
         self.assertIn("32%", dw.sw_mouse_text({"battery": 32, "charging": False, "dpi": 1500, "polling": 1000, "linked": True}))
         self.assertEqual(dw.sw_mouse_text({"error": "permission"}), "")

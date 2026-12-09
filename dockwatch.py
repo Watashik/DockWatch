@@ -302,6 +302,24 @@ TR = {
     "mouse_ro": {"uk": "Поки лише перегляд. Зміна DPI, частоти й підсвітки — після перевірки протоколу на цій моделі.",
                  "ru": "Пока только просмотр. Изменение DPI, частоты и подсветки — после проверки протокола на этой модели.",
                  "en": "View only for now. Changing DPI, polling and lighting comes after the protocol is verified on this model."},
+    "mouse_stages": {"uk": "Ступені DPI", "ru": "Ступени DPI", "en": "DPI stages"},
+    "mouse_stage_tip": {"uk": "Кнопка DPI на миші перемикає ці ступені по колу. Кружечок — поточна ступінь, квадрат — колір індикатора.",
+                        "ru": "Кнопка DPI на мыши переключает эти ступени по кругу. Кружок — текущая ступень, квадрат — цвет индикатора.",
+                        "en": "The mouse's DPI button cycles through these stages. The dot marks the current stage, the square is its indicator colour."},
+    "mouse_add": {"uk": "+ ступінь", "ru": "+ ступень", "en": "+ stage"},
+    "mouse_apply": {"uk": "Записати в мишу", "ru": "Записать в мышь", "en": "Write to mouse"},
+    "mouse_restore": {"uk": "Повернути як було", "ru": "Вернуть как было", "en": "Restore original"},
+    "mouse_restore_tip": {"uk": "Налаштування, які були в миші до першої зміни з DockWatch", "ru": "Настройки, которые были в мыши до первого изменения из DockWatch",
+                          "en": "The settings the mouse had before DockWatch first changed them"},
+    "mouse_saved": {"uk": "Збережено в миші ✓ (працює й без DockWatch, на будь-якому комп'ютері)",
+                    "ru": "Сохранено в мыши ✓ (работает и без DockWatch, на любом компьютере)",
+                    "en": "Saved in the mouse ✓ (works without DockWatch, on any computer)"},
+    "mouse_err": {"uk": "Не вдалося записати: {e}", "ru": "Не удалось записать: {e}", "en": "Could not write: {e}"},
+    "mouse_err_off": {"uk": "миша спить — поворушіть нею і спробуйте ще раз", "ru": "мышь спит — пошевелите ею и попробуйте снова",
+                      "en": "the mouse is asleep — move it and try again"},
+    "mouse_err_verify": {"uk": "миша прийняла не все — перевірте значення", "ru": "мышь приняла не всё — проверьте значения",
+                         "en": "the mouse did not take everything — check the values"},
+    "mouse_bat_lvl": {"uk": "{p}% · вистачить приблизно на {h} год", "ru": "{p}% · хватит примерно на {h} ч", "en": "{p}% · about {h} h left"},
     "n_usb_power": {"uk": "USB-хаб без живлення перевантажений", "ru": "USB-хаб без питания перегружен", "en": "Unpowered USB hub overloaded"},
     "al_hub": {"uk": "🔋 {x}: пристрої просять {n} мА, а порт дає лише {c} мА — можуть відпадати; потрібен хаб із блоком живлення",
                "ru": "🔋 {x}: устройства просят {n} мА, а порт даёт только {c} мА — могут отваливаться; нужен хаб с блоком питания",
@@ -309,6 +327,7 @@ TR = {
     "n_dock": {"uk": "Док без живлення", "ru": "Док без питания", "en": "Dock without power"},
     "n_forgot": {"uk": "«Не забудьте флешку»", "ru": "«Не забудьте флешку»", "en": "“Don't forget your drive”"},
     "n_calibration": {"uk": "Калібрування завершено", "ru": "Калибровка завершена", "en": "Calibration finished"},
+    "s_styled": {"uk": "Вікна й меню в кольорах теми", "ru": "Окна и меню в цветах темы", "en": "Windows and menus in the theme colours"},
     "s_follow": {"uk": "Світла/темна тема разом із системою", "ru": "Светлая/тёмная тема вместе с системой",
                  "en": "Light/dark theme follows the system"},
     "s_plug": {"uk": "Анімація штекера при під'єднанні (тест)", "ru": "Анимация штекера при подключении (тест)",
@@ -574,6 +593,7 @@ def _read_config():
     cfg.setdefault("sound", True)
     cfg.setdefault("alerts", True)
     cfg.setdefault("follow_system", False)
+    cfg.setdefault("styled_windows", True)
     cfg.setdefault("notifications", True)
     cfg.setdefault("notify", {})
     cfg.setdefault("plug_anim", False)
@@ -2023,7 +2043,8 @@ def _cached_gpu():
 
 # ---------------------------------------------------------------- мыши на SinoWealth (HATOR, Redragon, …)
 # Протокол (разобран для Redragon M690 PRO, OpenMouse-Project/mouse-protocol): команда — feature-отчёт 5 `05 <cmd> 00…`,
-# короткий ответ — тот же отчёт 5, блок настроек — отчёт 8 (519 байт). Здесь — только чтение.
+# короткий ответ — тот же отчёт 5, блок настроек — отчёт 8 (519 байт). Запись — тот же блок целиком: прочитать, поменять
+# нужные байты, отправить обратно (байт [3] = длина − 8), прочитать снова и сверить. Проверено на HATOR Pulsar 2 Pro.
 SW_IDS = {("258a", "002f"): "receiver", ("258a", "002e"): "cable"}
 SW_CMD_IDENT, SW_CMD_LINK, SW_CMD_BATTERY, SW_CMD_BANK = 0x01, 0x80, 0x90, 0x21
 
@@ -2091,8 +2112,8 @@ def sw_mouse_status(raw=False):
                 elif r[2] == 0x10:                 # по кабелю: 1 — заряжается, 2 — заряжена
                     st["charging"] = r[3] == 1
                     st["battery"] = 100 if r[3] == 2 else None
-        if kind == "receiver" and st["linked"]:
-            blk = _sw_query(fd, SW_CMD_BANK, 8, 520)
+        if st["linked"] is not False:
+            blk = _sw_query(fd, sw_bank_cmd(kind), 8, 520)
             st.update(sw_decode(blk))
             if raw:
                 st["bank"] = blk.hex(" ")
@@ -2103,19 +2124,154 @@ def sw_mouse_status(raw=False):
     return st
 
 
+SW_CFG_LEN = 154            # значимая часть блока настроек (отчёт 8): заканчивается маркером a5 00
+SW_POLL = {1: 125, 2: 250, 3: 500, 4: 1000}
+SW_MAX_STAGES = 7
+SW_DPI_MAX = 25600          # один байт ступени: (байт+1)×100
+
+
+def sw_bank_cmd(kind):
+    return 0x11 if kind == "cable" else SW_CMD_BANK  # у кабеля и приёмника — свои банки настроек
+
+
 def sw_decode(b):
-    """Блок настроек (отчёт 8): частота опроса, ступени DPI, активная ступень. Проверено на HATOR Pulsar 2 Pro
+    """Блок настроек (отчёт 8): частота опроса, ступени DPI, активная ступень, цвета ступеней. Проверено на HATOR Pulsar 2 Pro
     (ступени 500…16000 = (байт+1)×100) и совпадает с разметкой Redragon M690 PRO."""
-    if len(b) < 0x30 or b[0] != 8 or b[1] != SW_CMD_BANK:
+    if len(b) < 0x30 or b[0] != 8 or b[1] not in (0x11, SW_CMD_BANK):
         return {}
     n, act = b[0x0B] & 0x0F, (b[0x0B] >> 4) - 1
     if not 1 <= n <= 8:
         return {}
     stages = [(int.from_bytes(b[0x0D + 2 * i:0x0F + 2 * i], "little") + 1) * 100 for i in range(n)]
-    out = {"dpi_stages": stages, "polling": {1: 125, 2: 250, 3: 500, 4: 1000}.get(b[0x0A] & 0x0F)}
+    out = {"dpi_stages": stages, "polling": SW_POLL.get(b[0x0A] & 0x0F), "active": act,
+           "colors": ["#%02x%02x%02x" % tuple(b[0x2D + 3 * i:0x30 + 3 * i]) for i in range(n)] if len(b) >= 0x2D + 3 * n else []}
     if 0 <= act < n:
         out["dpi"] = stages[act]
     return out
+
+
+def sw_encode(b, polling=None, stages=None, active=None, colors=None):
+    """Новый блок настроек из прочитанного: меняются только названные поля, остальные байты — как были.
+    Неподходящие значения — ValueError (ничего не пишем)."""
+    if len(b) < SW_CFG_LEN or b[0] != 8 or b[SW_CFG_LEN - 2] != 0xA5:
+        raise ValueError("unknown settings block")
+    nb = bytearray(b[:SW_CFG_LEN])
+    if polling is not None:
+        code = {v: k for k, v in SW_POLL.items()}.get(int(polling))
+        if code is None:
+            raise ValueError(f"polling {polling}")
+        nb[0x0A] = (nb[0x0A] & 0xF0) | code
+    n = nb[0x0B] & 0x0F
+    if stages is not None:
+        if not 1 <= len(stages) <= SW_MAX_STAGES:
+            raise ValueError("stages count")
+        for i, v in enumerate(stages):
+            v = int(v)
+            if not 100 <= v <= SW_DPI_MAX or v % 100:
+                raise ValueError(f"dpi {v}")
+            nb[0x0D + 2 * i] = v // 100 - 1           # второй байт ступени не трогаем
+        n = len(stages)
+        nb[0x0B] = (nb[0x0B] & 0xF0) | n
+        if (nb[0x0B] >> 4) > n:                        # активная ступень за пределами — первая
+            nb[0x0B] = 0x10 | n
+    if active is not None:
+        if not 0 <= int(active) < n:
+            raise ValueError(f"active {active}")
+        nb[0x0B] = ((int(active) + 1) << 4) | n
+    if colors is not None:
+        for i, c in enumerate(colors[:n]):
+            m = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(c))
+            if not m:
+                raise ValueError(f"color {c}")
+            nb[0x2D + 3 * i:0x30 + 3 * i] = bytes.fromhex(m.group(1))
+    return nb
+
+
+def sw_frame(blk):
+    """520-байтная запись отчёта 8, как у родной программы: блок, байт [3] = длина − 8, нули."""
+    fr = bytearray(520)
+    fr[:SW_CFG_LEN] = blk[:SW_CFG_LEN]
+    fr[3] = SW_CFG_LEN - 8
+    return fr
+
+
+class _SwLinux:
+    def __init__(self, path, kind):
+        self.fd, self.kind = os.open(path, os.O_RDWR), kind
+
+    def cmd(self, c):
+        return _sw_query(self.fd, c)
+
+    def bank(self):
+        return _sw_query(self.fd, sw_bank_cmd(self.kind), 8, 520)
+
+    def write_bank(self, blk):
+        import fcntl
+        fcntl.ioctl(self.fd, _ioc_rw(0x06, 520), sw_frame(blk))  # HIDIOCSFEATURE
+        time.sleep(0.3)                                          # прошивка сохраняет во флеш
+
+    def close(self):
+        os.close(self.fd)
+
+
+def sw_open():
+    dev = sw_hidraw()
+    return _SwLinux(*dev) if dev else None
+
+
+SW_BACKUP = os.path.join(CONFIG_DIR, "mouse-backup.bin")
+_SW_LOCK = threading.Lock()
+
+
+def sw_apply(restore=False, **changes):
+    """Записать настройки мыши. Перед первой записью сохраняется исходный блок (mouse-backup.bin) — «Вернуть как было».
+    → (новое состояние | None, ошибка: "" | "none" | "off" | "permission" | "format" | "verify" | текст)."""
+    with _SW_LOCK:
+        try:
+            s = sw_open()
+        except PermissionError:
+            return None, "permission"
+        except OSError as e:
+            return None, str(e)
+        if not s:
+            return None, "none"
+        try:
+            if s.kind == "receiver":
+                r = s.cmd(SW_CMD_LINK)
+                if r[1] != SW_CMD_LINK or r[2] != 1:
+                    return None, "off"   # запись в спящую мышь приёмник потом откатывает
+            b0 = s.bank()
+            if b0[1] != sw_bank_cmd(s.kind) or b0[SW_CFG_LEN - 2] != 0xA5:
+                return None, "format"
+            if not os.path.exists(SW_BACKUP):
+                os.makedirs(CONFIG_DIR, exist_ok=True)
+                with open(SW_BACKUP, "wb") as f:
+                    f.write(bytes(b0[:SW_CFG_LEN]))
+            if restore:
+                with open(SW_BACKUP, "rb") as f:
+                    nb = bytearray(f.read()[:SW_CFG_LEN])
+                if len(nb) != SW_CFG_LEN or nb[SW_CFG_LEN - 2] != 0xA5:
+                    return None, "format"
+                nb[1] = b0[1]
+            else:
+                try:
+                    nb = sw_encode(b0, **changes)
+                except ValueError as e:
+                    return None, str(e)
+            if bytes(nb) != bytes(b0[:SW_CFG_LEN]):
+                s.write_bank(nb)
+                b0 = s.bank()
+                if bytes(b0[:SW_CFG_LEN]) != bytes(nb):
+                    return sw_decode(b0), "verify"
+            with _TTL_LOCK:
+                _TTL.pop("sw_mouse", None)
+            return sw_decode(b0), ""
+        except PermissionError:
+            return None, "permission"
+        except OSError as e:
+            return None, str(e)
+        finally:
+            s.close()
 
 
 def sw_mouse_text(st):
@@ -3210,6 +3366,90 @@ def qt_app(mode):
         return next((p.get("theme") for p in (chosen or l, d) if p and p.get("theme") in THEMES), brand_of()[1] if brand_of()[1] in THEMES else "generic")
 
     apply_theme(resolve_theme())
+    _QSS = {"key": None}
+
+    def style_windows():
+        """Окна (настройки, мышь, мастер), меню и подсказки — в цветах темы: тёмные со скруглениями и акцентом фирмы.
+        Только для обычных виджетов Qt; само окно DockWatch рисуется отдельно. Выключается в настройках («Окна в цвет темы»)."""
+        app_ = QApplication.instance()
+        if not app_:
+            return
+        on = load_config().get("styled_windows", True)
+        key = (THEME["name"], on)
+        if _QSS["key"] == key:
+            return
+        _QSS["key"] = key
+        if not on:
+            app_.setStyleSheet(""); return
+        light = BGC.lightness() > 128
+        bg, panel = BGC.name(), (BODY_HI if not light else QColor("#ffffff")).name()
+        field = (QColor(BGC).lighter(140) if not light else QColor("#ffffff")).name()
+        line = (QColor(BGC).lighter(320) if not light else QColor("#d0d0d5")).name()
+        txt, dim, acc = TXT.name(), DIM.name(), RED.name()
+        icons = os.path.join(os.path.expanduser("~/.cache/dockwatch"), "qss")  # стрелки и галочка — маленькие SVG
+        os.makedirs(icons, exist_ok=True)
+        svgs = {"down": f'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="{dim}" stroke-width="1.6"/></svg>',
+                "up": f'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="{dim}" stroke-width="1.6"/></svg>',
+                "check": '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><path d="M2 6.5l2.6 2.6L10 3.5" fill="none" stroke="white" stroke-width="2"/></svg>'}
+        ic = {}
+        for k_, v_ in svgs.items():
+            ic[k_] = os.path.join(icons, f"{k_}-{dim[1:]}.svg").replace("\\", "/")
+            if not os.path.exists(ic[k_]):
+                with open(ic[k_], "w") as f_:
+                    f_.write(v_)
+        hov = (QColor(BGC).lighter(175) if not light else QColor("#ececf0")).name()
+        app_.setStyleSheet(f"""
+QDialog, QMessageBox, QInputDialog {{ background:{bg}; color:{txt}; }}
+QDialog QLabel, QMessageBox QLabel {{ color:{txt}; background:transparent; }}
+QDialog QWidget {{ color:{txt}; }}
+QTabWidget::pane {{ border:1px solid {line}; border-radius:8px; top:-1px; background:{panel}; }}
+QTabBar::tab {{ background:transparent; color:{dim}; padding:6px 14px; border:none; border-bottom:2px solid transparent; }}
+QTabBar::tab:selected {{ color:{txt}; border-bottom:2px solid {acc}; }}
+QTabBar::tab:hover {{ color:{txt}; }}
+QPushButton {{ background:{field}; color:{txt}; border:1px solid {line}; border-radius:6px; padding:5px 14px; }}
+QPushButton:hover {{ background:{hov}; border-color:{acc}; }}
+QPushButton:pressed, QPushButton:checked {{ background:{acc}; color:white; border-color:{acc}; }}
+QPushButton:default {{ border-color:{acc}; }}
+QPushButton:disabled {{ color:{dim}; border-color:{line}; }}
+QPushButton:flat {{ background:transparent; border:none; color:{acc}; }}
+QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit, QPlainTextEdit, QTextEdit {{
+    background:{field}; color:{txt}; border:1px solid {line}; border-radius:6px; padding:4px 8px; selection-background-color:{acc}; }}
+QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus {{ border-color:{acc}; }}
+QComboBox::drop-down {{ border:none; width:22px; }}
+QComboBox::down-arrow {{ image:url({ic["down"]}); width:10px; height:6px; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image:url({ic["up"]}); width:9px; height:5px; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image:url({ic["down"]}); width:9px; height:5px; }}
+QComboBox QAbstractItemView {{ background:{panel}; color:{txt}; border:1px solid {line}; selection-background-color:{acc}; outline:0; }}
+QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{ border:none; width:16px; }}
+QCheckBox, QRadioButton {{ color:{txt}; spacing:8px; background:transparent; }}
+QCheckBox::indicator {{ width:16px; height:16px; border:1px solid {line}; border-radius:4px; background:{field}; }}
+QCheckBox::indicator:checked {{ background:{acc}; border-color:{acc}; image:url({ic["check"]}); }}
+QRadioButton::indicator {{ width:14px; height:14px; border:1px solid {line}; border-radius:7px; background:{field}; }}
+QRadioButton::indicator:checked {{ background:{acc}; border:3px solid {field}; outline:1px solid {acc}; }}
+QTableWidget, QTreeWidget, QListWidget {{ background:{field}; color:{txt}; border:1px solid {line}; border-radius:6px;
+    gridline-color:{line}; selection-background-color:{acc}; alternate-background-color:{panel}; }}
+QHeaderView::section {{ background:{panel}; color:{dim}; border:none; border-bottom:1px solid {line}; padding:4px 6px; }}
+QScrollBar:vertical {{ background:transparent; width:10px; margin:2px; }}
+QScrollBar::handle:vertical {{ background:{line}; border-radius:4px; min-height:24px; }}
+QScrollBar::handle:vertical:hover {{ background:{acc}; }}
+QScrollBar:horizontal {{ background:transparent; height:10px; margin:2px; }}
+QScrollBar::handle:horizontal {{ background:{line}; border-radius:4px; min-width:24px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width:0; height:0; }}
+QMenu {{ background:{panel}; color:{txt}; border:1px solid {line}; border-radius:8px; padding:5px; }}
+QMenu::item {{ padding:6px 22px 6px 14px; border-radius:5px; background:transparent; }}
+QMenu::item:selected {{ background:{acc}; color:white; }}
+QMenu::item:disabled {{ color:{dim}; }}
+QMenu::separator {{ height:1px; background:{line}; margin:5px 8px; }}
+QMenu::indicator {{ width:14px; height:14px; }}
+QToolTip {{ background:{panel}; color:{txt}; border:1px solid {line}; border-radius:6px; padding:5px 8px; }}
+QGroupBox {{ border:1px solid {line}; border-radius:8px; margin-top:14px; padding-top:8px; color:{txt}; }}
+QGroupBox::title {{ subcontrol-origin:margin; left:10px; padding:0 4px; color:{dim}; }}
+QSlider::groove:horizontal {{ height:4px; background:{line}; border-radius:2px; }}
+QSlider::handle:horizontal {{ background:{acc}; width:14px; margin:-6px 0; border-radius:7px; }}
+QSlider::sub-page:horizontal {{ background:{acc}; border-radius:2px; }}
+QProgressBar {{ background:{field}; border:1px solid {line}; border-radius:5px; text-align:center; color:{txt}; }}
+QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
+""")
     UI_FONT = "Liberation Sans"
     BASE_W = 1100.0  # logical width: bigger windows scale everything up
 
@@ -5939,6 +6179,7 @@ def qt_app(mode):
         return QIcon(pm)
 
     app = QApplication.instance() or QApplication(sys.argv)
+    style_windows()
     app.setQuitOnLastWindowClosed(not tray_mode)
     app.setApplicationName("dockwatch")
     app.setDesktopFileName("dockwatch")
@@ -6022,7 +6263,7 @@ def qt_app(mode):
         checks = {}
         cfg.setdefault("periph3d", True)
         opts = [("show_stats", "m_stats"), ("hide_dock", "m_hidedock"), ("sound", "s_sound"), ("animations", "s_anim"), ("periph3d", "s_periph3d"),
-                ("follow_system", "s_follow"), ("plug_anim", "s_plug")]
+                ("follow_system", "s_follow"), ("styled_windows", "s_styled"), ("plug_anim", "s_plug")]
         if lid_dot_writable():
             opts += [("lid_blink", "m_lid"), ("lid_on", "m_lid_on")]
         for opt, key in opts:
@@ -6091,7 +6332,7 @@ def qt_app(mode):
         autostart(auto.isChecked())
         if cfg.get("lid_on") and lid_dot_writable():
             lid_dot(True)
-        apply_theme(resolve_theme(cfg))
+        apply_theme(resolve_theme(cfg)); style_windows()
         view.bg = None
         apply(lang=lang.currentData())
 
@@ -6230,7 +6471,7 @@ def qt_app(mode):
         if not ok:
             return
         autostart(auto.isChecked())
-        apply_theme(resolve_theme(cfg)); view.bg = None
+        apply_theme(resolve_theme(cfg)); style_windows(); view.bg = None
         apply(lang=lang.currentData())
         if cal.isChecked():
             QTimer.singleShot(300, cal_start)
@@ -6542,11 +6783,12 @@ def qt_app(mode):
             QMessageBox.information(view, "DockWatch", tr("base_found", x=lap.get("name", "")))
 
     def mouse_window():
-        """Окно мыши SinoWealth: заряд, прошивка, ступени DPI (активная выделена), частота опроса. Пока только просмотр."""
-        from PySide6.QtWidgets import QHBoxLayout
+        """Окно мыши SinoWealth: заряд и прошивка; частота опроса, ступени DPI с цветами индикатора и текущая ступень —
+        меняются и записываются прямо в мышь (сохраняются в ней самой). «Вернуть как было» — исходные настройки."""
+        from PySide6.QtWidgets import QHBoxLayout, QPushButton, QRadioButton, QButtonGroup, QColorDialog, QFrame
         st = sw_mouse_status()
-        dlg = QDialog(view); dlg.setWindowTitle("dockwatch — " + tr("m_mouse").rstrip("…"))
-        lay = QVBoxLayout(dlg)
+        dlg = QDialog(view); dlg.setWindowTitle("dockwatch — " + tr("m_mouse").rstrip("…")); dlg.setMinimumWidth(460)
+        lay = QVBoxLayout(dlg); lay.setSpacing(10)
         if not st:
             lay.addWidget(QLabel(tr("mouse_none")))
         elif st.get("error") == "permission":
@@ -6554,23 +6796,129 @@ def qt_app(mode):
         elif st.get("linked") is False:
             lay.addWidget(QLabel(tr("mouse_off")))
         else:
-            form = QFormLayout()
-            bat = (f"{st['battery']}%" if st.get("battery") is not None else "—") + (" · " + tr("Charging") if st.get("charging") else "")
-            form.addRow(tr("mouse_bat"), QLabel(bat))
-            form.addRow(tr("mouse_fw"), QLabel(st.get("firmware") or "—"))
-            if st.get("polling"):
-                form.addRow(tr("mouse_poll"), QLabel(f"{st['polling']} {tr('hz')}"))
-            if st.get("dpi_stages"):
-                row = QHBoxLayout()
-                for v in st["dpi_stages"]:
-                    lab = QLabel(str(v)); lab.setAlignment(Qt.AlignCenter); lab.setMinimumWidth(52)
-                    on = v == st.get("dpi")
-                    lab.setStyleSheet("border-radius:6px;padding:4px 6px;" + ("background:#d71921;color:white;font-weight:bold;" if on
-                                                                               else "border:1px solid #555;"))
-                    row.addWidget(lab)
-                w_ = QWidget(); w_.setLayout(row); form.addRow("DPI", w_)
-            lay.addLayout(form)
-            note = QLabel(tr("mouse_ro")); note.setWordWrap(True); note.setStyleSheet("color:#888;"); lay.addWidget(note)
+            acc = RED.name() if RED is not None else "#d71921"
+            head = QHBoxLayout()
+            title = QLabel("🖱 " + (st.get("name") or "SinoWealth") + (f"  <span style='color:#888'>fw {st['firmware']}</span>" if st.get("firmware") else ""))
+            title.setTextFormat(Qt.RichText); title.setStyleSheet("font-size:15px;font-weight:600;"); head.addWidget(title); head.addStretch(1)
+            if st.get("battery") is not None or st.get("charging"):
+                b = st.get("battery")
+                col = "#3fb950" if (b or 100) > 40 else "#d29922" if (b or 100) > 15 else "#f85149"
+                bl = QLabel(("🔌 " if st.get("charging") else "🔋 ") + (f"{b}%" if b is not None else tr("Charging")))
+                bl.setStyleSheet(f"color:{col};font-weight:600;"); head.addWidget(bl)
+            lay.addLayout(head)
+
+            def sep():
+                f_ = QFrame(); f_.setFrameShape(QFrame.HLine); f_.setStyleSheet("color:#3333"); return f_
+            lay.addWidget(sep())
+            # частота опроса — сегменты
+            prow = QHBoxLayout(); prow.addWidget(QLabel(tr("mouse_poll"))); prow.addStretch(1)
+            pgroup = QButtonGroup(dlg); pgroup.setExclusive(True)
+            seg_css = ("QPushButton{padding:5px 12px;border:1px solid #555;border-radius:0;}"
+                       f"QPushButton:checked{{background:{acc};color:white;border-color:{acc};font-weight:600;}}")
+            for i, hz in enumerate((125, 250, 500, 1000)):
+                b_ = QPushButton(f"{hz}"); b_.setCheckable(True); b_.setChecked(hz == st.get("polling"))
+                b_.setStyleSheet(seg_css + ("QPushButton{border-top-left-radius:6px;border-bottom-left-radius:6px;}" if i == 0 else
+                                             "QPushButton{border-top-right-radius:6px;border-bottom-right-radius:6px;}" if i == 3 else ""))
+                b_.setProperty("hz", hz); pgroup.addButton(b_); prow.addWidget(b_)
+            prow.addWidget(QLabel(tr("hz"))); lay.addLayout(prow)
+            lay.addWidget(sep())
+            # ступени DPI
+            lay.addWidget(QLabel(f"<b>{tr('mouse_stages')}</b>"))
+            tip = QLabel(tr("mouse_stage_tip")); tip.setWordWrap(True); tip.setStyleSheet("color:#888;font-size:11px;"); lay.addWidget(tip)
+            grid = QVBoxLayout(); grid.setSpacing(4); lay.addLayout(grid)
+            agroup = QButtonGroup(dlg); agroup.setExclusive(True)
+            rows = []
+
+            def add_row(dpi, color, active=False):
+                if len(rows) >= SW_MAX_STAGES:
+                    return
+                w_ = QWidget(); h_ = QHBoxLayout(w_); h_.setContentsMargins(0, 0, 0, 0)
+                rb = QRadioButton(); rb.setChecked(active); agroup.addButton(rb); h_.addWidget(rb)
+                num = QLabel(f"{len(rows) + 1}"); num.setMinimumWidth(14); num.setStyleSheet("color:#888;"); h_.addWidget(num)
+                sp = QSpinBox(); sp.setRange(100, SW_DPI_MAX); sp.setSingleStep(100); sp.setValue(dpi); sp.setSuffix(" DPI")
+                sp.setMinimumWidth(130); sp.setKeyboardTracking(False); h_.addWidget(sp)
+                cb = QPushButton(); cb.setFixedSize(28, 22); cb.setProperty("c", color)
+
+                def paint(c_=None, cb=cb):
+                    cb.setStyleSheet(f"background:{cb.property('c')};border:1px solid #777;border-radius:5px;")
+                paint()
+
+                def pick_color(_=False, cb=cb):
+                    c_ = QColorDialog.getColor(QColor(cb.property("c")), dlg)
+                    if c_.isValid():
+                        cb.setProperty("c", c_.name()); paint(cb=cb)
+                cb.clicked.connect(pick_color); h_.addWidget(cb)
+                bar = QLabel(); bar.setFixedHeight(6); h_.addWidget(bar, 1)
+
+                def upd_bar(v=None, bar=bar, sp=sp):
+                    frac = min(1.0, sp.value() / 26000)
+                    bar.setStyleSheet(f"background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {acc},stop:{frac:.3f} {acc},"
+                                      f"stop:{min(1.0, frac + 0.001):.3f} #3a3a40,stop:1 #3a3a40);border-radius:3px;")
+                sp.valueChanged.connect(upd_bar); upd_bar()
+                rm = QPushButton("✕"); rm.setFixedWidth(26); rm.setFlat(True); h_.addWidget(rm)
+                row = {"w": w_, "rb": rb, "sp": sp, "cb": cb, "num": num}
+
+                def remove(_=False, row=row):
+                    if len(rows) <= 1:
+                        return
+                    rows.remove(row); agroup.removeButton(row["rb"]); row["w"].deleteLater()
+                    for i_, r_ in enumerate(rows):
+                        r_["num"].setText(str(i_ + 1))
+                    if not any(r_["rb"].isChecked() for r_ in rows):
+                        rows[0]["rb"].setChecked(True)
+                    add_b.setEnabled(True)
+                rm.clicked.connect(remove)
+                rows.append(row); grid.addWidget(w_)
+            cols = st.get("colors") or []
+            for i, v in enumerate(st.get("dpi_stages") or []):
+                add_row(v, cols[i] if i < len(cols) else "#ffffff", i == st.get("active"))
+            add_b = QPushButton(tr("mouse_add")); add_b.setFlat(True)
+
+            def add_clicked():
+                last = rows[-1]["sp"].value() if rows else 800
+                add_row(min(SW_DPI_MAX, last * 2 // 100 * 100), "#ffffff")
+                add_b.setEnabled(len(rows) < SW_MAX_STAGES)
+            add_b.clicked.connect(add_clicked); add_b.setEnabled(len(rows) < SW_MAX_STAGES)
+            lay.addWidget(add_b, 0, Qt.AlignLeft)
+            lay.addWidget(sep())
+            status = QLabel(" "); status.setWordWrap(True); lay.addWidget(status)
+            brow = QHBoxLayout()
+            restore_b = QPushButton(tr("mouse_restore")); restore_b.setToolTip(tr("mouse_restore_tip"))
+            restore_b.setEnabled(os.path.exists(SW_BACKUP)); brow.addWidget(restore_b); brow.addStretch(1)
+            apply_b = QPushButton(tr("mouse_apply")); apply_b.setDefault(True)
+            apply_b.setStyleSheet(f"QPushButton{{background:{acc};color:white;padding:6px 16px;border-radius:6px;font-weight:600;}}")
+            brow.addWidget(apply_b); lay.addLayout(brow)
+
+            def show_result(newst, err):
+                if err:
+                    e_ = {"off": tr("mouse_err_off"), "verify": tr("mouse_err_verify"), "permission": tr("mouse_perm"),
+                          "none": tr("mouse_none")}.get(err, err)
+                    status.setStyleSheet("color:#f85149;"); status.setText(tr("mouse_err", e=e_))
+                else:
+                    status.setStyleSheet("color:#3fb950;"); status.setText(tr("mouse_saved"))
+                    log_event("mouse settings written")
+                restore_b.setEnabled(os.path.exists(SW_BACKUP))
+                if newst and newst.get("dpi_stages"):
+                    while rows:
+                        r_ = rows.pop(); agroup.removeButton(r_["rb"]); r_["w"].deleteLater()
+                    for i, v in enumerate(newst["dpi_stages"]):
+                        add_row(v, (newst.get("colors") or ["#ffffff"] * 8)[i], i == newst.get("active"))
+                    for b_ in pgroup.buttons():
+                        b_.setChecked(b_.property("hz") == newst.get("polling"))
+                    add_b.setEnabled(len(rows) < SW_MAX_STAGES)
+                refresh_ev.set()
+
+            def apply():
+                hz = next((b_.property("hz") for b_ in pgroup.buttons() if b_.isChecked()), None)
+                act = next((i for i, r_ in enumerate(rows) if r_["rb"].isChecked()), 0)
+                status.setStyleSheet("color:#888;"); status.setText("…"); QApplication.processEvents()
+                show_result(*sw_apply(polling=hz, stages=[r_["sp"].value() for r_ in rows], active=act,
+                                      colors=[r_["cb"].property("c") for r_ in rows]))
+
+            def restore():
+                status.setStyleSheet("color:#888;"); status.setText("…"); QApplication.processEvents()
+                show_result(*sw_apply(restore=True))
+            apply_b.clicked.connect(apply); restore_b.clicked.connect(restore)
         bb = QDialogButtonBox(QDialogButtonBox.Close); bb.rejected.connect(dlg.reject); bb.accepted.connect(dlg.accept); lay.addWidget(bb)
         dlg.exec()
 
@@ -6781,7 +7129,7 @@ def qt_app(mode):
         if load_config().get("follow_system"):
             t = resolve_theme()
             if t != THEME["name"]:
-                apply_theme(t); view.bg = None; view.update()
+                apply_theme(t); style_windows(); view.bg = None; view.update()
     theme_sync()
     try:
         app.styleHints().colorSchemeChanged.connect(theme_sync)
@@ -6917,6 +7265,14 @@ def qt_app(mode):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
         QTimer.singleShot(1500, bench)
+    elif os.environ.get("DOCKWATCH_SCREENSHOT") and os.environ.get("DOCKWATCH_DIALOG"):
+        def shot_dialog():  # снимок окна-диалога (для README и проверки вёрстки): DOCKWATCH_DIALOG=mouse|settings|wizard
+            w_ = QApplication.activeModalWidget()
+            if w_:
+                w_.grab().save(os.environ["DOCKWATCH_SCREENSHOT"]); w_.reject()
+            app.quit()
+        QTimer.singleShot(int(os.environ.get("DOCKWATCH_DIALOG_DELAY", "1500")), shot_dialog)
+        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
     elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
@@ -7247,8 +7603,8 @@ if IS_WIN:
                         st["battery"], st["charging"] = (r[3] if 0 < r[3] <= 100 else None), False
                     elif r[2] == 0x10:
                         st["charging"], st["battery"] = r[3] == 1, (100 if r[3] == 2 else None)
-            if kind == "receiver" and st["linked"] and h_blk:
-                blk = q(SW_CMD_BANK, 8)
+            if st["linked"] is not False and h_blk:
+                blk = q(sw_bank_cmd(kind), 8)
                 st.update(sw_decode(blk))
                 if raw:
                     st["bank"] = blk.hex(" ")
@@ -7262,6 +7618,50 @@ if IS_WIN:
 
     def sw_mouse_cached():  # noqa: F811
         return ttl_cache("sw_mouse", 60, sw_mouse_status)
+
+    class _SwWin:
+        def __init__(self, dev):
+            self.h_cmd, self.h_blk, self.kind = dev
+
+        def _get(self, h, rid, n):
+            out = (ctypes.c_ubyte * n)(rid)
+            if not ctypes.windll.hid.HidD_GetFeature(ctypes.c_void_p(h), out, n):
+                raise OSError("GetFeature failed")
+            return bytes(out)
+
+        def cmd(self, c, rid=5):
+            req = (ctypes.c_ubyte * 8)(5, c)
+            if not ctypes.windll.hid.HidD_SetFeature(ctypes.c_void_p(self.h_cmd), req, 8):
+                raise OSError("SetFeature failed")
+            time.sleep(0.06)
+            return self._get(self.h_cmd, 5, 8)
+
+        def bank(self):
+            if not self.h_blk:
+                raise OSError("no settings collection")
+            req = (ctypes.c_ubyte * 8)(5, sw_bank_cmd(self.kind))
+            if not ctypes.windll.hid.HidD_SetFeature(ctypes.c_void_p(self.h_cmd), req, 8):
+                raise OSError("SetFeature failed")
+            time.sleep(0.06)
+            return self._get(self.h_blk, 8, 520)
+
+        def write_bank(self, blk):
+            fr = (ctypes.c_ubyte * 520)(*sw_frame(blk))
+            if not ctypes.windll.hid.HidD_SetFeature(ctypes.c_void_p(self.h_blk), fr, 520):
+                raise OSError("SetFeature (settings) failed")
+            time.sleep(0.3)
+
+        def close(self):
+            for h in (self.h_cmd, self.h_blk):
+                if h:
+                    ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(h))
+
+    def sw_open():  # noqa: F811
+        try:
+            dev = _win_sw_open()
+        except (OSError, AttributeError):
+            return None
+        return _SwWin(dev) if dev else None
 
     def hw_signature():  # noqa: F811
         """Windows: список USB (cfgmgr32, мгновенно) + питание от сети — для сторожа подключений."""
