@@ -7314,7 +7314,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 def upd_bar(v=None, bar=bar, sp=sp):
                     frac = min(1.0, sp.value() / 26000)
                     bar.setStyleSheet(f"background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {acc},stop:{frac:.3f} {acc},"
-                                      f"stop:{min(1.0, frac + 0.001):.3f} #3a3a40,stop:1 #3a3a40);border-radius:3px;")
+                                      f"stop:{min(1.0, frac + 0.001):.3f} rgba(128,128,136,90),stop:1 rgba(128,128,136,90));border-radius:3px;")
                 sp.valueChanged.connect(upd_bar); upd_bar()
                 rm = QPushButton("✕"); rm.setFixedSize(26, 24); rm.setFlat(True); rm.setStyleSheet("padding:0;color:#888;")
                 h_.addWidget(rm)
