@@ -3851,7 +3851,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             super().changeEvent(e)
 
         def animating(self):
-            if not load_config().get("animations", True) or self.isMinimized():
+            if not cfg_get("animations", True) or self.isMinimized():
                 return False
             now = time.monotonic()
             # автовращение 3D — только пока окно активно (и 8 с после ухода фокуса): в фоне не жжём процессор
@@ -3863,7 +3863,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
 
         def connector(self, q, kind, c, busy, k=1.0, pid=None):
             fade = 1.0
-            if busy and pid in self.lit and load_config().get("animations", True):
+            if busy and pid in self.lit and cfg_get("animations", True):
                 fade = min(1.0, (time.monotonic() - self.lit[pid]) / 0.6)
             q.save()
             q.translate(c)
