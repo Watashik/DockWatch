@@ -302,6 +302,23 @@ TR = {
     "mouse_ro": {"uk": "Поки лише перегляд. Зміна DPI, частоти й підсвітки — після перевірки протоколу на цій моделі.",
                  "ru": "Пока только просмотр. Изменение DPI, частоты и подсветки — после проверки протокола на этой модели.",
                  "en": "View only for now. Changing DPI, polling and lighting comes after the protocol is verified on this model."},
+    "m_battery": {"uk": "Батарея…", "ru": "Батарея…", "en": "Battery…"},
+    "bw_title": {"uk": "Батарея", "ru": "Батарея", "en": "Battery"},
+    "bw_24h": {"uk": "Доба", "ru": "Сутки", "en": "24 h"},
+    "bw_7d": {"uk": "Тиждень", "ru": "Неделя", "en": "Week"},
+    "bw_now_bat": {"uk": "Від батареї · {w} Вт", "ru": "От батареи · {w} Вт", "en": "On battery · {w} W"},
+    "bw_now_ac": {"uk": "Від мережі · {w} Вт", "ru": "От сети · {w} Вт", "en": "On AC · {w} W"},
+    "bw_left": {"uk": "вистачить ≈ {t}", "ru": "хватит ≈ {t}", "en": "≈ {t} left"},
+    "bw_offline": {"uk": "Без мережі за {p}: {n} раз, разом {t}", "ru": "Без сети за {p}: {n} раз, всего {t}", "en": "Off AC in {p}: {n} times, {t} in total"},
+    "bw_longest": {"uk": "найдовше {t} ({a}% → {b}%)", "ru": "дольше всего {t} ({a}% → {b}%)", "en": "longest {t} ({a}% → {b}%)"},
+    "bw_empty": {"uk": "Історія збирається — DockWatch записує заряд раз на хвилину.",
+                 "ru": "История собирается — DockWatch записывает заряд раз в минуту.",
+                 "en": "Collecting history — DockWatch records the charge once a minute."},
+    "bw_legend": {"uk": "червоним — без мережі (світло вимкнули або від'єднали зарядку)",
+                  "ru": "красным — без сети (выключили свет или отключили зарядку)",
+                  "en": "red — off AC (power cut or charger unplugged)"},
+    "bw_health": {"uk": "Знос {w}% · {c} циклів", "ru": "Износ {w}% · {c} циклов", "en": "Wear {w}% · {c} cycles"},
+    "h_m": {"uk": "{h} год {m} хв", "ru": "{h} ч {m} мин", "en": "{h} h {m} min"},
     "mouse_stages": {"uk": "Ступені DPI", "ru": "Ступени DPI", "en": "DPI stages"},
     "mouse_stage_tip": {"uk": "Кнопка DPI на миші перемикає ці ступені по колу. Кружечок — поточна ступінь, квадрат — колір індикатора.",
                         "ru": "Кнопка DPI на мыши переключает эти ступени по кругу. Кружок — текущая ступень, квадрат — цвет индикатора.",
@@ -1449,7 +1466,9 @@ def power():
             w = int(rd(f"{bat}/power_now")) / 1e6
         elif rd(f"{bat}/current_now") and rd(f"{bat}/voltage_now"):
             w = int(rd(f"{bat}/current_now")) * int(rd(f"{bat}/voltage_now")) / 1e12
-    return {"ac": ac, "status": rd(f"{bat}/status") if bat else "", "watts": round(w, 1), "pct": rd(f"{bat}/capacity") if bat else ""}
+    wh = rd(f"{bat}/energy_now") if bat else ""
+    return {"ac": ac, "status": rd(f"{bat}/status") if bat else "", "watts": round(w, 1), "pct": rd(f"{bat}/capacity") if bat else "",
+            "wh": round(int(wh) / 1e6, 2) if wh.isdigit() else None}
 
 
 def docked_flag():
@@ -1674,6 +1693,86 @@ def log_event(text):
             f.write(time.strftime("%Y-%m-%d %H:%M:%S  ") + text + "\n")
     except OSError:
         pass
+
+
+BAT_LOG = os.path.expanduser("~/.local/share/dockwatch/battery.csv")
+_BATLOG = {"t": 0.0, "key": None, "trimmed": 0.0}
+
+
+def bat_log(pw):
+    """История заряда для окна «Батарея»: раз в минуту (и сразу при смене сеть/батарея) строка «время,%,сеть,Вт».
+    Хранится 14 дней — видно, когда выключали свет и сколько ноутбук продержался."""
+    pct = str(pw.get("pct") or "")
+    if not pct.isdigit():
+        return
+    now = time.time()
+    key = (bool(pw.get("ac")), pw.get("status"))
+    if now - _BATLOG["t"] < 60 and key == _BATLOG["key"]:
+        return
+    _BATLOG["t"], _BATLOG["key"] = now, key
+    try:
+        os.makedirs(os.path.dirname(BAT_LOG), exist_ok=True)
+        if now - _BATLOG["trimmed"] > 86400:  # раз в сутки — выбросить старше 14 дней
+            _BATLOG["trimmed"] = now
+            if os.path.exists(BAT_LOG) and os.path.getsize(BAT_LOG) > 50000:
+                with open(BAT_LOG) as f:
+                    keep = [ln for ln in f if ln.split(",", 1)[0].isdigit() and int(ln.split(",", 1)[0]) > now - 14 * 86400]
+                with open(BAT_LOG + ".tmp", "w") as f:
+                    f.writelines(keep)
+                os.replace(BAT_LOG + ".tmp", BAT_LOG)
+        with open(BAT_LOG, "a") as f:
+            f.write(f"{int(now)},{pct},{int(bool(pw.get('ac')))},{pw.get('watts') or 0}\n")
+    except OSError:
+        pass
+
+
+def bat_history(hours=24):
+    """[(время, %, сеть, Вт)] за последние часы."""
+    since, out = time.time() - hours * 3600, []
+    try:
+        with open(BAT_LOG) as f:
+            for ln in f:
+                a = ln.strip().split(",")
+                if len(a) >= 4 and a[0].isdigit() and int(a[0]) >= since:
+                    try:
+                        out.append((int(a[0]), int(a[1]), a[2] == "1", float(a[3])))
+                    except ValueError:
+                        pass
+    except OSError:
+        pass
+    return out
+
+
+def bat_spans(hist, gap=600):
+    """Периоды без сети (от батареи) по истории: [(начало, конец, % в начале, % в конце)]. Дыра в записях > gap — разрыв
+    (ноутбук спал или был выключен)."""
+    spans, cur = [], None
+    for i, (t, pct, ac, _w) in enumerate(hist):
+        if cur and (t - hist[i - 1][0] > gap):
+            spans.append(tuple(cur)); cur = None
+        if not ac:
+            if cur is None:
+                cur = [t, t, pct, pct]
+            cur[1], cur[3] = t, pct
+        elif cur:
+            spans.append(tuple(cur)); cur = None
+    if cur:
+        spans.append(tuple(cur))
+    return [s_ for s_ in spans if s_[1] - s_[0] >= 120]
+
+
+def bat_estimate(hist, pw):
+    """Сколько ещё продержится (часы) — по средней скорости разряда за последние 20 минут, иначе по ваттам и энергии."""
+    if pw.get("ac") or not hist:
+        return None
+    tail = [h for h in hist if h[0] >= hist[-1][0] - 1200 and not h[2]]
+    if len(tail) >= 2 and tail[-1][1] < tail[0][1]:
+        rate_ = (tail[0][1] - tail[-1][1]) / ((tail[-1][0] - tail[0][0]) / 3600)  # % в час
+        if rate_ > 0:
+            return tail[-1][1] / rate_
+    if pw.get("wh") and pw.get("watts"):
+        return pw["wh"] / pw["watts"]
+    return None
 
 
 AUTOSTART = os.path.expanduser("~/.config/autostart/dockwatch.desktop")
@@ -2349,6 +2448,7 @@ def snapshot(cfg=None):
     flag = docked_flag()
     docked = flag if flag is not None else hubs
     eth, pw = ethernet(cfg), power()
+    bat_log(pw)
     groups, ports = [], {}
     desktop = bool(laptop) and is_desktop(laptop)
     if desktop and not any(g["id"] == "gpu" for g in laptop.get("groups", [])):
@@ -2532,7 +2632,7 @@ def snapshot(cfg=None):
                 p["led_color"] = lc.get("full", "#ffffff") if pct >= lc.get("full_at", 90) else lc.get("low", "#ff3b30")
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
-            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs),
+            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs), "sw_mouse": any((d_["vid"], d_["pid"]) in SW_IDS for d_ in (devs.values() if isinstance(devs, dict) else devs)),
             "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(), "desktop": desktop,
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
@@ -5710,6 +5810,9 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                         st = next((x for x in pt["stats"] if x), "")
                         if st and self.s["show_stats"]:
                             short = st.split(" · ")[-1] if len(st) > 18 else st
+                            fm_ = QFontMetricsF(font(9))
+                            if fm_.horizontalAdvance(short) > 116:  # «USB-C PD ≤ 65 W (20 V × 3.25 A)» — без подробностей в скобках
+                                short = fm_.elidedText(re.sub(r"\s*\(.*?\)", "", short), Qt.ElideRight, 116)
                             q.setFont(font(9)); q.setPen(STATC)
                             q.drawText(QRectF(cx - 60, r.bottom() + 18, 120, 14), Qt.AlignCenter, short)
                         self.rects[pt["id"]] = QRectF(cx - 36 * kz, r.top(), 72 * kz, r.height() + 20)
@@ -6809,6 +6912,108 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         else:
             QMessageBox.information(view, "DockWatch", tr("base_found", x=lap.get("name", "")))
 
+    def battery_window():
+        """Батарея: график заряда за сутки/неделю, периоды без сети (отключения света) красным, сколько ещё продержится."""
+        from PySide6.QtWidgets import QHBoxLayout, QPushButton, QButtonGroup
+        dlg = QDialog(view); dlg.setWindowTitle("dockwatch — " + tr("bw_title")); dlg.resize(720, 430)
+        lay = QVBoxLayout(dlg)
+        head = QLabel(); head.setTextFormat(Qt.RichText); head.setStyleSheet("font-size:15px;"); lay.addWidget(head)
+        sub = QLabel(); sub.setStyleSheet("color:#888;"); sub.setWordWrap(True); lay.addWidget(sub)
+        state = {"hours": 24}
+
+        def hm(sec):
+            sec = int(sec); return tr("h_m", h=sec // 3600, m=sec % 3600 // 60)
+
+        class Chart(QWidget):
+            def paintEvent(self, ev):
+                q = QPainter(self); q.setRenderHint(QPainter.Antialiasing)
+                W_, H_ = self.width(), self.height()
+                L, R, T, B = 36, 10, 8, 22
+                cw, ch = W_ - L - R, H_ - T - B
+                now = time.time(); t0 = now - state["hours"] * 3600
+                hist = bat_history(state["hours"])
+                X = lambda t: L + (t - t0) / (now - t0) * cw
+                Y = lambda p: T + ch * (1 - p / 100)
+                q.setPen(QPen(QColor(DIM.red(), DIM.green(), DIM.blue(), 50), 1))
+                q.setFont(font(9))
+                for p_ in (0, 25, 50, 75, 100):  # сетка
+                    q.drawLine(QPointF(L, Y(p_)), QPointF(L + cw, Y(p_)))
+                    q.setPen(DIM); q.drawText(QRectF(0, Y(p_) - 7, L - 6, 14), Qt.AlignRight | Qt.AlignVCenter, f"{p_}%")
+                    q.setPen(QPen(QColor(DIM.red(), DIM.green(), DIM.blue(), 50), 1))
+                step = 3 * 3600 if state["hours"] <= 24 else 86400
+                tt = (int(t0) // step + 1) * step
+                while tt < now:  # подписи времени
+                    lt = time.localtime(tt)
+                    x_ = X(tt); q.drawLine(QPointF(x_, T), QPointF(x_, T + ch))
+                    q.setPen(DIM)
+                    q.drawText(QRectF(x_ - 30, T + ch + 4, 60, 14), Qt.AlignCenter,
+                               time.strftime("%H:%M" if state["hours"] <= 24 else "%d.%m", lt))
+                    q.setPen(QPen(QColor(DIM.red(), DIM.green(), DIM.blue(), 50), 1))
+                    tt += step
+                for a_, b_, _pa, _pb in bat_spans(hist):  # без сети — красная подложка
+                    q.fillRect(QRectF(X(a_), T, max(1.5, X(b_) - X(a_)), ch), QColor(RED.red(), RED.green(), RED.blue(), 45))
+                if len(hist) >= 2:
+                    segs, cur = [], [hist[0]]
+                    for h_ in hist[1:]:
+                        if h_[0] - cur[-1][0] > 600:  # сон/выключение — разрыв линии
+                            segs.append(cur); cur = []
+                        cur.append(h_)
+                    segs.append(cur)
+                    acc_ = QColor(RED) if not hist[-1][2] else QColor("#3fb950")
+                    for sg in segs:
+                        if len(sg) < 2:
+                            continue
+                        path = QPainterPath(QPointF(X(sg[0][0]), Y(sg[0][1])))
+                        for h_ in sg[1:]:
+                            path.lineTo(X(h_[0]), Y(h_[1]))
+                        fill = QPainterPath(path); fill.lineTo(X(sg[-1][0]), Y(0)); fill.lineTo(X(sg[0][0]), Y(0)); fill.closeSubpath()
+                        g_ = QLinearGradient(0, T, 0, T + ch)
+                        c1 = QColor(acc_); c1.setAlpha(90); c2 = QColor(acc_); c2.setAlpha(5)
+                        g_.setColorAt(0, c1); g_.setColorAt(1, c2)
+                        q.fillPath(fill, QBrush(g_))
+                        q.setPen(QPen(QColor("#3fb950"), 2)); q.drawPath(path)
+                        q.setPen(QPen(RED, 2.4))  # разряд без сети — красным поверх
+                        for h1, h2 in zip(sg, sg[1:]):
+                            if not h2[2]:
+                                q.drawLine(QPointF(X(h1[0]), Y(h1[1])), QPointF(X(h2[0]), Y(h2[1])))
+                    q.setBrush(acc_); q.setPen(Qt.NoPen); q.drawEllipse(QPointF(X(hist[-1][0]), Y(hist[-1][1])), 4, 4)
+                else:
+                    q.setPen(DIM); q.drawText(QRectF(L, T, cw, ch), Qt.AlignCenter | Qt.TextWordWrap, tr("bw_empty"))
+                q.end()
+        chart = Chart(); chart.setMinimumHeight(240); lay.addWidget(chart, 1)
+        leg = QLabel(tr("bw_legend")); leg.setStyleSheet("color:#888;font-size:11px;"); lay.addWidget(leg)
+        row = QHBoxLayout(); grp = QButtonGroup(dlg)
+        for hrs, key in ((24, "bw_24h"), (24 * 7, "bw_7d")):
+            b_ = QPushButton(tr(key)); b_.setCheckable(True); b_.setChecked(hrs == 24); grp.addButton(b_); row.addWidget(b_)
+            b_.clicked.connect(lambda _=False, h=hrs: (state.update(hours=h), refresh()))
+        row.addStretch(1)
+        cl = QPushButton(tr("close")); cl.clicked.connect(dlg.reject); row.addWidget(cl); lay.addLayout(row)
+
+        def refresh():
+            pw = power(); hist = bat_history(state["hours"])
+            pct = pw.get("pct") or "?"
+            col = "#3fb950" if pw.get("ac") else RED.name()
+            txt = f"<b style='font-size:22px;color:{col}'>{pct}%</b>&nbsp;&nbsp;" + (
+                tr("bw_now_ac", w=pw.get("watts") or 0) if pw.get("ac") else tr("bw_now_bat", w=pw.get("watts") or 0))
+            est = bat_estimate(bat_history(1), pw)
+            if est:
+                txt += " · " + tr("bw_left", t=hm(est * 3600))
+            head.setText(txt)
+            spans = bat_spans(hist)
+            lines = []
+            bi = battery_info()
+            if bi.get("wear") is not None:
+                lines.append(tr("bw_health", w=bi["wear"], c=bi.get("cycles") or "?"))
+            if spans:
+                tot = sum(b_ - a_ for a_, b_, _x, _y in spans)
+                lg = max(spans, key=lambda s_: s_[1] - s_[0])
+                lines.append(tr("bw_offline", p=tr("bw_24h" if state["hours"] <= 24 else "bw_7d").lower(), n=len(spans), t=hm(tot))
+                             + ", " + tr("bw_longest", t=hm(lg[1] - lg[0]), a=lg[2], b=lg[3]))
+            sub.setText("\n".join(lines)); chart.update()
+        refresh()
+        tm = QTimer(dlg); tm.timeout.connect(refresh); tm.start(30000)
+        dlg.exec()
+
     def mouse_window():
         """Окно мыши SinoWealth: заряд и прошивка; частота опроса, ступени DPI с цветами индикатора и текущая ступень —
         меняются и записываются прямо в мышь (сохраняются в ней самой). «Вернуть как было» — исходные настройки."""
@@ -7020,6 +7225,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         if not in_window:
             menu.addAction(tr("m_show"), lambda: (view.show(), view.raise_(), view.activateWindow()))
         menu.addAction(tr("m_settings"), settings)
+        if str((view.s.get("power") or {}).get("pct") or "").isdigit():
+            menu.addAction(tr("m_battery"), battery_window)
+        if view.s.get("sw_mouse"):
+            menu.addAction(tr("m_mouse"), mouse_window)
         na = menu.addAction(tr("s_notif_all"))  # быстрый выключатель уведомлений
         na.setCheckable(True); na.setChecked(bool(cfg.get("notifications", True)))
         na.toggled.connect(lambda on: apply(notifications=on))
@@ -7308,7 +7517,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                                                               "active": 1, "dpi": 1600, "polling": 1000,
                                                               "colors": ["#00ff00", "#0000ff", "#ff0000", "#ffff00"]}
         QTimer.singleShot(int(os.environ.get("DOCKWATCH_DIALOG_DELAY", "1500")), shot_dialog)
-        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
+        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
     elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
