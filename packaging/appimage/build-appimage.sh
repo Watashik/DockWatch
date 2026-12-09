@@ -13,7 +13,8 @@ chmod +x "$W/python.AppImage"
 (cd "$W" && ./python.AppImage --appimage-extract >/dev/null)
 R="$W/squashfs-root"
 PYREL=$(cd "$R" && find opt usr -path '*bin/python3.1[0-9]' \( -type f -o -type l \) 2>/dev/null | sort | head -1)  # где лежит Python
-echo "python inside AppImage: $PYREL"; [ -n "$PYREL" ] || { echo "::error::no python in the base AppImage"; ls -R "$R" | head -50; exit 1; }
+[ -n "$PYREL" ] && PYREL=$(cd "$R" && realpath --relative-to=. "$(readlink -f "$PYREL")")  # ссылка → настоящий файл
+echo "python inside AppImage: $PYREL"; ls -la "$R/opt" "$R/usr/bin" 2>&1 | head -20; [ -n "$PYREL" ] || { echo "::error::no python in the base AppImage"; ls -R "$R" | head -50; exit 1; }
 "$R/$PYREL" -m pip install -q --no-warn-script-location PySide6-Essentials
 mkdir -p "$R/opt/dockwatch"
 cp -r dockwatch.py profiles data CHANGELOG.md LICENSE "$R/opt/dockwatch/"
