@@ -339,6 +339,7 @@ TR = {
     "n_net": {"uk": "Інтернет пропав / з'явився", "ru": "Интернет пропал / появился", "en": "Internet lost / back"},
     "al_inet_lost": {"uk": "🌐 Інтернет пропав", "ru": "🌐 Интернет пропал", "en": "🌐 Internet is down"},
     "al_inet_back": {"uk": "🌐 Інтернет є (не було {t})", "ru": "🌐 Интернет есть (не было {t})", "en": "🌐 Internet is back (down for {t})"},
+    "min": {"uk": "хв", "ru": "мин", "en": "min"},
     "no_inet": {"uk": "без інтернету", "ru": "без интернета", "en": "no internet"},
     "inet_portal": {"uk": "потрібен вхід у мережу", "ru": "нужен вход в сеть", "en": "network login needed"},
     "audio_out": {"uk": "Вивід звуку", "ru": "Вывод звука", "en": "Sound output"},
@@ -2904,7 +2905,8 @@ def snapshot(cfg=None):
                 p["led_color"] = lc.get("full", "#ffffff") if pct >= lc.get("full_at", 90) else lc.get("low", "#ff3b30")
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
-            "outage": outage_next(), "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs), "sw_mouse": any((d_["vid"], d_["pid"]) in SW_IDS for d_ in (devs.values() if isinstance(devs, dict) else devs)),
+            "outage": outage_next(), "bat_left": ttl_cache("bat_left", 60, lambda: bat_estimate(bat_history(1), pw)) if not pw.get("ac") else None,
+            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs), "sw_mouse": any((d_["vid"], d_["pid"]) in SW_IDS for d_ in (devs.values() if isinstance(devs, dict) else devs)),
             "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(), "desktop": desktop,
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
@@ -6114,6 +6116,9 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 txt = tr("bat_head", p=p["pct"], st=tr(p["status"]) if p["status"] else "")
                 if p["watts"]:
                     txt += f" · {p['watts']} {tr('W')}"
+                if self.s.get("bat_left"):  # от батареи: на сколько хватит
+                    bl_ = int(self.s["bat_left"] * 60)
+                    txt += " · ≈ " + (f"{bl_ // 60}:{bl_ % 60:02d}" if bl_ >= 60 else f"{bl_} {tr('min')}")
                 q.setFont(font(12, italic=True))
                 q.drawText(QRectF(W - 284, 46, 260, 20), Qt.AlignRight, txt)
                 tw_ = QFontMetricsF(font(12, italic=True)).horizontalAdvance(txt)
