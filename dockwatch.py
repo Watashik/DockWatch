@@ -302,6 +302,9 @@ TR = {
     "mouse_ro": {"uk": "Поки лише перегляд. Зміна DPI, частоти й підсвітки — після перевірки протоколу на цій моделі.",
                  "ru": "Пока только просмотр. Изменение DPI, частоты и подсветки — после проверки протокола на этой модели.",
                  "en": "View only for now. Changing DPI, polling and lighting comes after the protocol is verified on this model."},
+    "hk_spk": {"uk": "Звук: увімкнути/вимкнути", "ru": "Звук: включить/выключить", "en": "Sound on/off"},
+    "hk_mic": {"uk": "Мікрофон: увімкнути/вимкнути", "ru": "Микрофон: включить/выключить", "en": "Microphone on/off"},
+    "hk_kbd": {"uk": "Підсвітка клавіатури: наступний рівень", "ru": "Подсветка клавиатуры: следующий уровень", "en": "Keyboard backlight: next level"},
     "find": {"uk": "Пошук…", "ru": "Поиск…", "en": "Search…"},
     "s_quiet": {"uk": "Тихі години", "ru": "Тихие часы", "en": "Quiet hours"},
     "periph": {"uk": "Периферія", "ru": "Периферия", "en": "Peripherals"},
@@ -2663,6 +2666,28 @@ def snapshot(cfg=None):
             "battery": battery_info(), "net": net_info(), "lid_closed": lid_closed(), "os": os_info_cached(), "ts": time.time()}
 
 
+def header_key(which, media):
+    """Клавиши в шапке работают: звук и микрофон — вкл/выкл (PipeWire/PulseAudio), подсветка клавиатуры — следующий
+    уровень по кругу (через UPower, без root)."""
+    try:
+        if which == "spk":
+            subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], timeout=2, capture_output=True)
+        elif which == "mic":
+            subprocess.run(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"], timeout=2, capture_output=True)
+        elif which == "kbd":
+            mx = int(media.get("kbd_max") or 0)
+            if mx:
+                nxt = (int(media.get("kbd") or 0) + 1) % (mx + 1)
+                subprocess.run(["busctl", "call", "org.freedesktop.UPower", "/org/freedesktop/UPower/KbdBacklight",
+                                "org.freedesktop.UPower.KbdBacklight", "SetBrightness", "i", str(nxt)], timeout=2, capture_output=True)
+        with _TTL_LOCK:
+            for k in list(_TTL):
+                if k.startswith(("media", "pactl", "kbd")):
+                    _TTL.pop(k, None)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def in_quiet_hours(cfg, now=None):
     """Тихие часы уведомлений: cfg["quiet"] = [с, до] в минутах от полуночи (через полночь тоже), выключено — None."""
     q = cfg.get("quiet")
@@ -3937,17 +3962,6 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             self.log_seen = len(self.log)
             self.refresh_events()
             self.update()
-
-        def popup(self, title):
-            from PySide6.QtWidgets import QPlainTextEdit
-            w = QDialog(self); w.setWindowTitle("DockWatch · " + title)
-            w.resize(900, 620)
-            lay = QVBoxLayout(w)
-            t = QPlainTextEdit(); t.setReadOnly(True)
-            t.setStyleSheet(f"QPlainTextEdit {{ background: {BGC.name()}; color: {TXT.name()}; border: 1px solid {EDGE.name()};"
-                            f" font-size: 15px; padding: 8px; }}")
-            lay.addWidget(t)
-            return w, t
 
         def show_devices(self):
             if self.devwin is None:  # список подключённого: карточки по портам и поиск
@@ -5696,8 +5710,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             keys = {"spk": "F1", "mic": "F4", "kbd": "Fn+Space", **((self.s.get("laptop") or {}).get("keys") or {})}
             self.key(q, QRectF(kx, cy - 17, 54, 34), "🔇", "" if keys["spk"] == "🔇" else keys["spk"], bool(m.get("spk_muted")))
             self.key(q, QRectF(kx + 62, cy - 17, 54, 34), "🎙", "" if keys["mic"] == "🎙" else keys["mic"], bool(m.get("mic_muted")))
+            self.hkeys = {"spk": QRectF(kx, cy - 17, 54, 34), "mic": QRectF(kx + 62, cy - 17, 54, 34)}  # клик — как нажать клавишу
             if m.get("kbd") is not None:  # подсветка клавиатуры (Fn+Space): уровни полосками
                 k = QRectF(kx + 124, cy - 17, 70, 34)
+                self.hkeys["kbd"] = k
                 self.key(q, k, "⌨", "" if keys["kbd"] == "⌨" else keys["kbd"], None)
                 lvl, mx_ = m["kbd"], max(1, m["kbd_max"])
                 for i in range(mx_):
@@ -6308,6 +6324,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 self.flash = ("gear", time.monotonic()); self.repaint()
                 settings()
                 return
+            hk_ = next((k_ for k_, r_ in (getattr(self, "hkeys", None) or {}).items() if r_.contains(pos)), None)
+            if e.button() == Qt.LeftButton and hk_ and not IS_WIN:
+                header_key(hk_, self.s.get("media") or {})
+                self.flash = ("hk", time.monotonic()); refresh_ev.set()
+                return
             if (e.button() == Qt.LeftButton and not self.view3d and getattr(self, "batbtn", None) is not None
                     and self.batbtn.contains(pos)):
                 battery_window()
@@ -6422,13 +6443,16 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 self.setCursor(Qt.PointingHandCursor if (hov or thov or ehov or dhov or vhov) else
                                Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor)
                 self.update()
-            bhov = not self.view3d and ((getattr(self, "batbtn", None) is not None and self.batbtn.contains(pos)) or
+            hkhov = not IS_WIN and any(r_.contains(pos) for r_ in (getattr(self, "hkeys", None) or {}).values())
+            bhov = hkhov or not self.view3d and ((getattr(self, "batbtn", None) is not None and self.batbtn.contains(pos)) or
                                         (not self.topview and any(r_.contains(pos) for r_, _a in getattr(self, "periph_rects", []))))
             if bhov != getattr(self, "bat_hover", False):
                 self.bat_hover = bhov
                 self.setCursor(Qt.PointingHandCursor if bhov else Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor)
             if bhov:
-                self.setToolTip(tr("m_battery").rstrip("…") if self.batbtn and self.batbtn.contains(pos) else tr("m_mouse").rstrip("…"))
+                hk_ = next((k_ for k_, r_ in (getattr(self, "hkeys", None) or {}).items() if r_.contains(pos)), None)
+                self.setToolTip(tr("hk_" + hk_) if hk_ else tr("m_battery").rstrip("…") if self.batbtn and self.batbtn.contains(pos)
+                                else tr("m_mouse").rstrip("…"))
                 return
             if hov or thov or ehov or dhov or vhov:
                 self.setToolTip(tr("m_settings").rstrip("…") if hov else tr("top_view") if thov else
