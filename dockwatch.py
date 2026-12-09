@@ -2290,6 +2290,26 @@ def sw_mouse_text(st):
     return " · ".join(parts)
 
 
+def device_batteries():
+    """Заряд беспроводной периферии, которую ядро уже знает (Logitech через hid-logitech-hidpp, геймпады DualSense/Xbox,
+    планшеты Wacom…): /sys/class/power_supply/* с scope=Device. → {имя USB-устройства ("1-1.3"): {"pct", "charging", "model"}}."""
+    out = {}
+    for ps in glob.glob("/sys/class/power_supply/*"):
+        if rd(f"{ps}/scope").lower() != "device":
+            continue
+        cap = rd(f"{ps}/capacity")
+        lvl = rd(f"{ps}/capacity_level").lower()
+        pct = int(cap) if cap.isdigit() else {"full": 100, "high": 80, "normal": 55, "low": 15, "critical": 5}.get(lvl)
+        usb = next((c for c in reversed(os.path.realpath(f"{ps}/device").split("/")) if re.fullmatch(r"\d+-[\d.]+", c)), None)
+        if usb and pct is not None:
+            out[usb] = {"pct": pct, "charging": rd(f"{ps}/status").lower() == "charging", "model": rd(f"{ps}/model_name")}
+    return out
+
+
+def device_batteries_cached():
+    return ttl_cache("dev_bat", 20, device_batteries) if not IS_WIN else {}
+
+
 def sw_mouse_cached():
     """Заряд мыши не чаще раза в минуту — опрос будит радиоканал и тратит её батарею."""
     return ttl_cache("sw_mouse", 60, sw_mouse_status) if not IS_WIN else None
@@ -2389,10 +2409,15 @@ def snapshot(cfg=None):
             item += " · " + " + ".join(tr(m) for m in modes)
         if speed_text(d["speed"]):
             item += f" · {speed_text(d['speed'])}"
+        dbat = None
         if (d["vid"], d["pid"]) in SW_IDS:  # мышь SinoWealth (HATOR…): заряд, DPI, частота опроса
             swm = sw_mouse_cached()
             if sw_mouse_text(swm):
                 item += " · " + sw_mouse_text(swm)
+        else:  # другая беспроводная периферия с зарядом от ядра (Logitech, геймпады…)
+            dbat = device_batteries_cached().get(d["name"])
+            if dbat:
+                item += f" · {'🔌' if dbat['charging'] else '🔋'} {dbat['pct']}%"
         if usb_slow(d):
             item += " · " + tr("usb_slow")
             slow.append((k, nm))
@@ -2401,9 +2426,11 @@ def snapshot(cfg=None):
         if ("03", "02") in protos or "mouse" in low or (d["vid"], d["pid"]) in SW_IDS:  # HID-мышь (в т.ч. приёмник)
             swm = sw_mouse_cached() if (d["vid"], d["pid"]) in SW_IDS else None
             periph.append({"kind": "mouse", "name": nm + (f" · {swm['dpi']} DPI" if swm and swm.get("dpi") else ""),
-                           "bat": swm.get("battery") if swm and not swm.get("error") else None})
+                           "bat": swm.get("battery") if swm and not swm.get("error") else (dbat or {}).get("pct")})
         elif ("03", "01") in protos or "keyboard" in low:
-            periph.append({"kind": "keyboard", "name": nm, "bat": None})
+            periph.append({"kind": "keyboard", "name": nm, "bat": (dbat or {}).get("pct")})
+        elif dbat:  # геймпад и прочее с батареей
+            periph.append({"kind": "gamepad", "name": nm, "bat": dbat["pct"]})
         elif any(i[0] == "01" for i in d.get("ifaces", [])) and not d["dock"]:
             periph.append({"kind": "headset", "name": nm, "bat": None})
         stat, spd = usb_stats(d["name"])
@@ -3425,7 +3452,7 @@ QCheckBox, QRadioButton {{ color:{txt}; spacing:8px; background:transparent; }}
 QCheckBox::indicator {{ width:16px; height:16px; border:1px solid {line}; border-radius:4px; background:{field}; }}
 QCheckBox::indicator:checked {{ background:{acc}; border-color:{acc}; image:url({ic["check"]}); }}
 QRadioButton::indicator {{ width:14px; height:14px; border:1px solid {line}; border-radius:7px; background:{field}; }}
-QRadioButton::indicator:checked {{ background:{acc}; border:3px solid {field}; outline:1px solid {acc}; }}
+QRadioButton::indicator:checked {{ background:{acc}; border:1px solid {acc}; }}
 QTableWidget, QTreeWidget, QListWidget {{ background:{field}; color:{txt}; border:1px solid {line}; border-radius:6px;
     gridline-color:{line}; selection-background-color:{acc}; alternate-background-color:{panel}; }}
 QHeaderView::section {{ background:{panel}; color:{dim}; border:none; border-bottom:1px solid {line}; padding:4px 6px; }}
@@ -6789,6 +6816,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         st = sw_mouse_status()
         dlg = QDialog(view); dlg.setWindowTitle("dockwatch — " + tr("m_mouse").rstrip("…")); dlg.setMinimumWidth(460)
         lay = QVBoxLayout(dlg); lay.setSpacing(10)
+        editor = bool(st) and st.get("error") != "permission" and st.get("linked") is not False
         if not st:
             lay.addWidget(QLabel(tr("mouse_none")))
         elif st.get("error") == "permission":
@@ -6855,7 +6883,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     bar.setStyleSheet(f"background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {acc},stop:{frac:.3f} {acc},"
                                       f"stop:{min(1.0, frac + 0.001):.3f} #3a3a40,stop:1 #3a3a40);border-radius:3px;")
                 sp.valueChanged.connect(upd_bar); upd_bar()
-                rm = QPushButton("✕"); rm.setFixedWidth(26); rm.setFlat(True); h_.addWidget(rm)
+                rm = QPushButton("✕"); rm.setFixedSize(26, 24); rm.setFlat(True); rm.setStyleSheet("padding:0;color:#888;")
+                h_.addWidget(rm)
                 row = {"w": w_, "rb": rb, "sp": sp, "cb": cb, "num": num}
 
                 def remove(_=False, row=row):
@@ -6885,6 +6914,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             brow = QHBoxLayout()
             restore_b = QPushButton(tr("mouse_restore")); restore_b.setToolTip(tr("mouse_restore_tip"))
             restore_b.setEnabled(os.path.exists(SW_BACKUP)); brow.addWidget(restore_b); brow.addStretch(1)
+            close_b = QPushButton(tr("close")); close_b.clicked.connect(dlg.reject); brow.addWidget(close_b)
             apply_b = QPushButton(tr("mouse_apply")); apply_b.setDefault(True)
             apply_b.setStyleSheet(f"QPushButton{{background:{acc};color:white;padding:6px 16px;border-radius:6px;font-weight:600;}}")
             brow.addWidget(apply_b); lay.addLayout(brow)
@@ -6919,7 +6949,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 status.setStyleSheet("color:#888;"); status.setText("…"); QApplication.processEvents()
                 show_result(*sw_apply(restore=True))
             apply_b.clicked.connect(apply); restore_b.clicked.connect(restore)
-        bb = QDialogButtonBox(QDialogButtonBox.Close); bb.rejected.connect(dlg.reject); bb.accepted.connect(dlg.accept); lay.addWidget(bb)
+        if not editor:
+            bb = QDialogButtonBox(QDialogButtonBox.Close); bb.rejected.connect(dlg.reject); bb.accepted.connect(dlg.accept); lay.addWidget(bb)
         dlg.exec()
 
     def do_eject(label, disks):
@@ -7271,6 +7302,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             if w_:
                 w_.grab().save(os.environ["DOCKWATCH_SCREENSHOT"]); w_.reject()
             app.quit()
+        if os.environ.get("DOCKWATCH_DEMO_MOUSE"):  # картинка для README без настоящей мыши
+            globals()["sw_mouse_status"] = lambda raw=False: {"kind": "receiver", "firmware": "2610", "linked": True, "battery": 64,
+                                                              "charging": False, "error": "", "dpi_stages": [800, 1600, 3200, 6400],
+                                                              "active": 1, "dpi": 1600, "polling": 1000,
+                                                              "colors": ["#00ff00", "#0000ff", "#ff0000", "#ffff00"]}
         QTimer.singleShot(int(os.environ.get("DOCKWATCH_DIALOG_DELAY", "1500")), shot_dialog)
         QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
     elif os.environ.get("DOCKWATCH_SCREENSHOT"):
