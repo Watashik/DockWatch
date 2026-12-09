@@ -12,7 +12,7 @@ curl -fsSL -o "$W/python.AppImage" "$URL"
 chmod +x "$W/python.AppImage"
 (cd "$W" && ./python.AppImage --appimage-extract >/dev/null)
 R="$W/squashfs-root"
-"$R/usr/bin/python3.12" -m pip install -q --no-warn-script-location PySide6-Essentials
+"$R/opt/python3.12/bin/python3.12" -m pip install -q --no-warn-script-location PySide6-Essentials
 mkdir -p "$R/opt/dockwatch"
 cp -r dockwatch.py profiles data CHANGELOG.md LICENSE "$R/opt/dockwatch/"
 rm -f "$R"/*.desktop "$R"/*.png "$R"/*.svg "$R"/.DirIcon
@@ -22,9 +22,10 @@ cp data/dockwatch.svg "$R/dockwatch.svg"; cp data/dockwatch.svg "$R/.DirIcon"
 cat > "$R/AppRun" <<'RUN'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-export PYTHONHOME="$HERE/opt/python3.12"
-[ -d "$PYTHONHOME" ] || unset PYTHONHOME
-exec "$HERE/usr/bin/python3.12" -s "$HERE/opt/dockwatch/dockwatch.py" "$@"
+PY="$HERE/opt/python3.12/bin/python3.12"
+[ -x "$PY" ] || PY="$(ls "$HERE"/opt/python3*/bin/python3.* 2>/dev/null | head -1)"
+export PYTHONHOME="${PY%/bin/*}"
+exec "$PY" -s "$HERE/opt/dockwatch/dockwatch.py" "$@"
 RUN
 chmod +x "$R/AppRun"
 rm -rf "$R"/usr/share/tcltk "$R"/opt/python3.12/lib/python3.12/tkinter "$R"/opt/python3.12/lib/python3.12/test  # не нужны — меньше файл

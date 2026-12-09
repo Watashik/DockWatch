@@ -58,7 +58,9 @@ jobs:
         run: grep -v "^Problem\|squashfs-root/opt" build.log | tail -n 30 | sed 's/^/::warning::/'
       - name: AppImage starts (text mode and offscreen window)
         run: |
-          ./DockWatch-x86_64.AppImage dump --lang en | head -5
+          ls -la DockWatch-x86_64.AppImage
+          ./DockWatch-x86_64.AppImage dump --lang en > dump.txt 2>&1 || { tail -n 20 dump.txt | sed 's/^/::warning::/'; exit 1; }
+          head -5 dump.txt
           mkdir -p ~/.config/dockwatch && echo '{"laptop_choice": "lenovo-thinkpad-l14-gen1", "setup_done": true}' > ~/.config/dockwatch/config.json
           QT_QPA_PLATFORM=offscreen DOCKWATCH_SCREENSHOT=appimage.png timeout 120 ./DockWatch-x86_64.AppImage gui
           test -s appimage.png
