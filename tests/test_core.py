@@ -479,3 +479,14 @@ class MouseApply(unittest.TestCase):
         self.Fake.linked, self.Fake.drop = True, True
         self.assertEqual(dw.sw_apply(polling=500)[1], "verify")
         self.assertEqual(dw.sw_apply(polling=333)[1], "polling 333")
+
+
+class CameraProbe(unittest.TestCase):
+    def test_short_open_ignored(self):
+        dw._CAM_SEEN.clear()
+        self.assertEqual(dw.cam_stable(["Discord"], 100), [])     # открыл
+        self.assertEqual(dw.cam_stable(["Discord"], 103), [])     # 3 с — проверка устройств
+        self.assertEqual(dw.cam_stable([], 104), [])              # закрыл — событий нет
+        self.assertEqual(dw.cam_stable(["Discord"], 200), [])
+        self.assertEqual(dw.cam_stable(["Discord"], 207), ["Discord"])  # держит дольше 6 с — настоящий звонок
+        dw._CAM_SEEN.clear()

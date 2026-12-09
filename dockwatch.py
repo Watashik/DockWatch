@@ -2114,8 +2114,24 @@ def media_state():
     cams = sorted(glob.glob("/dev/video*"))
     m["cam_present"] = bool(cams)
     m["cam_name"] = ttl_cache("cam_name", 60, lambda: rd("/sys/class/video4linux/video0/name").split(":")[0])
-    m["cam_users"] = ttl_cache("cam_users", 2, lambda: camera_users(cams)) if cams else []
+    m["cam_users"] = cam_stable(ttl_cache("cam_users", 2, lambda: camera_users(cams)) if cams else [])
     return m
+
+
+_CAM_SEEN = {}
+CAM_HOLD = 6.0  # секунд: Discord, браузеры и т. п. каждые ~30–60 с открывают камеру на 2–4 с, чтобы проверить список устройств
+
+
+def cam_stable(users, now=None):
+    """Камера «включена» программой, только если та держит её открытой дольше CAM_HOLD — короткие проверки списка
+    устройств (Discord раз в минуту) не дают событий «включена / не используется» и не зажигают значок."""
+    now = time.monotonic() if now is None else now
+    for u in list(_CAM_SEEN):
+        if u not in users:
+            del _CAM_SEEN[u]
+    for u in users:
+        _CAM_SEEN.setdefault(u, now)
+    return [u for u in users if now - _CAM_SEEN[u] >= CAM_HOLD]
 
 
 def camera_users(cams):

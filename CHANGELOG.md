@@ -40,6 +40,8 @@
 **Fixed**
 - `pactl subscribe` outlived DockWatch when it was killed or crashed; dozens piled up and the sound server started refusing
   every program ("too many client connections"). It now exits together with DockWatch.
+- Discord (and browsers) open the camera for 2–4 seconds every minute to list devices — that no longer shows up as
+  "camera on / off" events: the camera counts as in use only when held open for more than 6 seconds.
 - Long labels under ports (e.g. USB-C PD details) no longer run into the neighbouring port.
 
 ## 0.7.0
