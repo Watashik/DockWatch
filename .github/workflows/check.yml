@@ -46,7 +46,7 @@ jobs:
           DOCKWATCH_DEMO_MOUSE: "1"
         run: |
           echo '{"laptop_choice": "lenovo-thinkpad-l14-gen1", "setup_done": true}' > ~/.config/dockwatch/config.json
-          for d in settings mouse battery devices wizard; do
+          for d in settings mouse battery devices wizard palette; do
             DOCKWATCH_DIALOG=$d DOCKWATCH_SCREENSHOT=dlg-$d.png timeout 60 python dockwatch.py gui 2>&1 | tee dlg-$d.txt
             if grep -q Traceback dlg-$d.txt || [ ! -s dlg-$d.png ]; then echo "::error title=dialog::$d window failed"; exit 1; fi
           done

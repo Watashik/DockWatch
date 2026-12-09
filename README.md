@@ -57,7 +57,7 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   reports a change, slow sensors are read every 2 s. While the window is hidden in the tray the full poll runs every 3 s
   (Settings → *Background polling*) and a ~1 ms watcher wakes it immediately when something is plugged in. The 3D view stops
   its idle rotation when the window is minimized or not focused.
-- **Keyboard**: `1` `2` `3` — normal / top / 3D view, `X` — x-ray, `Esc` — back, `Ctrl+,` settings, `Ctrl+D` connected devices, `Ctrl+B` battery, `Ctrl+M` mouse,
+- **Keyboard**: `1` `2` `3` — normal / top / 3D view, `X` — x-ray, `Esc` — back, `Ctrl+,` settings, `Ctrl+D` connected devices, `Ctrl+B` battery, `Ctrl+M` mouse, `Ctrl+K` command palette (every menu item with search),
   `Ctrl+E` events, `Ctrl+S` save a picture, `F5` refresh now (any keyboard layout).
 - Header: camera and microphones state (in use by which app, muted), F1/F4 mute LEDs, sound volume,
   battery level, wear and cycles, power profile, Wi‑Fi network, connected Bluetooth devices with battery.

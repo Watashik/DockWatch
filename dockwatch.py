@@ -309,6 +309,7 @@ TR = {
     "ago_m": {"uk": "{n} хв тому", "ru": "{n} мин назад", "en": "{n} min ago"},
     "ago_h": {"uk": "{n} год тому", "ru": "{n} ч назад", "en": "{n} h ago"},
     "ago_d": {"uk": "{n} дн. тому", "ru": "{n} дн. назад", "en": "{n} d ago"},
+    "palette_hint": {"uk": "Що зробити? (усі пункти меню)", "ru": "Что сделать? (все пункты меню)", "en": "What to do? (every menu item)"},
     "find": {"uk": "Пошук…", "ru": "Поиск…", "en": "Search…"},
     "s_quiet": {"uk": "Тихі години", "ru": "Тихие часы", "en": "Quiet hours"},
     "periph": {"uk": "Периферія", "ru": "Периферия", "en": "Peripherals"},
@@ -6366,7 +6367,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             if not self.cal and not e.isAutoRepeat():
                 ctrl = bool(e.modifiers() & Qt.ControlModifier)
                 act = {51: settings, 32: self.show_devices, 18: self.show_events, 31: self.save_picture,
-                       48: battery_window, 50: mouse_window}.get(kc) if ctrl else None  # Ctrl+B батарея, Ctrl+M мышь
+                       48: battery_window, 50: mouse_window, 37: command_palette}.get(kc) if ctrl else None  # Ctrl+B батарея, Ctrl+M мышь, Ctrl+K всё
                 if e.key() == Qt.Key_F5:
                     act = tick
                 if act:
@@ -7238,6 +7239,53 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         else:
             QMessageBox.information(view, "DockWatch", tr("base_found", x=lap.get("name", "")))
 
+    def command_palette():
+        """Ctrl+K: все пункты меню (и подменю) в одном списке с поиском — набрал пару букв, Enter."""
+        from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem
+        tmp = QMenu(view); populate(tmp, in_window=True)
+        acts = []
+
+        def walk(m_, path):
+            for a_ in m_.actions():
+                if a_.isSeparator() or not a_.isEnabled():
+                    continue
+                if a_.menu():
+                    walk(a_.menu(), path + [a_.text()])
+                elif a_.text():
+                    acts.append((" › ".join(path + [a_.text()]), a_))
+        walk(tmp, [])
+        dlg = QDialog(view); dlg.setWindowTitle("DockWatch"); dlg.resize(520, 420)
+        lay = QVBoxLayout(dlg)
+        ed = QLineEdit(); ed.setPlaceholderText(tr("palette_hint")); lay.addWidget(ed)
+        lst = QListWidget(); lay.addWidget(lst)
+
+        def fill(txt=""):
+            lst.clear()
+            words = txt.lower().split()
+            for title, a_ in acts:
+                if all(w in title.lower() for w in words):
+                    it = QListWidgetItem(("✓ " if a_.isCheckable() and a_.isChecked() else "   ") + title)
+                    it.setData(Qt.UserRole + 1, acts.index((title, a_))); lst.addItem(it)
+            if lst.count():
+                lst.setCurrentRow(0)
+
+        def run(item=None):
+            item = item or lst.currentItem()
+            if item is None:
+                return
+            a_ = acts[item.data(Qt.UserRole + 1)][1]
+            dlg.accept()
+            a_.trigger()
+        ed.textChanged.connect(fill); ed.returnPressed.connect(run); lst.itemActivated.connect(run)
+
+        def key_(e, orig=ed.keyPressEvent):  # стрелки вверх/вниз из поля поиска двигают выбор в списке
+            if e.key() in (Qt.Key_Down, Qt.Key_Up) and lst.count():
+                lst.setCurrentRow(max(0, min(lst.count() - 1, lst.currentRow() + (1 if e.key() == Qt.Key_Down else -1))))
+            else:
+                orig(e)
+        ed.keyPressEvent = key_
+        fill(); ed.setFocus(); dlg.exec()
+
     def battery_window():
         """Батарея: график заряда за сутки/неделю, периоды без сети (отключения света) красным, сколько ещё продержится."""
         from PySide6.QtWidgets import QHBoxLayout, QPushButton, QButtonGroup
@@ -7865,7 +7913,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                                                               "active": 1, "dpi": 1600, "polling": 1000,
                                                               "colors": ["#00ff00", "#0000ff", "#ff0000", "#ffff00"]}
         QTimer.singleShot(int(os.environ.get("DOCKWATCH_DIALOG_DELAY", "1500")), shot_dialog)
-        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window, "devices": view.show_devices}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
+        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window, "devices": view.show_devices, "palette": command_palette}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
     elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
