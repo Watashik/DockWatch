@@ -206,6 +206,7 @@ NetworkManager, bluez-utils, power-profiles-daemon. Only `/sys` and these user-l
 | Dock (draft) | Dell WD19 | `profiles/docks/dell-wd19.json` |
 | Dock | HP UltraSlim Docking Station (2013) | `profiles/docks/hp-ultraslim-dock-2013.json` |
 | Laptop | Lenovo ThinkPad L14 Gen 1 | `profiles/laptops/lenovo-thinkpad-l14-gen1.json` |
+| Laptop | Lenovo ThinkPad L14 Gen 2 (same sides as Gen 1) | `profiles/laptops/lenovo-thinkpad-l14-gen2.json` |
 | Laptop | Lenovo IdeaPad Gaming 3 15ACH6 | `profiles/laptops/lenovo-ideapad-gaming-3-15ach6.json` |
 | Laptop | HP EliteBook Folio 1040 G3 | `profiles/laptops/hp-elitebook-folio-1040-g3.json` |
 | Laptop | Acer Nitro V 15 (ANV15-51) | `profiles/laptops/acer-nitro-v15-anv15-51.json` |
@@ -243,7 +244,7 @@ Only the ThinkPad L14 + 40AJ pair is verified on real hardware (`"verified": tru
 
 Docks are detected by the VID:PID of their internal USB hubs, laptops by DMI; both can be chosen manually in the menu.
 
-All 28 laptops in the database, as the 3D view draws them (body colour, keyboard, ports on their sides):
+All 29 laptops in the database, as the 3D view draws them (body colour, keyboard, ports on their sides):
 
 ![Laptops in the database](docs/laptops.png)
 
