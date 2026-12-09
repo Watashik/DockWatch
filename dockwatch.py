@@ -7423,7 +7423,13 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 notify(tr("forgot", x=", ".join(left)), "forgot")
         if tray:
             tray.setIcon(tray_icon(s["busy"], s["docked"]))
-            tray.setToolTip(f"dockwatch · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}")
+            tip_ = [f"dockwatch · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}"]
+            pw_ = s.get("power") or {}
+            if str(pw_.get("pct") or "").isdigit():
+                tip_.append(("🔌 " if pw_.get("ac") else "🔋 ") + f"{pw_['pct']}%" + (f" · {pw_['watts']} {tr('W')}" if pw_.get("watts") else ""))
+            tip_ += [f"{ {'mouse': '🖱', 'keyboard': '⌨', 'gamepad': '🎮'}.get(p_['kind'], '•') } {p_['name'].split(' · ')[0]} · {p_['bat']}%"
+                     for p_ in s.get("periph", []) if p_.get("bat") is not None]  # заряд периферии — видно, не открывая окно
+            tray.setToolTip("\n".join(tip_))
             ncfg = load_config()
             if ncfg.get("notifications", True) and ncfg.get("notify", {}).get("plug", True):
                 for e in ev[:3]:
