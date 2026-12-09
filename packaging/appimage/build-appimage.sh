@@ -1,0 +1,35 @@
+#!/bin/sh
+# AppImage для любого дистрибутива (x86_64): свой Python 3.12 + PySide6 внутри, системные утилиты (pactl, nmcli, udisksctl…)
+# берутся из системы. sh packaging/appimage/build-appimage.sh → ./DockWatch-x86_64.AppImage
+set -e
+cd "$(dirname "$0")/../.."
+V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' dockwatch.py)
+W=$(mktemp -d)
+# готовый переносимый Python от проекта python-appimage (manylinux2014 — работает на всех современных дистрибутивах)
+URL=$(curl -fsSL https://api.github.com/repos/niess/python-appimage/releases/tags/python3.12 |
+      grep -o '"browser_download_url": *"[^"]*cp312-cp312-manylinux2014_x86_64.AppImage"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/')
+curl -fsSL -o "$W/python.AppImage" "$URL"
+chmod +x "$W/python.AppImage"
+(cd "$W" && ./python.AppImage --appimage-extract >/dev/null)
+R="$W/squashfs-root"
+"$R/usr/bin/python3.12" -m pip install -q --no-warn-script-location PySide6-Essentials
+mkdir -p "$R/opt/dockwatch"
+cp -r dockwatch.py profiles data CHANGELOG.md LICENSE "$R/opt/dockwatch/"
+rm -f "$R"/*.desktop "$R"/*.png "$R"/*.svg "$R"/.DirIcon
+cp data/dockwatch.desktop "$R/dockwatch.desktop"
+sed -i 's|^Exec=.*|Exec=dockwatch|' "$R/dockwatch.desktop"
+cp data/dockwatch.svg "$R/dockwatch.svg"; cp data/dockwatch.svg "$R/.DirIcon"
+cat > "$R/AppRun" <<'RUN'
+#!/bin/sh
+HERE="$(dirname "$(readlink -f "$0")")"
+export PYTHONHOME="$HERE/opt/python3.12"
+[ -d "$PYTHONHOME" ] || unset PYTHONHOME
+exec "$HERE/usr/bin/python3.12" -s "$HERE/opt/dockwatch/dockwatch.py" "$@"
+RUN
+chmod +x "$R/AppRun"
+curl -fsSL -o "$W/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+chmod +x "$W/appimagetool"
+ARCH=x86_64 "$W/appimagetool" --appimage-extract-and-run "$R" DockWatch-x86_64.AppImage >/dev/null 2>&1 || \
+  ARCH=x86_64 "$W/appimagetool" "$R" DockWatch-x86_64.AppImage
+rm -rf "$W"
+ls -la DockWatch-x86_64.AppImage

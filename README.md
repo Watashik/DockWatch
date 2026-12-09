@@ -168,7 +168,7 @@ git clone https://github.com/Watashik/DockWatch && cd DockWatch
 ./install.sh --autostart   # same + start in the tray at login
 sudo ./install-root.sh     # optional: allow blinking the ThinkPad lid dot
 ```
-Arch/CachyOS: an AUR `PKGBUILD` is in `packaging/aur/`.
+Arch/CachyOS: an AUR `PKGBUILD` is in `packaging/aur/` (or take the ready `.pkg.tar.zst` from the release).
 
 **Windows 10/11 (preview):** download `DockWatch.exe` from the latest release (one file, no Python needed) or run
 `pip install pyside6` and `python dockwatch.py`. Build it yourself with `powershell -File packaging/windows/build-exe.ps1`.
@@ -178,8 +178,21 @@ which apps use the camera/microphone, CPU/RAM/disk for the x-ray, NVIDIA tempera
 autostart. Not yet on Windows: fan/CPU temperatures without admin rights, keyboard backlight and status LEDs, safe removal,
 dock detection by hubs, USB speeds.
 
-Packages: every release on GitHub has a `.deb` (Debian 13+, Ubuntu 24.04+) and an `.rpm` (Fedora 40+);
-build them yourself with `sh packaging/debian/build-deb.sh` or `sh packaging/fedora/build-rpm.sh`.
+**Packages** — every release on GitHub has:
+
+| Distribution | File | Install |
+|---|---|---|
+| Debian 13+, Ubuntu 24.04+, Mint 22+, Pop!_OS | `dockwatch_*_all.deb` | `sudo apt install ./dockwatch_*_all.deb` |
+| Fedora 40+, Nobara, Bazzite (layered) | `dockwatch-*.fc*.noarch.rpm` | `sudo dnf install ./dockwatch-*.rpm` |
+| openSUSE Tumbleweed / Slowroll | `dockwatch-*.opensuse.noarch.rpm` | `sudo zypper install ./dockwatch-*.opensuse.noarch.rpm` |
+| Arch, CachyOS, EndeavourOS, Manjaro | `dockwatch-*-any.pkg.tar.zst` | `sudo pacman -U dockwatch-*.pkg.tar.zst` |
+| Any other x86_64 distro (Gentoo, Void, Alpine-glibc, NixOS with `appimage-run`, Slackware…) | `DockWatch-x86_64.AppImage` | `chmod +x DockWatch-x86_64.AppImage && ./DockWatch-x86_64.AppImage` |
+| Windows 10/11 | `DockWatch-windows.zip` | unzip, run `DockWatch.exe` |
+
+The AppImage carries its own Python and Qt; status tools (`pactl`, `nmcli`, `udisksctl`, `bluetoothctl`) still come from
+the system. Flatpak/Snap are not offered: their sandbox hides `/sys`, `/proc` and the hardware DockWatch reads.
+Build them yourself with `sh packaging/debian/build-deb.sh`, `sh packaging/fedora/build-rpm.sh` (also on openSUSE),
+`sh packaging/arch/build-pkg.sh` or `sh packaging/appimage/build-appimage.sh`.
 
 On the first start a **setup wizard** asks for language, theme, your laptop and dock, autostart and offers calibration
 (menu → *Setup wizard* to run it again). Menu → *Check for updates*: a git checkout updates itself and restarts,
