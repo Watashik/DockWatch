@@ -309,6 +309,15 @@ TR = {
     "ago_m": {"uk": "{n} хв тому", "ru": "{n} мин назад", "en": "{n} min ago"},
     "ago_h": {"uk": "{n} год тому", "ru": "{n} ч назад", "en": "{n} h ago"},
     "ago_d": {"uk": "{n} дн. тому", "ru": "{n} дн. назад", "en": "{n} d ago"},
+    "keys_help": {"uk": "1 / 2 / 3 — звичайний вигляд, згори, 3D\nX — рентген (3D) · Esc — назад\nCtrl+K — усі дії з пошуком\n"
+                        "Ctrl+, — налаштування · Ctrl+D — пристрої · Ctrl+E — події\nCtrl+B — батарея · Ctrl+M — миша\n"
+                        "Ctrl+S — зберегти картинку · F5 — оновити зараз\n3D: тягніть — обертати, колесо — масштаб, Shift+колесо — кришка",
+                  "ru": "1 / 2 / 3 — обычный вид, сверху, 3D\nX — рентген (3D) · Esc — назад\nCtrl+K — все действия с поиском\n"
+                        "Ctrl+, — настройки · Ctrl+D — устройства · Ctrl+E — события\nCtrl+B — батарея · Ctrl+M — мышь\n"
+                        "Ctrl+S — сохранить картинку · F5 — обновить сейчас\n3D: тяните — вращать, колесо — масштаб, Shift+колесо — крышка",
+                  "en": "1 / 2 / 3 — normal, top, 3D view\nX — x-ray (3D) · Esc — back\nCtrl+K — every action, searchable\n"
+                        "Ctrl+, — settings · Ctrl+D — devices · Ctrl+E — events\nCtrl+B — battery · Ctrl+M — mouse\n"
+                        "Ctrl+S — save picture · F5 — refresh now\n3D: drag — rotate, wheel — zoom, Shift+wheel — lid"},
     "palette_hint": {"uk": "Що зробити? (усі пункти меню)", "ru": "Что сделать? (все пункты меню)", "en": "What to do? (every menu item)"},
     "find": {"uk": "Пошук…", "ru": "Поиск…", "en": "Search…"},
     "s_quiet": {"uk": "Тихі години", "ru": "Тихие часы", "en": "Quiet hours"},
@@ -6370,6 +6379,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                        48: battery_window, 50: mouse_window, 37: command_palette}.get(kc) if ctrl else None  # Ctrl+B батарея, Ctrl+M мышь, Ctrl+K всё
                 if e.key() == Qt.Key_F5:
                     act = tick
+                if e.key() in (Qt.Key_F1, Qt.Key_Question):  # шпаргалка по клавишам
+                    act = lambda: QMessageBox.information(self, "DockWatch", tr("keys_help"))
                 if act:
                     act()
                     return
