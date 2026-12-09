@@ -3557,6 +3557,12 @@ def tui():
                 put(y, 3, f"{lab:<9}", a); put(y, 13, it, wht); y += 1
             if not rows:
                 put(y, 3, tr("nothing_short"), dim); y += 1
+            per = [p_ for p_ in s.get("periph", []) if p_.get("bat") is not None]
+            pw_ = s.get("power") or {}
+            if per or str(pw_.get("pct") or "").isdigit():  # заряд: ноутбук и беспроводная периферия
+                bits = ([("🔌 " if pw_.get("ac") else "🔋 ") + f"{pw_['pct']}%"] if str(pw_.get("pct") or "").isdigit() else []) + \
+                       [f"{p_['name'].split(' · ')[0]} {p_['bat']}%" for p_ in per]
+                y += 1; put(y, 3, "   ".join(bits), dim); y += 1
             y += 1
             put(y, 1, tr("events"), wht | curses.A_BOLD)
             for i, e in enumerate(log):
