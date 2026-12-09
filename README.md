@@ -57,7 +57,7 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   reports a change, slow sensors are read every 2 s. While the window is hidden in the tray the full poll runs every 3 s
   (Settings → *Background polling*) and a ~1 ms watcher wakes it immediately when something is plugged in. The 3D view stops
   its idle rotation when the window is minimized or not focused.
-- **Keyboard**: `1` `2` `3` — normal / top / 3D view, `X` — x-ray, `Esc` — back, `Ctrl+,` settings, `Ctrl+D` connected devices,
+- **Keyboard**: `1` `2` `3` — normal / top / 3D view, `X` — x-ray, `Esc` — back, `Ctrl+,` settings, `Ctrl+D` connected devices, `Ctrl+B` battery, `Ctrl+M` mouse, `Ctrl+K` command palette (every menu item with search),
   `Ctrl+E` events, `Ctrl+S` save a picture, `F5` refresh now (any keyboard layout).
 - Header: camera and microphones state (in use by which app, muted), F1/F4 mute LEDs, sound volume,
   battery level, wear and cycles, power profile, Wi‑Fi network, connected Bluetooth devices with battery.
@@ -105,18 +105,43 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   right-click the panel → Add Widgets → DockWatch).
 - `dockwatch json` — machine-readable state for scripts and widgets.
 - **Waybar / Quickshell / other bars** (Hyprland, Sway, …): `dockwatch waybar` prints one JSON line on every change
-  (`text`, `tooltip` with the list of devices, `class` docked/busy, `percentage`). Waybar config: `data/waybar-dockwatch.jsonc`;
+  (`text`, `tooltip` with the list of devices and peripheral charge, `class` docked/busy/periph-low, `percentage`). Waybar config: `data/waybar-dockwatch.jsonc`;
   in Quickshell run it with a `Process` and parse each line.
 - **Unknown laptop**: DockWatch offers to download the laptop database once; if the model is not there, it suggests the Port
   builder, and menu → *Send this laptop's layout to the database* uploads the (automatic or your) layout as a GitHub issue.
 - Right-click a drive: **Test speed** (real write/read MB/s, bypassing the cache). Menu → **Safely remove everything** before
   undocking. Right-click a monitor port: **brightness** over DDC/CI (needs `ddcutil` and access to `/dev/i2c-*`).
 - **Wireless SinoWealth mice** (HATOR, Redragon and other `258a:002f` receivers): battery, charging, current DPI and polling rate
-  next to the receiver and in the 3D label, low-battery alert (read-only for now). Needs access to the receiver's hidraw node once:
+  next to the receiver and in the 3D label, low-battery alert. **Mouse settings** (menu → *Mouse…* or click the mouse under
+  *Peripherals*): DPI stages (add/remove, 100–25600), the indicator colour of each stage, the current stage and the polling rate
+  are written into the mouse itself, the way the vendor app does it (read the settings block, change only those bytes, write it
+  back, read again and compare). The original settings are saved before the first change — *Restore original* puts them back.
+  Needs access to the receiver's hidraw node once:
   `printf '%s\n' 'KERNEL=="hidraw*", ATTRS{idVendor}=="258a", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules`
   then `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw`. On Windows nothing is needed (hid.dll).
-  `dockwatch mouse` prints the raw state.
+  `dockwatch mouse` prints the raw state; `dockwatch mouse --dpi 800,1600,3200 --stage 2 --poll 1000` (also `--colors`,
+  `--restore`) changes it from the terminal.
 - Top view shows connected **Bluetooth devices** (headphones, mouse, keyboard, gamepad, phone) with their battery.
+- **Peripherals** in the normal view: mouse, keyboard, headphones and gamepads with battery bars — SinoWealth mice, Bluetooth
+  devices and anything whose battery the kernel reports (Logitech via hid-logitech-hidpp, DualSense / Xbox pads, Wacom).
+- **Battery window** (menu → *Battery…* or click the battery line): charge over the last day / week, time off AC (power cuts)
+  shaded red with how long and how much charge they took, time left estimate, wear and cycles. The charge is logged once a
+  minute (`~/.local/share/dockwatch/battery.csv`, 14 days). Alerts when the laptop goes on battery (with the time left) and
+  when AC comes back (after how long, how much was spent).
+- **Device history**: the Connected window (`Ctrl+D`) also lists devices seen before — when last and how many times
+  (`~/.local/share/dockwatch/devices.json`); search works on both.
+- **Internet status**: "no internet" in the header when the network is up but the internet is not (router without power),
+  notifications when it drops and comes back (with how long it was gone).
+- **Settings in one file** (menu → Tools): save everything — bindings, names, your profiles, mouse backup, battery and
+  device history — to a zip and restore it on a new install.
+- **Header keys work**: click F1 / F4 to mute sound / microphone, the backlight key to cycle keyboard backlight levels.
+- **Power saver on battery** (Settings, optional): when AC is lost the power profile switches to power-saver and goes back
+  when AC returns.
+- **Sleep at low battery** (Settings → *Notifications*, off by default): on battery at the chosen charge — a warning, then
+  sleep a minute later.
+- **Command on plug-in** (Settings → *Devices*, third column): a shell command run every time that device appears — e.g.
+  `dockwatch mouse --dpi 800,1600` for a mouse, a backup script for a drive.
+- **Quiet hours** (Settings → *Notifications*): no pop-ups and no plug sound in a chosen time range; events are still logged.
 
 ## Views
 | Command | What it does |
@@ -130,6 +155,11 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
 | `dockwatch report` | collect everything needed for a new laptop profile into `~/dockwatch-report-<model>.tar.gz` (no serial numbers, user or host names) — also in the menu |
 | `dockwatch make-profile` | print a profile of this laptop (auto layout) as JSON |
 | `dockwatch json` | machine-readable state for scripts and widgets |
+| `dockwatch mouse` | SinoWealth mouse state; with `--dpi`, `--stage`, `--poll`, `--colors`, `--restore` — change its settings |
+
+Mouse settings, battery history and the connected devices with history:
+
+<p><img src="docs/win-mouse.png" width="32%"> <img src="docs/win-battery.png" width="40%"> <img src="docs/win-devices.png" width="26%"></p>
 
 ## Install
 ```sh
@@ -172,10 +202,12 @@ NetworkManager, bluez-utils, power-profiles-daemon. Only `/sys` and these user-l
 | Dock | Lenovo ThinkPad Ultra Docking Station (40AJ) | `profiles/docks/lenovo-thinkpad-ultra-dock-40aj.json` |
 | Dock (draft) | Lenovo ThinkPad Pro Dock (40AH) | `profiles/docks/lenovo-thinkpad-pro-dock-40ah.json` |
 | Dock (draft) | Lenovo ThinkPad Basic Dock (40AG) | `profiles/docks/lenovo-thinkpad-basic-dock-40ag.json` |
-| Dock (draft) | Lenovo ThinkPad USB-C Dock Gen 2 (40AS) | `profiles/docks/lenovo-thinkpad-usb-c-dock-gen2-40as.json` |
-| Dock (draft) | Dell WD19 | `profiles/docks/dell-wd19.json` |
+| Dock | Lenovo ThinkPad USB-C Dock Gen 2 (40AS) | `profiles/docks/lenovo-thinkpad-usb-c-dock-gen2-40as.json` |
+| Dock | Lenovo ThinkPad Thunderbolt 3 Dock (40AC) | `profiles/docks/lenovo-thinkpad-thunderbolt-3-dock-40ac.json` |
+| Dock | Dell WD19 (WD19S / DC / TB) | `profiles/docks/dell-wd19.json` |
 | Dock | HP UltraSlim Docking Station (2013) | `profiles/docks/hp-ultraslim-dock-2013.json` |
 | Laptop | Lenovo ThinkPad L14 Gen 1 | `profiles/laptops/lenovo-thinkpad-l14-gen1.json` |
+| Laptop | Lenovo ThinkPad L14 Gen 2 (same sides as Gen 1) | `profiles/laptops/lenovo-thinkpad-l14-gen2.json` |
 | Laptop | Lenovo IdeaPad Gaming 3 15ACH6 | `profiles/laptops/lenovo-ideapad-gaming-3-15ach6.json` |
 | Laptop | HP EliteBook Folio 1040 G3 | `profiles/laptops/hp-elitebook-folio-1040-g3.json` |
 | Laptop | Acer Nitro V 15 (ANV15-51) | `profiles/laptops/acer-nitro-v15-anv15-51.json` |
@@ -195,6 +227,15 @@ NetworkManager, bluez-utils, power-profiles-daemon. Only `/sys` and these user-l
 | Laptop | HP Victus 15 (15-fb0) | `profiles/laptops/hp-victus-15-fb0.json` |
 | Laptop | MSI Katana 15 (B13V) | `profiles/laptops/msi-katana-15-b13v.json` |
 | Laptop | Acer Nitro 5 (AN515-58) | `profiles/laptops/acer-nitro-5-an515-58.json` |
+| Laptop | ASUS Zenbook 14 OLED (UX3405) | `profiles/laptops/asus-zenbook-14-oled-ux3405.json` |
+| Laptop | Dell Latitude 5440 | `profiles/laptops/dell-latitude-5440.json` |
+| Laptop | HP OMEN 16 (2024, 16-wf1) | `profiles/laptops/hp-omen-16-wf1.json` |
+| Laptop | HP Pavilion 15 (15-eg / 15-eh) | `profiles/laptops/hp-pavilion-15-eg-eh.json` |
+| Laptop | Lenovo ThinkPad T480 (side dock: Ultra / Pro / Basic Dock) | `profiles/laptops/lenovo-thinkpad-t480.json` |
+| Laptop | Lenovo ThinkPad T490 (side dock: Ultra / Pro / Basic Dock) | `profiles/laptops/lenovo-thinkpad-t490.json` |
+| Laptop | Lenovo ThinkPad T14 Gen 1 / Gen 2 (side dock: Ultra / Pro / Basic Dock) | `profiles/laptops/lenovo-thinkpad-t14-gen1-gen2.json` |
+| Laptop | Lenovo ThinkPad X280 (side dock: Ultra / Pro / Basic Dock) | `profiles/laptops/lenovo-thinkpad-x280.json` |
+| Laptop | Lenovo IdeaPad Slim 5 14 Gen 9 | `profiles/laptops/lenovo-ideapad-slim-5-14-gen9.json` |
 | Desktop | ECS H61H2-M2 (motherboard) | `profiles/laptops/ecs-h61h2-m2.json` |
 | Laptop | anything else | auto layout (see *Any laptop* above) |
 | Desktop | anything else | auto desktop layout (see *Desktop PCs* above) |
@@ -205,7 +246,7 @@ Only the ThinkPad L14 + 40AJ pair is verified on real hardware (`"verified": tru
 
 Docks are detected by the VID:PID of their internal USB hubs, laptops by DMI; both can be chosen manually in the menu.
 
-All laptops in the database, as the 3D view draws them (body colour, keyboard, ports on their sides):
+All 30 laptops in the database, as the 3D view draws them (body colour, keyboard, ports on their sides):
 
 ![Laptops in the database](docs/laptops.png)
 
@@ -233,6 +274,8 @@ Check it with `python tools/check_profiles.py` (also run by GitHub Actions on ev
 ## Plugins
 Drop a `*.py` into `~/.local/share/dockwatch/plugins/`. A plugin may define `TR` (translations), `CLI` (extra commands),
 `on_start(ctx)`, `on_tick(state, events, ctx)` and `menu(add, ctx)`; the DockWatch module is available as `dw`.
+A plugin can also supply planned power cuts — `dw._OUTAGE["spans"] = [(start, end, "off" | "maybe"), …]` (epoch seconds):
+DockWatch then shows the next one in the header and tray, warns 15 minutes before and hatches them in the Battery window.
 
 ## Config
 `~/.config/dockwatch/config.json` — port bindings, custom labels, language, chosen profiles, options. It is written

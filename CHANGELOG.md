@@ -11,6 +11,41 @@
 - **Real shapes**: each laptop has its own thickness (base and lid, from the official dimensions), a wedge that is thinner
   at the front and rounded corners — ultrabooks are thin and soft, gaming laptops thick and squarer (`top.body`).
   Legion 5 and LOQ have the rear port bump behind the hinges, with the back ports on it (`top.body.rear`).
+- **Mouse settings for SinoWealth mice** (HATOR, Redragon…): DPI stages, indicator colours, current stage and polling rate
+  are written into the mouse (Linux and Windows); the original settings are kept for *Restore original*.
+- **Battery window**: charge history for a day / week with power cuts marked, time left, wear; alerts when the laptop goes on
+  battery and when AC comes back.
+- **Peripherals** section with battery bars (SinoWealth mice, Bluetooth, Logitech / gamepads / Wacom from the kernel).
+- Click the F1 / F4 / backlight keys in the header to mute sound / microphone or change the keyboard backlight.
+- Quiet hours for notifications.
+- Save / restore all settings as one zip (Tools menu).
+- "No internet" in the header and notifications when the internet drops / comes back.
+- Optional: switch to the power-saver profile on battery and back on AC.
+- Command on plug-in per device (Settings → Devices).
+- Click the headphones under Peripherals to choose the sound output.
+- Optional: put the laptop to sleep at a chosen charge on battery (warning first, sleep a minute later).
+- **Command palette** (`Ctrl+K`): every menu item, submenus included, in one searchable list.
+- **10 more laptops** (L14 Gen 2 and X280 too): ASUS Zenbook 14 OLED (UX3405), Dell Latitude 5440, HP OMEN 16 (2024), HP Pavilion 15, IdeaPad Slim 5 14 Gen 9, ThinkPad T480,
+  T490 and T14 Gen 1 / Gen 2 (all three work with the ThinkPad Ultra / Pro / Basic side docks) — with their shape, lid and backlight.
+- **Docks detected automatically**: ThinkPad USB-C Dock Gen 2 (40AS), Dell WD19 and the new ThinkPad Thunderbolt 3 Dock (40AC) —
+  by their USB IDs from public hardware probes and Linux bug reports.
+- Device history: the Connected window lists devices seen before, when last and how many times.
+- Shortcuts `Ctrl+B` (battery) and `Ctrl+M` (mouse); `dockwatch mouse --dpi/--stage/--poll/--colors/--restore`.
+- Tray tooltip and the Waybar module show peripheral charge; click the mouse label in 3D for its settings.
+- Normal view: the port under the cursor is outlined, its tooltip lists what is plugged in.
+- Windows, menus and tooltips follow the theme (dark, rounded, the brand accent); can be turned off in Settings.
+- The menu is grouped (*Tools*, *View*); the Connected and Events windows have cards / a time column and search.
+
+**Faster**
+- 3D frame a little lighter: settings are read without copying the whole config several times a frame, object bounds are
+  computed per face.
+
+**Fixed**
+- `pactl subscribe` outlived DockWatch when it was killed or crashed; dozens piled up and the sound server started refusing
+  every program ("too many client connections"). It now exits together with DockWatch.
+- Discord (and browsers) open the camera for 2–4 seconds every minute to list devices — that no longer shows up as
+  "camera on / off" events: the camera counts as in use only when held open for more than 6 seconds.
+- Long labels under ports (e.g. USB-C PD details) no longer run into the neighbouring port.
 
 ## 0.7.0
 

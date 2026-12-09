@@ -216,6 +216,42 @@ class SinoWealthMouse(unittest.TestCase):
         self.assertEqual(d["polling"], 1000)
         self.assertEqual(dw.sw_decode(b"\x05\x21" + bytes(60)), {})  # не тот отчёт
 
+    def block(self):
+        head = bytes.fromhex("08 21 00 00 00 00 00 00 64 11 04 37 00 04 00 09 00 0e 00 17 00 27 00 4f 00 9f 00")
+        b = bytearray(head + bytes(dw.SW_CFG_LEN - len(head)))
+        b[0x2D:0x30] = bytes.fromhex("00ff00")
+        b[dw.SW_CFG_LEN - 2] = 0xA5
+        return bytes(b) + bytes(520 - dw.SW_CFG_LEN)
+
+    def test_encode_changes_only_named_bytes(self):
+        b = self.block()
+        nb = dw.sw_encode(b, polling=500)
+        self.assertEqual([i for i in range(dw.SW_CFG_LEN) if nb[i] != b[i]], [0x0A])
+        d = dw.sw_decode(bytes(dw.sw_encode(b, stages=[400, 800, 3200], active=2, colors=["#ff0000", "00ff00", "#0000FF"])))
+        self.assertEqual(d["dpi_stages"], [400, 800, 3200])
+        self.assertEqual(d["dpi"], 3200)
+        self.assertEqual(d["colors"], ["#ff0000", "#00ff00", "#0000ff"])
+        self.assertEqual(dw.sw_encode(b), bytearray(b[:dw.SW_CFG_LEN]))  # без изменений — тот же блок
+
+    def test_encode_rejects_bad_values(self):
+        b = self.block()
+        for kw in ({"polling": 333}, {"stages": [150]}, {"stages": [30000]}, {"stages": []}, {"stages": [800] * 9},
+                   {"active": 7}, {"colors": ["red"]}):
+            with self.assertRaises(ValueError, msg=kw):
+                dw.sw_encode(b, **kw)
+        with self.assertRaises(ValueError):
+            dw.sw_encode(bytes(520))  # не блок настроек — не пишем
+
+    def test_shrinking_stages_keeps_active_valid(self):
+        d = dw.sw_decode(bytes(dw.sw_encode(self.block(), stages=[800, 1600])))  # была активна 3-я из 7
+        self.assertEqual(d["dpi"], 800)
+
+    def test_frame(self):
+        fr = dw.sw_frame(self.block())
+        self.assertEqual(len(fr), 520)
+        self.assertEqual(fr[3], dw.SW_CFG_LEN - 8)
+        self.assertEqual(fr[dw.SW_CFG_LEN - 2], 0xA5)
+
     def test_text(self):
         self.assertIn("32%", dw.sw_mouse_text({"battery": 32, "charging": False, "dpi": 1500, "polling": 1000, "linked": True}))
         self.assertEqual(dw.sw_mouse_text({"error": "permission"}), "")
@@ -236,6 +272,20 @@ class Detect(unittest.TestCase):
         (("A6", "Laptop 13 (AMD Ryzen 7040Series)"), "framework-laptop-13"),
         (("1.0", "ASUS Vivobook 15 X1504VA_X1504VA"), "asus-vivobook-15-x1504"),
         (("V1.11", "Aspire A515-58M"), "acer-aspire-5-a515-58"),
+        (("1.0", "ASUS Zenbook 14 UX3405MA_UX3405MA"), "asus-zenbook-14-oled-ux3405"),
+        (("", "Latitude 5440"), "dell-latitude-5440"),
+        (("ThinkPad T480", "20L5000AUS"), "lenovo-thinkpad-t480"),
+        (("ThinkPad T480s", "20L7001SUS"), None),
+        (("ThinkPad T490", "20N2000KUS"), "lenovo-thinkpad-t490"),
+        (("ThinkPad T490s", "20NX0009US"), None),
+        (("IdeaPad Slim 5 14IMH9", "83DA"), "lenovo-ideapad-slim-5-14-gen9"),
+        (("ThinkPad T14 Gen 1", "20S0000SUS"), "lenovo-thinkpad-t14-gen1-gen2"),
+        (("ThinkPad T14 Gen 2i", "20W0000SUS"), "lenovo-thinkpad-t14-gen1-gen2"),
+        (("ThinkPad L14 Gen 2", "20X1000SUS"), "lenovo-thinkpad-l14-gen2"),
+        (("ThinkPad X280", "20KF001JUS"), "lenovo-thinkpad-x280"),
+        (("", "OMEN by HP Gaming Laptop 16-wf1xxx"), "hp-omen-16-wf1"),
+        (("", "HP Pavilion Laptop 15-eh3xxx"), "hp-pavilion-15-eg-eh"),
+        (("", "HP Pavilion Laptop 15-eg3xxx"), "hp-pavilion-15-eg-eh"),
         (("IdeaPad Slim 3 15IAH8", "83ER"), "lenovo-ideapad-slim-3-15-2023"),
         (("IdeaPad Gaming 3 15ACH6", "82K2"), "lenovo-ideapad-gaming-3-15ach6"),
         (("LOQ 15IRH8", "82XV"), "lenovo-loq-15irh8"),
@@ -269,3 +319,195 @@ class Events(unittest.TestCase):
         self.assertEqual(dw.diff(snap(27), snap(26)), [])
         gone = dict(snap(27), ports={"usb1": {"label": "USB 1", "items": []}})
         self.assertEqual(len(dw.diff(snap(27), gone)), 1)  # настоящее отключение — по-прежнему событие
+
+
+class PowerCut(unittest.TestCase):
+    def snap(self, ac, pct, ts):
+        return {"ts": ts, "power": {"ac": ac, "pct": str(pct), "status": "Charging" if ac else "Discharging", "watts": 8.0, "wh": 40.0},
+                "slow_usb": [], "periph": [], "sensors": {}}
+
+    def test_cut_and_back(self):
+        st, cfg = {}, {"alerts": True}
+        out = dw.alerts(self.snap(False, 90, 100), self.snap(True, 90, 99), st, cfg)
+        self.assertEqual([c for c, _ in out], ["power_cut"])
+        self.assertIn("90%", out[0][1])
+        self.assertIn("5", out[0][1])  # 40 Вт·ч / 8 Вт ≈ 5 ч
+        out = dw.alerts(self.snap(True, 70, 100 + 3 * 3600), self.snap(False, 70, 100 + 3 * 3600 - 60), st, cfg)
+        self.assertEqual([c for c, _ in out], ["power_cut"])
+        self.assertIn("−20%", out[0][1])
+
+    def test_no_battery_no_alert(self):
+        s0 = self.snap(True, 0, 1); s0["power"]["pct"] = ""
+        s1 = self.snap(False, 0, 2); s1["power"]["pct"] = ""
+        self.assertEqual(dw.alerts(s1, s0, {}, {"alerts": True}), [])
+
+
+class BatteryHistory(unittest.TestCase):
+    def test_spans(self):
+        h = [(t * 60, 100, True, 0) for t in range(10)] + [(t * 60, 100 - t, False, 6) for t in range(10, 40)] + \
+            [(t * 60, 70, True, 0) for t in range(40, 50)]
+        sp = dw.bat_spans(h)
+        self.assertEqual(len(sp), 1)
+        self.assertEqual((sp[0][2], sp[0][3]), (90, 61))
+        gap = [(0, 90, False, 5), (60, 89, False, 5), (5000, 80, False, 5), (5060, 79, False, 5)]
+        self.assertEqual(len(dw.bat_spans(gap, gap=600)), 0)  # куски короче двух минут после разрыва (сон) не считаются
+
+    def test_estimate(self):
+        h = [(t * 60, 80 - t // 3, False, 7) for t in range(21)]  # −1% за 3 минуты → 20%/ч
+        self.assertAlmostEqual(dw.bat_estimate(h, {"ac": False}), 73 / 20, delta=0.5)
+        self.assertIsNone(dw.bat_estimate(h, {"ac": True}))
+
+
+class QuietHours(unittest.TestCase):
+    def at(self, h, m):
+        import time as t_
+        lt = list(t_.localtime()); lt[3], lt[4] = h, m
+        return t_.mktime(tuple(lt))
+
+    def test_overnight(self):
+        cfg = {"quiet": [23 * 60, 8 * 60]}
+        self.assertTrue(dw.in_quiet_hours(cfg, self.at(2, 0)))
+        self.assertTrue(dw.in_quiet_hours(cfg, self.at(23, 30)))
+        self.assertFalse(dw.in_quiet_hours(cfg, self.at(12, 0)))
+        self.assertFalse(dw.in_quiet_hours({"quiet": None}, self.at(2, 0)))
+        self.assertTrue(dw.in_quiet_hours({"quiet": [9 * 60, 17 * 60]}, self.at(10, 0)))
+
+
+class DeviceHistory(unittest.TestCase):
+    def test_seen_before(self):
+        import tempfile
+        old = dw.DEV_SEEN
+        with tempfile.TemporaryDirectory() as d:
+            dw.DEV_SEEN = os.path.join(d, "devices.json")
+            dw._DEVSEEN.update(keys=None, data=None)
+            try:
+                dw.dev_seen_update({"a:1:-": "Flash", "b:2:-": "Mouse"})
+                dw.dev_seen_update({"b:2:-": "Mouse"})            # флешку вынули
+                past = dw.dev_seen_list({"b:2:-"})
+                self.assertEqual([p[0] for p in past], ["Flash"])
+                dw.dev_seen_update({"a:1:-": "Flash", "b:2:-": "Mouse"})  # вставили снова
+                dw._DEVSEEN.update(keys=None, data=None)           # перечитать с диска
+                self.assertEqual(dict((p[0], p[2]) for p in dw.dev_seen_list())["Flash"], 2)
+            finally:
+                dw.DEV_SEEN = old
+                dw._DEVSEEN.update(keys=None, data=None)
+
+
+class BatteryFull(unittest.TestCase):
+    def test_full_once(self):
+        mk = lambda st, pct, ts: {"ts": ts, "power": {"ac": True, "pct": str(pct), "status": st, "watts": 0, "wh": 50.0},
+                                  "slow_usb": [], "periph": [], "sensors": {}}
+        out = dw.alerts(mk("Full", 100, 2), mk("Charging", 99, 1), {}, {"alerts": True})
+        self.assertEqual([c for c, _ in out], ["battery"])
+        self.assertEqual(dw.alerts(mk("Full", 100, 3), mk("Full", 100, 2), {}, {"alerts": True}), [])
+
+
+class OutageSchedule(unittest.TestCase):
+    def test_next(self):
+        dw._OUTAGE["spans"] = [(100, 200, "off"), (300, 400, "off")]
+        try:
+            self.assertEqual(dw.outage_next(150)[0], 100)
+            self.assertEqual(dw.outage_next(250)[0], 300)
+            self.assertIsNone(dw.outage_next(500))
+        finally:
+            dw._OUTAGE["spans"] = []
+
+
+class MouseEstimate(unittest.TestCase):
+    def test_days(self):
+        d = 86400
+        rows = [(0, 100, True), (100, 100, False), (100 + d, 90, False), (100 + 2 * d, 80, False)]  # −10 %/сутки
+        self.assertAlmostEqual(dw.mouse_estimate(rows), 8.0, delta=0.1)
+        self.assertIsNone(dw.mouse_estimate(rows[:2]))
+        self.assertIsNone(dw.mouse_estimate([(0, 50, False), (3600, 49, False)]))  # мало данных
+        self.assertIsNone(dw.mouse_estimate(rows + [(200 + 2 * d, 81, True)]))     # поставили заряжаться
+
+
+class InternetAlerts(unittest.TestCase):
+    def test_lost_and_back(self):
+        mk = lambda inet, ts: {"ts": ts, "power": {}, "slow_usb": [], "periph": [], "sensors": {}, "net": {"inet": inet}}
+        st = {}
+        self.assertEqual([c for c, _ in dw.alerts(mk("none", 10), mk("full", 0), st, {"alerts": True})], ["net"])
+        out = dw.alerts(mk("full", 10 + 3600), mk("none", 3000), st, {"alerts": True})
+        self.assertEqual([c for c, _ in out], ["net"])
+        self.assertEqual(dw.alerts(mk("full", 5), mk(None, 0), {}, {"alerts": True}), [])  # первое значение — без тревоги
+
+
+class MouseApply(unittest.TestCase):
+    """sw_apply с поддельной мышью: бэкап перед первой записью, проверка чтением, «вернуть как было», спящая мышь."""
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = (dw.SW_BACKUP, dw.sw_open)
+        dw.SW_BACKUP = os.path.join(self.tmp.name, "mouse-backup.bin")
+        head = bytes.fromhex("08 21 00 00 00 00 00 00 64 11 04 37 00 04 00 09 00 0e 00 17 00 27 00 4f 00 9f 00")
+        blk = bytearray(head + bytes(dw.SW_CFG_LEN - len(head))); blk[dw.SW_CFG_LEN - 2] = 0xA5
+        test = self
+
+        class Fake:
+            kind = "receiver"
+            linked = True
+            mem = bytes(blk) + bytes(520 - dw.SW_CFG_LEN)
+            drop = False
+
+            def cmd(self, c):
+                return bytes([5, c, 1 if Fake.linked else 0]) + bytes(5)
+
+            def bank(self):
+                return Fake.mem
+
+            def write_bank(self, b):
+                test.writes += 1
+                if not Fake.drop:  # «мышь» приняла запись
+                    Fake.mem = bytes(b[:dw.SW_CFG_LEN]) + bytes(520 - dw.SW_CFG_LEN)
+
+            def close(self):
+                pass
+        self.Fake, self.writes = Fake, 0
+        dw.sw_open = lambda: Fake()
+
+    def tearDown(self):
+        dw.SW_BACKUP, dw.sw_open = self.old
+        self.tmp.cleanup()
+
+    def test_write_backup_restore(self):
+        st, err = dw.sw_apply(polling=500, stages=[800, 1600])
+        self.assertEqual(err, "")
+        self.assertEqual((st["polling"], st["dpi_stages"]), (500, [800, 1600]))
+        self.assertTrue(os.path.exists(dw.SW_BACKUP))
+        st, err = dw.sw_apply(restore=True)
+        self.assertEqual((err, st["polling"], len(st["dpi_stages"])), ("", 1000, 7))
+
+    def test_no_write_when_unchanged(self):
+        dw.sw_apply(polling=1000)
+        self.assertEqual(self.writes, 0)
+
+    def test_sleeping_and_verify(self):
+        self.Fake.linked = False
+        self.assertEqual(dw.sw_apply(polling=500), (None, "off"))
+        self.Fake.linked, self.Fake.drop = True, True
+        self.assertEqual(dw.sw_apply(polling=500)[1], "verify")
+        self.assertEqual(dw.sw_apply(polling=333)[1], "polling 333")
+
+
+class CameraProbe(unittest.TestCase):
+    def test_short_open_ignored(self):
+        dw._CAM_SEEN.clear()
+        self.assertEqual(dw.cam_stable(["Discord"], 100), [])     # открыл
+        self.assertEqual(dw.cam_stable(["Discord"], 103), [])     # 3 с — проверка устройств
+        self.assertEqual(dw.cam_stable([], 104), [])              # закрыл — событий нет
+        self.assertEqual(dw.cam_stable(["Discord"], 200), [])
+        self.assertEqual(dw.cam_stable(["Discord"], 207), ["Discord"])  # держит дольше 6 с — настоящий звонок
+        dw._CAM_SEEN.clear()
+
+
+class DockDetect(unittest.TestCase):
+    CASES = [("17ef:a396", "lenovo-thinkpad-usb-c-dock-gen2-40as"), ("413c:b06e", "dell-wd19"),
+             ("17ef:3082", "lenovo-thinkpad-thunderbolt-3-dock-40ac"), ("17ef:3070", "lenovo-thinkpad-ultra-dock-40aj")]
+
+    def test_docks_by_usb_ids(self):
+        for vp, want in self.CASES:
+            v, p = vp.split(":")
+            dock, _lap = dw.detect_profiles({"dock": want}, {"x": {"vid": v, "pid": p}})
+            self.assertEqual((dock or {}).get("id"), want, vp)
+        self.assertIsNone(dw.detect_profiles({}, {"x": {"vid": "0bda", "pid": "5487"}})[0])  # общий хаб Realtek — не док

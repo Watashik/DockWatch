@@ -1,0 +1,148 @@
+{
+  "id": "dell-latitude-5440",
+  "name": "Dell Latitude 5440",
+  "match": {
+    "dmi": [
+      "Latitude 5440"
+    ]
+  },
+  "theme": "legion",
+  "brand": "DELL",
+  "footer": "Latitude 5440",
+  "note": "Layout from the manufacturer's manual and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://www.dell.com/support/manuals/en-us/latitude-14-5440-laptop/latitude-5440-owners-manual/external-ports-and-slots",
+    "https://www.myfixguide.com/dell-latitude-5440-review/"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.56,
+      "height": 62,
+      "title": {
+        "uk": "Latitude 5440 · лівий бік",
+        "ru": "Latitude 5440 · левый бок",
+        "en": "Latitude 5440 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.44,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_eth",
+      "kind": "rj45",
+      "g": "left",
+      "x": 0.14,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.32,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_tb1",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.47,
+      "mark": "⚡TB4",
+      "label": "TB4 ⚡",
+      "role": "power"
+    },
+    {
+      "id": "l_tb2",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.6,
+      "mark": "TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "l_sc",
+      "kind": "smartcard",
+      "g": "left",
+      "x": 0.82,
+      "mark": "",
+      "label": "Smart Card"
+    },
+    {
+      "id": "r_audio",
+      "kind": "audio",
+      "g": "right",
+      "x": 0.15,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.35,
+      "mark": "SS⚡",
+      "label": "USB ⚡"
+    },
+    {
+      "id": "r_hdmi",
+      "kind": "hdmi",
+      "g": "right",
+      "x": 0.55,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.85,
+      "mark": "🔒",
+      "label": ""
+    }
+  ],
+  "top": {
+    "size": [
+      321,
+      212
+    ],
+    "color": "#3b3e44",
+    "body": {
+      "h": [
+        14.5,
+        13.6
+      ],
+      "lid": 4.4,
+      "r": 5
+    },
+    "lid": {
+      "logo": "DELL",
+      "shape": "circle",
+      "pos": [
+        0.5,
+        0.5
+      ],
+      "size": 30,
+      "italic": false,
+      "color": "#9a9ca2"
+    }
+  }
+}

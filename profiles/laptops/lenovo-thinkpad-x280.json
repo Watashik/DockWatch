@@ -1,0 +1,145 @@
+{
+  "id": "lenovo-thinkpad-x280",
+  "name": "Lenovo ThinkPad X280",
+  "dock_connector": "lenovo-cs18",
+  "match": {
+    "dmi": [
+      "ThinkPad X280"
+    ]
+  },
+  "theme": "thinkpad",
+  "brand": "ThinkPad",
+  "footer": "ThinkPad X280",
+  "note": "Layout from Lenovo's X280 user guide and reviews (positions approximate). Ethernet only through the extension dongle or a dock. USB bindings: calibrate once.",
+  "sources": [
+    "https://download.lenovo.com/pccbbs/mobiles_pdf/tp_x280_ug_v2_en.pdf",
+    "https://www.notebookcheck.net/Lenovo-ThinkPad-X280-i5-8250U-FHD-Laptop-Review.287454.0.html"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.68,
+      "height": 62,
+      "title": {
+        "uk": "ThinkPad X280 · лівий бік",
+        "ru": "ThinkPad X280 · левый бок",
+        "en": "ThinkPad X280 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.32,
+      "height": 62,
+      "vents": [
+        0.52,
+        0.95
+      ],
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_usbc",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.08,
+      "mark": "⎓",
+      "label": "USB-C ⚡",
+      "role": "power",
+      "label_docked": {
+        "uk": "Док ⚡",
+        "ru": "Док ⚡",
+        "en": "Dock ⚡"
+      }
+    },
+    {
+      "id": "l_dock",
+      "kind": "dockport",
+      "g": "left",
+      "x": 0.26,
+      "mark": "⚡TB3",
+      "label": "TB3",
+      "role": "dock",
+      "label_docked": "@dock"
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.5,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.64,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.82,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.15,
+      "mark": "SS⚡",
+      "label": "USB ⚡"
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.36,
+      "mark": "🔒",
+      "label": ""
+    }
+  ],
+  "top": {
+    "size": [
+      311,
+      219
+    ],
+    "color": "#1c1c1f",
+    "trackpoint": true,
+    "buttons": true,
+    "body": {
+      "h": [
+        13.5,
+        12.6
+      ],
+      "lid": 4.3,
+      "r": 5
+    },
+    "lid": {
+      "logo": "ThinkPad",
+      "pos": [
+        0.17,
+        0.15
+      ],
+      "angle": -37,
+      "dot": true,
+      "italic": true,
+      "color": "#8e8e94"
+    }
+  }
+}

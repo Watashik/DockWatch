@@ -1,0 +1,167 @@
+{
+  "id": "lenovo-thinkpad-t490",
+  "name": "Lenovo ThinkPad T490",
+  "dock_connector": "lenovo-cs18",
+  "match": {
+    "dmi": [
+      "ThinkPad T490 "
+    ]
+  },
+  "theme": "thinkpad",
+  "brand": "ThinkPad",
+  "footer": "ThinkPad T490",
+  "note": "Layout from Lenovo's T490/T590 user guide and hardware maintenance manual (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://download.lenovo.com/pccbbs/mobiles_pdf/t490_t590_p43s_p53s_ug_v2_en.pdf",
+    "https://www.manualslib.com/manual/1564143/Lenovo-Thinkpad-T490.html"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.62,
+      "height": 62,
+      "title": {
+        "uk": "ThinkPad T490 · лівий бік",
+        "ru": "ThinkPad T490 · левый бок",
+        "en": "ThinkPad T490 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.38,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_usbc",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.07,
+      "mark": "⎓",
+      "label": "USB-C ⚡",
+      "role": "power",
+      "label_docked": {
+        "uk": "Док ⚡",
+        "ru": "Док ⚡",
+        "en": "Dock ⚡"
+      }
+    },
+    {
+      "id": "l_dock",
+      "kind": "dockport",
+      "g": "left",
+      "x": 0.23,
+      "mark": "⚡TB3",
+      "label": "TB3",
+      "role": "dock",
+      "label_docked": "@dock"
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.43,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.58,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.73,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "l_sd",
+      "kind": "sdslot",
+      "g": "left",
+      "x": 0.88,
+      "mark": "microSD",
+      "label": "@card",
+      "role": "card"
+    },
+    {
+      "id": "r_sc",
+      "kind": "smartcard",
+      "g": "right",
+      "x": 0.2,
+      "mark": "",
+      "label": "Smart Card"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.5,
+      "mark": "SS⚡",
+      "label": "USB ⚡"
+    },
+    {
+      "id": "r_eth",
+      "kind": "rj45",
+      "g": "right",
+      "x": 0.7,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.9,
+      "mark": "🔒",
+      "label": ""
+    }
+  ],
+  "top": {
+    "size": [
+      327,
+      227
+    ],
+    "color": "#1c1c1f",
+    "trackpoint": true,
+    "buttons": true,
+    "body": {
+      "h": [
+        13.8,
+        12.9
+      ],
+      "lid": 4.3,
+      "r": 5
+    },
+    "lid": {
+      "logo": "ThinkPad",
+      "pos": [
+        0.17,
+        0.15
+      ],
+      "angle": -37,
+      "dot": true,
+      "italic": true,
+      "color": "#8e8e94"
+    }
+  }
+}

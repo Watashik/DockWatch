@@ -4,7 +4,7 @@ set -e
 D="$1"; cd "$(dirname "$0")/.."
 install -Dm755 dockwatch.py "$D/usr/share/dockwatch/dockwatch.py"
 mkdir -p "$D/usr/share/dockwatch"
-cp -r profiles data "$D/usr/share/dockwatch/"
+cp -r profiles data CHANGELOG.md "$D/usr/share/dockwatch/"
 [ -d plasmoid ] && cp -r plasmoid "$D/usr/share/dockwatch/"
 find "$D/usr/share/dockwatch" -name '__pycache__' -prune -exec rm -rf {} +
 install -dm755 "$D/usr/bin"

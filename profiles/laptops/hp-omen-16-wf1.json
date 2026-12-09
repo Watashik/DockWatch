@@ -1,0 +1,159 @@
+{
+  "id": "hp-omen-16-wf1",
+  "name": "HP OMEN 16 (2024, 16-wf1)",
+  "match": {
+    "dmi": [
+      "16-wf1"
+    ]
+  },
+  "theme": "omen",
+  "brand": "OMEN",
+  "footer": "OMEN 16",
+  "note": "Layout from the manufacturer's manual and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://www.notebookcheck.net/HP-Omen-16-2024-review-QHD-gaming-notebook-with-Core-i9-and-RTX-4080-for-EUR3-200.804952.0.html",
+    "https://www.digit.in/reviews/laptops/hp-omen-16-2024-review-the-best-fhd-gaming-experience.html"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.43,
+      "height": 62,
+      "title": {
+        "uk": "OMEN 16 · лівий бік",
+        "ru": "OMEN 16 · левый бок",
+        "en": "OMEN 16 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.57,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      },
+      "vents": [
+        0.6,
+        0.96
+      ]
+    },
+    {
+      "id": "back",
+      "row": 2,
+      "w": 0.6,
+      "height": 62,
+      "title": {
+        "uk": "задня сторона",
+        "ru": "задняя сторона",
+        "en": "back"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_tb1",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.3,
+      "mark": "TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "l_tb2",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.42,
+      "mark": "TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.72,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.4,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "b_dc",
+      "kind": "barrel",
+      "g": "back",
+      "x": 0.22,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    },
+    {
+      "id": "b_eth",
+      "kind": "rj45",
+      "g": "back",
+      "x": 0.4,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "b_hdmi",
+      "kind": "hdmi",
+      "g": "back",
+      "x": 0.58,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "b_usb",
+      "kind": "usb",
+      "g": "back",
+      "x": 0.76,
+      "mark": "SS",
+      "label": "USB 2"
+    }
+  ],
+  "top": {
+    "size": [
+      369,
+      259
+    ],
+    "color": "#1d1e22",
+    "body": {
+      "h": [
+        19.5,
+        18.0
+      ],
+      "lid": 5.0,
+      "r": 4
+    },
+    "kbd_light": "rgb",
+    "keyboard": {
+      "layout": "numpad"
+    },
+    "lid": {
+      "logo": "OMEN",
+      "pos": [
+        0.5,
+        0.5
+      ],
+      "size": 40,
+      "italic": false,
+      "spacing": 8,
+      "color": "#c9ccd1"
+    }
+  }
+}
