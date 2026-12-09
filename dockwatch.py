@@ -321,6 +321,32 @@ TR = {
     "import_ask": {"uk": "Замінити поточні налаштування тими, що у файлі? DockWatch перезапуститься.",
                    "ru": "Заменить текущие настройки теми, что в файле? DockWatch перезапустится.",
                    "en": "Replace the current settings with the ones in the file? DockWatch will restart."},
+    "pk_search": {"uk": "Пошук за назвою або моделлю…", "ru": "Поиск по названию или модели…", "en": "Search by name or model…"},
+    "pk_all_brands": {"uk": "Усі бренди", "ru": "Все бренды", "en": "All brands"},
+    "pk_all": {"uk": "Усі", "ru": "Все", "en": "All"},
+    "pk_f_dock": {"uk": "З боковим доком", "ru": "С боковым доком", "en": "With a side dock"},
+    "pk_f_gaming": {"uk": "Ігрові", "ru": "Игровые", "en": "Gaming"},
+    "pk_f_thin": {"uk": "Тонкі", "ru": "Тонкие", "en": "Thin"},
+    "pk_f_verified": {"uk": "Перевірені", "ru": "Проверенные", "en": "Verified"},
+    "pk_f_mine": {"uk": "Мої", "ru": "Мои", "en": "Mine"},
+    "pk_f_pc": {"uk": "ПК", "ru": "ПК", "en": "Desktop PCs"},
+    "pk_f_fits": {"uk": "Підходять до мого ноутбука", "ru": "Подходят к моему ноутбуку", "en": "Fit my laptop"},
+    "pk_f_side": {"uk": "Бокові (ThinkPad)", "ru": "Боковые (ThinkPad)", "en": "Side docks (ThinkPad)"},
+    "pk_f_usbc": {"uk": "USB-C / Thunderbolt", "ru": "USB-C / Thunderbolt", "en": "USB-C / Thunderbolt"},
+    "pk_s_name": {"uk": "За назвою", "ru": "По названию", "en": "By name"},
+    "pk_s_brand": {"uk": "За брендом", "ru": "По бренду", "en": "By brand"},
+    "pk_s_size": {"uk": "За розміром", "ru": "По размеру", "en": "By size"},
+    "pk_s_ports": {"uk": "За кількістю портів", "ru": "По числу портов", "en": "By number of ports"},
+    "cancel": {"uk": "Скасувати", "ru": "Отмена", "en": "Cancel"},
+    "pk_choose": {"uk": "Вибрати", "ru": "Выбрать", "en": "Choose"},
+    "pk_ports": {"uk": "роз'ємів", "ru": "разъёмов", "en": "ports"},
+    "pk_t_verified": {"uk": "перевірено", "ru": "проверено", "en": "verified"},
+    "pk_t_mine": {"uk": "свій", "ru": "свой", "en": "mine"},
+    "pk_t_dock": {"uk": "боковий док", "ru": "боковой док", "en": "side dock"},
+    "pk_t_pc": {"uk": "ПК", "ru": "ПК", "en": "PC"},
+    "pk_t_fits": {"uk": "підходить", "ru": "подходит", "en": "fits"},
+    "pk_t_detected": {"uk": "визначено", "ru": "определён", "en": "detected"},
+    "pk_shown": {"uk": "Показано {n} з {m}", "ru": "Показано {n} из {m}", "en": "{n} of {m} shown"},
     "m_whatsnew": {"uk": "Що нового…", "ru": "Что нового…", "en": "What's new…"},
     "wn_none": {"uk": "Список змін не знайдено.", "ru": "Список изменений не найден.", "en": "No changelog found."},
     "palette_hint": {"uk": "Що зробити? (усі пункти меню)", "ru": "Что сделать? (все пункты меню)", "en": "What to do? (every menu item)"},
@@ -7646,6 +7672,206 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         lay.addWidget(tb); cb = QPushButton(tr("close")); cb.clicked.connect(dlg.accept); lay.addWidget(cb, 0, Qt.AlignRight)
         dlg.exec()
 
+    PORT_TINT = {"usb": "#d9dde3", "usbc": "#9fd0ff", "dockport": "#9fd0ff", "hdmi": "#ffb24a", "dp": "#ffb24a", "minidp": "#ffb24a",
+                 "vga": "#6fa8ff", "rj45": "#5fd38a", "audio": "#ff8fc4", "dc": "#ff5a4f", "barrel": "#ff5a4f", "sdslot": "#c9a227",
+                 "card": "#c9a227", "smartcard": "#8a8f98", "sim": "#8a8f98", "lock": "#6b7079", "sidedock": "#9fd0ff"}
+
+    def profile_thumb(prof, kind, W=176, H=112):
+        """Картинка-превью профиля для выбора: корпус в цвет модели в масштабе, клавиатура, разъёмы по бокам цветом типа;
+        ПК — корпус с панелями, док — плита с разъёмами сзади."""
+        pm = QPixmap(W * 2, H * 2); pm.setDevicePixelRatio(2); pm.fill(Qt.transparent)
+        q = QPainter(pm); q.setRenderHint(QPainter.Antialiasing)
+        ports = prof.get("ports", [])
+        sides = {g.get("id"): g for g in prof.get("groups", [])}
+
+        def side_of(pt):
+            gid = str(pt.get("g", "")).lower()
+            return "left" if "left" in gid else "right" if "right" in gid else "back" if ("back" in gid or "rear" in gid) else "front"
+        if kind == "docks":
+            r = QRectF(14, H * 0.32, W - 28, H * 0.42)
+            q.setPen(QPen(QColor("#4a4d55"), 1.2)); q.setBrush(QColor("#25272c")); q.drawRoundedRect(r, 8, 8)
+            rear = [pt for pt in ports if side_of(pt) != "front"] or ports
+            for pt in rear:
+                x = r.left() + 8 + (r.width() - 16) * float(pt.get("x", 0.5))
+                q.setPen(Qt.NoPen); q.setBrush(QColor(PORT_TINT.get(pt.get("kind"), "#aaaaaa")))
+                q.drawRoundedRect(QRectF(x - 4, r.top() + r.height() * 0.38, 8, 6), 1.5, 1.5)
+            q.setPen(QColor("#8a8f98")); q.setFont(font(10)); q.drawText(QRectF(0, r.bottom() + 4, W, 16), Qt.AlignCenter,
+                                                                          f"{len(rear)} " + tr("pk_ports"))
+        elif prof.get("desktop"):
+            r = QRectF(W * 0.36, 8, W * 0.28, H - 16)
+            q.setPen(QPen(QColor("#4a4d55"), 1.2)); q.setBrush(QColor("#1d1f23")); q.drawRoundedRect(r, 4, 4)
+            for i, pt in enumerate(ports[:16]):
+                q.setPen(Qt.NoPen); q.setBrush(QColor(PORT_TINT.get(pt.get("kind"), "#aaaaaa")))
+                q.drawRect(QRectF(r.left() + 6 + (i % 3) * 8, r.top() + 10 + (i // 3) * 9, 5, 4))
+        else:
+            top = prof.get("top") or {}
+            mw, md = (top.get("size") or [330, 225])[:2]
+            sc = min((W - 36) / 380.0, (H - 16) / 270.0)
+            bw, bd = mw * sc, md * sc
+            r = QRectF((W - bw) / 2, (H - bd) / 2, bw, bd)
+            col = QColor(top.get("color") or "#2a2c31")
+            rad = float((top.get("body") or {}).get("r", 3)) * sc * 1.6 + 2
+            q.setPen(QPen(col.lighter(130), 1)); q.setBrush(col); q.drawRoundedRect(r, rad, rad)
+            light = col.lightness() > 140
+            kb = QRectF(r.left() + bw * 0.07, r.top() + bd * 0.1, bw * 0.86, bd * 0.42)
+            q.setPen(Qt.NoPen); q.setBrush(QColor(0, 0, 0, 120 if not light else 60)); q.drawRoundedRect(kb, 2, 2)
+            kl = top.get("kbd_light")
+            if kl:  # подсветка клавиатуры модели
+                g_ = QLinearGradient(kb.topLeft(), kb.topRight())
+                if kl == "rgb":
+                    for i, c_ in enumerate(("#ff3b47", "#ffb03b", "#3bff8a", "#3bb2ff", "#b36bff")):
+                        cc = QColor(c_); cc.setAlpha(90); g_.setColorAt(i / 4, cc)
+                else:
+                    cc = QColor(kl); cc.setAlpha(80); g_.setColorAt(0, cc); g_.setColorAt(1, cc)
+                q.setBrush(QBrush(g_)); q.drawRoundedRect(kb.adjusted(2, 2, -2, -2), 2, 2)
+            tp = QRectF(r.center().x() - bw * 0.16, kb.bottom() + bd * 0.08, bw * 0.32, bd * 0.26)
+            q.setBrush(QColor(0, 0, 0, 70 if not light else 35)); q.drawRoundedRect(tp, 2, 2)
+            if top.get("trackpoint"):
+                q.setBrush(QColor("#e2231a")); q.drawEllipse(QPointF(r.center().x(), kb.top() + kb.height() * 0.62), 1.8, 1.8)
+            for pt in ports:  # разъёмы по краям: слева / справа / сзади
+                sd, f = side_of(pt), float(pt.get("x", 0.5))
+                q.setBrush(QColor(PORT_TINT.get(pt.get("kind"), "#aaaaaa"))); q.setPen(Qt.NoPen)
+                if sd == "left":
+                    q.drawRoundedRect(QRectF(r.left() - 5, r.top() + bd * f - 3, 5, 6), 1, 1)
+                elif sd == "right":
+                    q.drawRoundedRect(QRectF(r.right(), r.bottom() - bd * f - 3, 5, 6), 1, 1)
+                elif sd == "back":
+                    q.drawRoundedRect(QRectF(r.right() - bw * f - 3, r.top() - 5, 6, 5), 1, 1)
+        q.end()
+        return pm
+
+    def profile_picker(kind):
+        """Выбор ноутбука / дока: карточки с превью, поиск, фильтр по бренду и свойствам, сортировка."""
+        from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem, QHBoxLayout, QPushButton, QListView
+        from PySide6.QtCore import QSize
+        cfg = load_config()
+        key = "laptop_choice" if kind == "laptops" else "dock_choice"
+        cur = cfg.get(key, "auto")
+        profs = load_profiles(kind)
+        det_dock, det_laptop = detect_profiles(cfg, usb_devices())
+        det = det_laptop if kind == "laptops" else det_dock
+        lap = view.s.get("laptop") or {}
+        dlg = QDialog(view); dlg.setWindowTitle("DockWatch · " + tr("m_laptop" if kind == "laptops" else "m_dock")); dlg.resize(940, 640)
+        lay = QVBoxLayout(dlg)
+        top_ = QHBoxLayout()
+        ed = QLineEdit(); ed.setPlaceholderText(tr("pk_search")); ed.setClearButtonEnabled(True); top_.addWidget(ed, 3)
+        brand = QComboBox(); brand.addItem(tr("pk_all_brands"), "")
+        for b_ in sorted({(p.get("brand") or "").strip() for p in profs if p.get("brand")}, key=str.lower):
+            brand.addItem(b_, b_)
+        top_.addWidget(brand, 1)
+        flt = QComboBox()
+        if kind == "laptops":
+            for k_, t_ in (("", "pk_all"), ("dock", "pk_f_dock"), ("gaming", "pk_f_gaming"), ("thin", "pk_f_thin"),
+                           ("verified", "pk_f_verified"), ("mine", "pk_f_mine"), ("pc", "pk_f_pc")):
+                flt.addItem(tr(t_), k_)
+        else:
+            for k_, t_ in (("", "pk_all"), ("fits", "pk_f_fits"), ("side", "pk_f_side"), ("usbc", "pk_f_usbc")):
+                flt.addItem(tr(t_), k_)
+        top_.addWidget(flt, 1)
+        srt = QComboBox()
+        for k_, t_ in (("name", "pk_s_name"), ("brand", "pk_s_brand"), ("size", "pk_s_size"), ("ports", "pk_s_ports")):
+            srt.addItem(tr(t_), k_)
+        top_.addWidget(srt, 1)
+        lay.addLayout(top_)
+        lst = QListWidget(); lst.setViewMode(QListView.IconMode); lst.setResizeMode(QListView.Adjust); lst.setMovement(QListView.Static)
+        lst.setIconSize(QSize(176, 112)); lst.setGridSize(QSize(206, 188)); lst.setSpacing(6); lst.setWordWrap(True)
+        lst.setUniformItemSizes(True)
+        lay.addWidget(lst, 1)
+        info = QLabel(" "); info.setWordWrap(True); info.setStyleSheet("color:#888;"); lay.addWidget(info)
+        bot = QHBoxLayout(); bot.addStretch(1)
+        cancel = QPushButton(tr("cancel")); ok = QPushButton(tr("pk_choose")); ok.setDefault(True)
+        bot.addWidget(cancel); bot.addWidget(ok); lay.addLayout(bot)
+
+        def gaming(p):
+            return bool((p.get("top") or {}).get("kbd_light") == "rgb" or re.search(r"nitro|legion|loq|rog|tuf|omen|victus|katana|gaming", p.get("name", ""), re.I))
+
+        def thin(p):
+            return float(((p.get("top") or {}).get("body") or {}).get("h", [99])[0]) <= 13
+
+        def tags(p):
+            t = []
+            if p.get("verified"):
+                t.append("✓ " + tr("pk_t_verified"))
+            if p.get("user"):
+                t.append(tr("pk_t_mine"))
+            if kind == "laptops" and p.get("dock_connector"):
+                t.append(tr("pk_t_dock"))
+            if p.get("desktop"):
+                t.append(tr("pk_t_pc"))
+            if kind == "docks" and lap and not dock_compat(p, lap, False):
+                t.append("✓ " + tr("pk_t_fits"))
+            if det and p.get("id") == det.get("id"):
+                t.append("🔍 " + tr("pk_t_detected"))
+            return t
+        entries = [{"id": "auto", "name": tr("auto", x=(det or {}).get("name") or tr("not_found")), "auto": True}]
+        if kind == "docks":
+            entries.append({"id": "none", "name": tr("no_dock"), "none": True})
+        entries += profs
+        items = []
+        for p in entries:
+            it = QListWidgetItem()
+            if p.get("auto") or p.get("none"):
+                pm = QPixmap(176 * 2, 112 * 2); pm.setDevicePixelRatio(2); pm.fill(Qt.transparent)
+                qq = QPainter(pm); qq.setRenderHint(QPainter.Antialiasing); qq.setPen(QPen(QColor("#6b7079"), 1.5, Qt.DashLine))
+                qq.setBrush(Qt.NoBrush); qq.drawRoundedRect(QRectF(30, 22, 116, 68), 10, 10)
+                qq.setFont(font(26)); qq.setPen(QColor("#9aa0a8")); qq.drawText(QRectF(30, 22, 116, 68), Qt.AlignCenter, "🔍" if p.get("auto") else "∅")
+                qq.end(); it.setIcon(QIcon(pm))
+            else:
+                it.setIcon(QIcon(profile_thumb(p, kind)))
+            t_ = tags(p) if not (p.get("auto") or p.get("none")) else []
+            it.setText(p["name"] + ("\n" + " · ".join(t_) if t_ else ""))
+            it.setData(Qt.UserRole, p["id"])
+            it.setToolTip(p["name"] + ("\n" + p.get("note", "") if p.get("note") else ""))
+            if p["id"] == cur:
+                it.setSelected(True)
+                f_ = it.font(); f_.setBold(True); it.setFont(f_)
+            items.append((it, p)); lst.addItem(it)
+
+        def score(p, how):
+            if p.get("auto"):
+                return (0, "")
+            if p.get("none"):
+                return (1, "")
+            top = p.get("top") or {}
+            return (2, {"name": p.get("name", "").lower(), "brand": ((p.get("brand") or "zz").lower(), p.get("name", "").lower()),
+                        "size": (-float((top.get("size") or [0])[0]), p.get("name", "")),
+                        "ports": (-len(p.get("ports", [])), p.get("name", ""))}[how])
+
+        def refresh(*_):
+            words = ed.text().lower().split()
+            b_, f_, how = brand.currentData(), flt.currentData(), srt.currentData()
+            for it, p in items:
+                lst.takeItem(lst.row(it))
+            shown = 0
+            for it, p in sorted(items, key=lambda ip: score(ip[1], how)):
+                special = p.get("auto") or p.get("none")
+                hay = " ".join([p.get("name", ""), p.get("brand", "") or "", " ".join((p.get("match") or {}).get("dmi", []))]).lower()
+                okk = special or (all(w in hay for w in words) and (not b_ or p.get("brand") == b_) and (
+                    not f_ or (f_ == "dock" and p.get("dock_connector")) or (f_ == "gaming" and gaming(p)) or (f_ == "thin" and thin(p)) or
+                    (f_ == "verified" and p.get("verified")) or (f_ == "mine" and p.get("user")) or (f_ == "pc" and p.get("desktop")) or
+                    (f_ == "fits" and lap and not dock_compat(p, lap, False)) or (f_ == "side" and p.get("connector") not in (None, "usb-c")) or
+                    (f_ == "usbc" and p.get("connector") == "usb-c")))
+                if okk and (special and (words or b_ or f_)):
+                    okk = False  # при поиске/фильтре «Авто» и «Без дока» не мешают
+                if okk:
+                    lst.addItem(it); shown += 0 if special else 1
+                    if p["id"] == cur:
+                        it.setSelected(True)
+            info.setText(tr("pk_shown", n=shown, m=len(profs)))
+        for w_ in (brand, flt, srt):
+            w_.currentIndexChanged.connect(refresh)
+        ed.textChanged.connect(refresh)
+
+        def choose(item=None):
+            item = item or lst.currentItem() or (lst.selectedItems() or [None])[0]
+            if item is None:
+                return
+            dlg.accept(); apply(**{key: item.data(Qt.UserRole)})
+        lst.itemDoubleClicked.connect(choose); ok.clicked.connect(lambda: choose()); cancel.clicked.connect(dlg.reject)
+        lst.currentItemChanged.connect(lambda it, _p: info.setText(it.toolTip().replace("\n", " — ")) if it else None)
+        refresh(); ed.setFocus()
+        dlg.exec()
+
     def command_palette():
         """Ctrl+K: все пункты меню (и подменю) в одном списке с поиском — набрал пару букв, Enter."""
         from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem
@@ -8163,17 +8389,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 ("m_dock", "docks", "dock_choice", det_dock or {"name": cfg.get("dock") and next(
                     (p["name"] for p in load_profiles("docks") if p["id"] == cfg.get("dock")), None) or tr("not_found")},
                  [("none", tr("no_dock"))])):
-            sub = menu.addMenu(tr(title))
-            grp = QActionGroup(sub)
-            cur = cfg.get(choice_key, "auto")
-            opts = [("auto", tr("auto", x=(det or {}).get("name") or tr("not_found")))]
-            opts += [(p["id"], p["name"]) for p in load_profiles(kind)] + extra
-            for val, name in opts:
-                a = sub.addAction(name)
-                a.setCheckable(True)
-                a.setChecked(val == cur)
-                grp.addAction(a)
-                a.triggered.connect(lambda _=False, k=choice_key, v=val: apply(**{k: v}))
+            cur = cfg.get(choice_key, "auto")  # выбор — окном с превью, поиском и фильтрами (раньше — подменю на 30+ пунктов)
+            cur_name = (det or {}).get("name") if cur == "auto" else dict(extra).get(cur) or next(
+                (p["name"] for p in load_profiles(kind) if p["id"] == cur), cur)
+            menu.addAction(f"{tr(title)}: {cur_name or tr('not_found')}…", lambda k=kind: profile_picker(k))
         sub = menu.addMenu(tr("m_lang"))
         grp = QActionGroup(sub)
         for code, name in (("uk", "Українська"), ("ru", "Русский"), ("en", "English")):
@@ -8402,6 +8621,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                                                               "colors": ["#00ff00", "#0000ff", "#ff0000", "#ffff00"]}
         QTimer.singleShot(int(os.environ.get("DOCKWATCH_DIALOG_DELAY", "1500")), shot_dialog)
         QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window, "devices": view.show_devices, "palette": command_palette, "whatsnew": whats_new,
+                                     "laptops": lambda: profile_picker("laptops"), "docks": lambda: profile_picker("docks"),
                                      "export": lambda: (settings_export(), app.quit())}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
     elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")

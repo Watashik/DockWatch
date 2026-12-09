@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Choosing a laptop or dock** is a window with previews (body colour and size, keyboard backlight, ports by type),
+  search by name or model, brand and property filters (side dock, gaming, thin, verified, fits my laptop…) and sorting.
+
 ## 0.8.1
 
 **Packages for more distributions**
