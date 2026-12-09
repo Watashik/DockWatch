@@ -5934,6 +5934,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                             q.setFont(font(9)); q.setPen(STATC)
                             q.drawText(QRectF(cx - 60, r.bottom() + 18, 120, 14), Qt.AlignCenter, short)
                         self.rects[pt["id"]] = QRectF(cx - 36 * kz, r.top(), 72 * kz, r.height() + 20)
+                        if pt["id"] == getattr(self, "hover_port", None) and not self.editing:  # порт под курсором
+                            hc = QColor(accent(pt["kind"]) if busy else DIM); hc.setAlpha(70)
+                            q.setPen(QPen(hc, 1.2)); q.setBrush(Qt.NoBrush)
+                            q.drawRoundedRect(self.rects[pt["id"]].adjusted(2, 2, -2, 18), 8, 8)
                     if g.get("tower"):
                         self.tower(q, QRectF(off + CW - 24 - tower_w + 8, y + 2, tower_w - 8, h + 18))
                     x += gw + gap
@@ -6458,6 +6462,20 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 self.setToolTip(tr("m_settings").rstrip("…") if hov else tr("top_view") if thov else
                                 tr("events") if ehov else tr("v3d") if vhov else tr("connected"))
                 return
+            if not (self.view3d or self.topview or self.editing):  # подсказка по порту: что подключено и потребление
+                hp_ = next((pid for pid, r_ in self.rects.items() if r_.contains(pos)), None)
+                if hp_ != getattr(self, "hover_port", None):
+                    self.hover_port = hp_
+                    pt = self.s["ports"].get(hp_) if hp_ else None
+                    tip = ""
+                    if pt:
+                        from html import escape as esc_
+                        tip = f"<b>{esc_(pt['label'])}</b>" + "".join(
+                            f"<br>{esc_(it)}" + (f"<br><span style='color:#999'>{esc_(st)}</span>" if st else "")
+                            for it, st in zip(pt["items"], pt["stats"]))
+                        if not pt["items"]:
+                            tip += f"<br><span style='color:#999'>{tr('free')}</span>"
+                    self.setToolTip(tip); self.update()
             if self.editing and getattr(self, "drag", None):
                 pt = self.s["ports"][self.drag]
                 gid = self.group_at(pos) or pt["g"]
