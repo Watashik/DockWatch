@@ -2319,6 +2319,8 @@ def sw_mouse_status(raw=False):
     return st
 
 
+_SW_NAME = {}
+SW_MODELS = {"2610": "HATOR Pulsar 2 Pro", "2945": "Redragon M690 PRO"}  # ответ identify → модель (вместо «2.4G Wireless Receiver»)
 SW_CFG_LEN = 154            # значимая часть блока настроек (отчёт 8): заканчивается маркером a5 00
 SW_POLL = {1: 125, 2: 250, 3: 500, 4: 1000}
 SW_MAX_STAGES = 7
@@ -2597,6 +2599,11 @@ def snapshot(cfg=None):
         if cfg["seen"].get(k) != nm:
             cfg["seen"][k] = nm
             seen_dirty = True
+        if (d["vid"], d["pid"]) in SW_IDS and not cfg["names"].get(k):  # приёмник мыши — название самой мыши, если знаем
+            fw_ = (sw_mouse_cached() or {}).get("firmware")
+            if fw_ in SW_MODELS:
+                _SW_NAME[k] = SW_MODELS[fw_]  # запомнить: спящая мышь не отвечает, а имя не должно прыгать (иначе «переподключения»)
+            nm = _SW_NAME.get(k, nm)
         nm = cfg["names"].get(k) or nm
         devmap[k] = nm
         item = f"{usb_icon(d)} {nm}"
@@ -7344,7 +7351,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         else:
             acc = RED.name() if RED is not None else "#d71921"
             head = QHBoxLayout()
-            title = QLabel("🖱 " + (st.get("name") or "SinoWealth") + (f"  <span style='color:#888'>fw {st['firmware']}</span>" if st.get("firmware") else ""))
+            title = QLabel("🖱 " + (SW_MODELS.get(st.get("firmware")) or "SinoWealth") + (f"  <span style='color:#888'>fw {st['firmware']}</span>" if st.get("firmware") else ""))
             title.setTextFormat(Qt.RichText); title.setStyleSheet("font-size:15px;font-weight:600;"); head.addWidget(title); head.addStretch(1)
             if st.get("battery") is not None or st.get("charging"):
                 b = st.get("battery")
