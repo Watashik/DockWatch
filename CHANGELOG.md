@@ -18,6 +18,10 @@
 - **Peripherals** section with battery bars (SinoWealth mice, Bluetooth, Logitech / gamepads / Wacom from the kernel).
 - Click the F1 / F4 / backlight keys in the header to mute sound / microphone or change the keyboard backlight.
 - Quiet hours for notifications.
+- Device history: the Connected window lists devices seen before, when last and how many times.
+- Shortcuts `Ctrl+B` (battery) and `Ctrl+M` (mouse); `dockwatch mouse --dpi/--stage/--poll/--colors/--restore`.
+- Tray tooltip and the Waybar module show peripheral charge; click the mouse label in 3D for its settings.
+- Normal view: the port under the cursor is outlined, its tooltip lists what is plugged in.
 - Windows, menus and tooltips follow the theme (dark, rounded, the brand accent); can be turned off in Settings.
 - The menu is grouped (*Tools*, *View*); the Connected and Events windows have cards / a time column and search.
 

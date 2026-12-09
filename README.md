@@ -128,6 +128,8 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   shaded red with how long and how much charge they took, time left estimate, wear and cycles. The charge is logged once a
   minute (`~/.local/share/dockwatch/battery.csv`, 14 days). Alerts when the laptop goes on battery (with the time left) and
   when AC comes back (after how long, how much was spent).
+- **Device history**: the Connected window (`Ctrl+D`) also lists devices seen before — when last and how many times
+  (`~/.local/share/dockwatch/devices.json`); search works on both.
 - **Header keys work**: click F1 / F4 to mute sound / microphone, the backlight key to cycle keyboard backlight levels.
 - **Quiet hours** (Settings → *Notifications*): no pop-ups and no plug sound in a chosen time range; events are still logged.
 

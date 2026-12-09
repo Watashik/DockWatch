@@ -305,6 +305,10 @@ TR = {
     "hk_spk": {"uk": "Звук: увімкнути/вимкнути", "ru": "Звук: включить/выключить", "en": "Sound on/off"},
     "hk_mic": {"uk": "Мікрофон: увімкнути/вимкнути", "ru": "Микрофон: включить/выключить", "en": "Microphone on/off"},
     "hk_kbd": {"uk": "Підсвітка клавіатури: наступний рівень", "ru": "Подсветка клавиатуры: следующий уровень", "en": "Keyboard backlight: next level"},
+    "dev_past": {"uk": "Раніше підключались", "ru": "Раньше подключались", "en": "Seen before"},
+    "ago_m": {"uk": "{n} хв тому", "ru": "{n} мин назад", "en": "{n} min ago"},
+    "ago_h": {"uk": "{n} год тому", "ru": "{n} ч назад", "en": "{n} h ago"},
+    "ago_d": {"uk": "{n} дн. тому", "ru": "{n} дн. назад", "en": "{n} d ago"},
     "find": {"uk": "Пошук…", "ru": "Поиск…", "en": "Search…"},
     "s_quiet": {"uk": "Тихі години", "ru": "Тихие часы", "en": "Quiet hours"},
     "periph": {"uk": "Периферія", "ru": "Периферия", "en": "Peripherals"},
@@ -1722,6 +1726,69 @@ def log_event(text):
         pass
 
 
+DEV_SEEN = os.path.expanduser("~/.local/share/dockwatch/devices.json")
+_DEVSEEN = {"keys": None, "data": None}
+
+
+def dev_seen_update(devmap):
+    """Когда что подключали: {ключ устройства: {"name", "first", "last", "count"}}. Пишется только при изменении набора
+    подключённого (не на каждом опросе); окно «Пристрої» показывает «Раніше підключались»."""
+    keys = frozenset(devmap)
+    if keys == _DEVSEEN["keys"]:
+        return
+    if _DEVSEEN["data"] is None:
+        try:
+            with open(DEV_SEEN) as f:
+                _DEVSEEN["data"] = json.load(f)
+        except (OSError, ValueError):
+            _DEVSEEN["data"] = {}
+    data, now, old = _DEVSEEN["data"], int(time.time()), _DEVSEEN["keys"] or frozenset()
+    for k in keys:
+        e = data.setdefault(k, {"name": devmap[k], "first": now, "last": now, "count": 0})
+        e["name"], e["last"] = devmap[k], now
+        if k not in old:
+            e["count"] = e.get("count", 0) + 1
+    for k in old - keys:  # отключили — запомнить время
+        if k in data:
+            data[k]["last"] = now
+    _DEVSEEN["keys"] = keys
+    try:
+        os.makedirs(os.path.dirname(DEV_SEEN), exist_ok=True)
+        with open(DEV_SEEN + ".tmp", "w") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(DEV_SEEN + ".tmp", DEV_SEEN)
+    except OSError:
+        pass
+
+
+def dev_seen_list(current=()):
+    """[(имя, последний раз, сколько раз)] устройств, которых сейчас нет, новые сверху."""
+    data = _DEVSEEN["data"]
+    if data is None:
+        try:
+            with open(DEV_SEEN) as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {}
+    for _ in range(3):  # словарь дописывает фоновый опрос — копия может не получиться с первого раза
+        try:
+            items = list(data.items())
+            break
+        except RuntimeError:
+            items = []
+    return sorted(((v.get("name", k), v.get("last", 0), v.get("count", 1)) for k, v in items if k not in current),
+                  key=lambda x: -x[1])
+
+
+def ago(ts):
+    d = max(0, int(time.time() - ts))
+    if d < 3600:
+        return tr("ago_m", n=max(1, d // 60))
+    if d < 86400:
+        return tr("ago_h", n=d // 3600)
+    return tr("ago_d", n=d // 86400)
+
+
 BAT_LOG = os.path.expanduser("~/.local/share/dockwatch/battery.csv")
 _BATLOG = {"t": 0.0, "key": None, "trimmed": 0.0}
 
@@ -2612,6 +2679,7 @@ def snapshot(cfg=None):
             put(pid, item, stat)
         else:
             loose.append(item); loose_stats.append(stat if show else "")
+    dev_seen_update(devmap)
     if seen_dirty:
         try:
             with CONFIG_LOCK:  # опрос идёт в фоне — дописываем только «seen», не затирая свежие настройки
@@ -4003,6 +4071,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                              f"<td><span style='color:{TXT.name()}'>{e(it)}</span>"
                              + (f"<br><span style='color:{STATC.name()};font-size:12px'>{e(st)}</span>" if st else "") + "</td></tr></table>")
             doc = "".join(parts) or f"<p style='color:{DIM.name()}'>{e(tr('nothing'))}</p>"
+            past = [x for x in dev_seen_list(set((self.s.get("devs") or {}).keys())) if not needle or needle in x[0].lower()][:40]
+            if past:  # раньше подключались: что это была за флешка и когда
+                doc += f"<p style='color:{DIM.name()};margin-top:14px'><b>{e(tr('dev_past'))}</b></p><table width='100%' cellpadding='3'>"
+                doc += "".join(f"<tr><td style='color:{TXT.name()}'>{e(nm)}</td><td width='140' style='color:{DIM.name()}'>{e(ago(ts))}</td>"
+                               f"<td width='70' style='color:{DIM.name()}'>×{n}</td></tr>" for nm, ts, n in past) + "</table>"
             if doc != self.devhtml:
                 self.devhtml = doc
                 sb = self.devtext.verticalScrollBar().value()

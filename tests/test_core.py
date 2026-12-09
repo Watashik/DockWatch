@@ -357,3 +357,23 @@ class QuietHours(unittest.TestCase):
         self.assertFalse(dw.in_quiet_hours(cfg, self.at(12, 0)))
         self.assertFalse(dw.in_quiet_hours({"quiet": None}, self.at(2, 0)))
         self.assertTrue(dw.in_quiet_hours({"quiet": [9 * 60, 17 * 60]}, self.at(10, 0)))
+
+
+class DeviceHistory(unittest.TestCase):
+    def test_seen_before(self):
+        import tempfile
+        old = dw.DEV_SEEN
+        with tempfile.TemporaryDirectory() as d:
+            dw.DEV_SEEN = os.path.join(d, "devices.json")
+            dw._DEVSEEN.update(keys=None, data=None)
+            try:
+                dw.dev_seen_update({"a:1:-": "Flash", "b:2:-": "Mouse"})
+                dw.dev_seen_update({"b:2:-": "Mouse"})            # флешку вынули
+                past = dw.dev_seen_list({"b:2:-"})
+                self.assertEqual([p[0] for p in past], ["Flash"])
+                dw.dev_seen_update({"a:1:-": "Flash", "b:2:-": "Mouse"})  # вставили снова
+                dw._DEVSEEN.update(keys=None, data=None)           # перечитать с диска
+                self.assertEqual(dict((p[0], p[2]) for p in dw.dev_seen_list())["Flash"], 2)
+            finally:
+                dw.DEV_SEEN = old
+                dw._DEVSEEN.update(keys=None, data=None)
