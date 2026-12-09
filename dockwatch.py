@@ -6751,7 +6751,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         for i, (k, nm) in enumerate(seen):
             it = QTableWidgetItem(nm); it.setToolTip(k); it.setFlags(Qt.ItemIsEnabled); dt.setItem(i, 0, it)
             dt.setItem(i, 1, QTableWidgetItem(cfg["names"].get(k, "")))
-        dl.addWidget(dt); tabs.addTab(dw, tr("s_devices"))
+        dl.addWidget(dt)
+        if view.s.get("sw_mouse"):  # настройки мыши — и отсюда
+            from PySide6.QtWidgets import QPushButton
+            mb_ = QPushButton("🖱 " + tr("m_mouse")); mb_.clicked.connect(mouse_window); dl.addWidget(mb_, 0, Qt.AlignLeft)
+        tabs.addTab(dw, tr("s_devices"))
         lay = QVBoxLayout(dlg); lay.addWidget(tabs)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); lay.addWidget(bb)
         bb.accepted.connect(dlg.accept); bb.rejected.connect(dlg.reject)
