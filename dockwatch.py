@@ -4058,7 +4058,7 @@ def qt_app(mode):
                 if rear:  # выступ сзади: блок уже корпуса, порты задней стороны — на нём
                     rw, rh = Wm * float(rear.get("w", 0.8)), float(rear.get("h", Hb - 2))
                     rbody(-rw / 2, rw / 2, bev, rh, -Dm / 2, Zb + Rc + 2, min(Rc, 4.0), body_c.darker(108),
-                          {"back": side_tex("laptop", "back", rw * 3, rh * 3, span=rw / Wm)}, shell=True)
+                          {"back": side_tex("laptop", "back", rw * 3, rh * 3, span=rw / Wm)}, shell=True, group="rear")
                 rbody(-Wm / 2, Wm / 2, bev, Hb, Zb, Dm / 2, Rc, body_c, {
                     "top": (840, 840 * Dm / Wm, deck, deck_sig, []),
                     "left": side_tex("laptop", "left", Dm * 3, Hs * 3), "right": side_tex("laptop", "right", Dm * 3, Hs * 3),
@@ -4589,12 +4589,12 @@ def qt_app(mode):
             if tilt_a:  # наклон ноутбука в доке
                 faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True), f_[2],
                               (f_[3][:5] + ([tl(p_) for p_ in f_[3][5]],)) if f_[3] and len(f_[3]) > 5 else f_[3]) + tuple(f_[4:]))
-                            if f_[6] in ("laptop", "lid") else f_ for f_ in faces]
+                            if f_[6] in ("laptop", "lid", "rear") else f_ for f_ in faces]
                 labels[:n_lab] = [(tl(p3), t_, c_) for p3, t_, c_ in labels[:n_lab]]
             allp = [p_ for f_ in faces if f_[4] != 0.5 for p_ in f_[0]]  # вместе с периферией — чтобы она влезала в окно
             # центр — середина габаритов самого ноутбука (с крышкой); раньше среднее всех вершин уводило модель вбок
             # туда, где геометрия гуще (порты, детали дока)
-            lapp = [p_ for f_ in faces[:n_core] if f_[6] in ("laptop", "lid") and f_[4] != 0.5 for p_ in f_[0]] or allp
+            lapp = [p_ for f_ in faces[:n_core] if f_[6] in ("laptop", "lid", "rear") and f_[4] != 0.5 for p_ in f_[0]] or allp
             mx = (min(p_[0] for p_ in lapp) + max(p_[0] for p_ in lapp)) / 2
             my = (min(p_[1] for p_ in allp) + max(p_[1] for p_ in allp)) / 2 - yoff
             mz = (min(p_[2] for p_ in allp) + max(p_[2] for p_ in allp)) / 2  # по глубине — вся сцена (клавиатура спереди)
@@ -4633,11 +4633,17 @@ def qt_app(mode):
 
             def gcmp(a_, b_):
                 pair = {a_, b_}
-                if pair == {"lid", "laptop"}:  # крышка: смотрим на экран — сначала крышка, сзади — сначала корпус
+                if pair == {"lid", "laptop"} or pair == {"lid", "rear"}:  # крышка: смотрим на экран — сначала крышка, сзади — сначала корпус
                     hn = tl(lid_xf((0, 1, 0), normal=True), True)
                     hp = tl((0, py_, pz))
                     behind = sum((cam[k] - hp[k]) * hn[k] for k in range(3)) > 0
-                    first = "laptop" if behind else "lid"
+                    other = "laptop" if "laptop" in pair else "rear"
+                    if other == "rear":  # выступ за петлями — с обратной стороны крышки
+                        behind = not behind
+                    first = other if behind else "lid"
+                    return -1 if a_ == first else 1
+                if pair == {"rear", "laptop"}:  # выступ сзади: виден из-за корпуса только сзади
+                    first = "rear" if cam[2] > tl((0, 0, Zb))[2] else "laptop"
                     return -1 if a_ == first else 1
                 if "lid" in pair and "dock" in pair:
                     return -1 if a_ == "dock" else 1
