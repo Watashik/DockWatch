@@ -3,7 +3,7 @@ on:
   push:
     tags: ["v*"]
     branches: [next]
-    paths: ["packaging/**", ".github/workflows/packages.yml"]  # правки упаковки — проверить сборку без релиза
+    paths: ["packaging/**", "flake.nix", ".github/workflows/packages.yml"]  # правки упаковки — проверить сборку без релиза
   workflow_dispatch:
 jobs:
   deb:
@@ -64,6 +64,13 @@ jobs:
           test -s appimage.png
       - uses: actions/upload-artifact@v4
         with: {name: appimage, path: DockWatch-x86_64.AppImage}
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix build .#default -L 2>&1 | tail -n 20
+      - run: ./result/bin/dockwatch dump --lang en | head -5
   exe:
     runs-on: windows-latest
     steps:
