@@ -4015,6 +4015,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         def update_state(self, s, events):
             if self.editing:
                 return
+            dpi_ = next((re.search(r"(\d+) DPI", p_["name"]).group(1) for p_ in s.get("periph", [])
+                         if p_["kind"] == "mouse" and re.search(r"(\d+) DPI", p_["name"])), None)
+            if dpi_ and getattr(self, "last_dpi", None) not in (None, dpi_):  # нажали кнопку DPI на мыши — показать крупно
+                self.osd = (f"🖱 {dpi_} DPI", time.monotonic())
+            self.last_dpi = dpi_ or getattr(self, "last_dpi", None)
             self.s = s
             cfg_ = load_config()
             self.plug_anim = bool(cfg_.get("plug_anim"))
@@ -6057,6 +6062,16 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     if isinstance(v_, QPainter) and v_.isActive():
                         v_.end()
                 del e, tb
+            osd = getattr(self, "osd", None)
+            if osd and time.monotonic() - osd[1] < 1.6:  # всплывашка поверх всего (смена DPI мыши)
+                a_ = min(1.0, (1.6 - (time.monotonic() - osd[1])) / 0.4)
+                q = QPainter(self); q.setRenderHint(QPainter.Antialiasing)
+                f_ = font(20, bold=True); q.setFont(f_)
+                tw_ = QFontMetricsF(f_).horizontalAdvance(osd[0]) + 40
+                r_ = QRectF((self.width() - tw_) / 2, self.height() * 0.42, tw_, 48)
+                q.setPen(Qt.NoPen); q.setBrush(QColor(10, 10, 12, int(220 * a_))); q.drawRoundedRect(r_, 14, 14)
+                c_ = QColor(TXT); c_.setAlpha(int(255 * a_)); q.setPen(c_); q.drawText(r_, Qt.AlignCenter, osd[0]); q.end()
+                QTimer.singleShot(40, self.update)
             if PERF:
                 perf_log("paint", t0)
 
