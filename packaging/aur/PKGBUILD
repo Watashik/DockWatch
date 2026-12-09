@@ -20,7 +20,7 @@ package() {
   cd "$srcdir/$pkgname"
   install -Dm644 dockwatch.py "$pkgdir/usr/share/dockwatch/dockwatch.py"
   chmod 755 "$pkgdir/usr/share/dockwatch/dockwatch.py"
-  cp -r --no-preserve=ownership profiles data "$pkgdir/usr/share/dockwatch/"
+  cp -r --no-preserve=ownership profiles data CHANGELOG.md "$pkgdir/usr/share/dockwatch/"
   find "$pkgdir/usr/share/dockwatch" -name '__pycache__' -prune -exec rm -rf {} +
   install -dm755 "$pkgdir/usr/bin"
   ln -s /usr/share/dockwatch/dockwatch.py "$pkgdir/usr/bin/dockwatch"

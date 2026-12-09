@@ -315,6 +315,8 @@ TR = {
                   "en": "1 / 2 / 3 — normal, top, 3D view\nX — x-ray (3D) · Esc — back\nCtrl+K — every action, searchable\n"
                         "Ctrl+, — settings · Ctrl+D — devices · Ctrl+E — events\nCtrl+B — battery · Ctrl+M — mouse\n"
                         "Ctrl+S — save picture · F5 — refresh now\n3D: drag — rotate, wheel — zoom, Shift+wheel — lid"},
+    "m_whatsnew": {"uk": "Що нового…", "ru": "Что нового…", "en": "What's new…"},
+    "wn_none": {"uk": "Список змін не знайдено.", "ru": "Список изменений не найден.", "en": "No changelog found."},
     "palette_hint": {"uk": "Що зробити? (усі пункти меню)", "ru": "Что сделать? (все пункты меню)", "en": "What to do? (every menu item)"},
     "find": {"uk": "Пошук…", "ru": "Поиск…", "en": "Search…"},
     "s_quiet": {"uk": "Тихі години", "ru": "Тихие часы", "en": "Quiet hours"},
@@ -7289,6 +7291,25 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         else:
             QMessageBox.information(view, "DockWatch", tr("base_found", x=lap.get("name", "")))
 
+    def whats_new():
+        """Что нового: раздел CHANGELOG.md (неопубликованное и текущая версия) — из меню и сам после обновления."""
+        from PySide6.QtWidgets import QTextBrowser, QPushButton
+        txt = ""
+        for d_ in (HERE, getattr(sys, "_MEIPASS", "")):
+            try:
+                with open(os.path.join(d_, "CHANGELOG.md"), encoding="utf-8") as f_:
+                    txt = f_.read()
+                break
+            except OSError:
+                continue
+        parts = re.split(r"(?m)^## ", txt)[1:3]  # «Unreleased» (если есть) и последняя версия
+        md = "\n".join("## " + p_ for p_ in parts) or tr("wn_none")
+        dlg = QDialog(view); dlg.setWindowTitle("DockWatch · " + tr("m_whatsnew").rstrip("…") + f" · {VERSION}"); dlg.resize(720, 560)
+        lay = QVBoxLayout(dlg); tb = QTextBrowser(); tb.setOpenExternalLinks(True); tb.setMarkdown(md)
+        tb.setStyleSheet(f"QTextBrowser {{ background:{BGC.name()}; color:{TXT.name()}; border:1px solid {EDGE.name()}; border-radius:8px; padding:10px; }}")
+        lay.addWidget(tb); cb = QPushButton(tr("close")); cb.clicked.connect(dlg.accept); lay.addWidget(cb, 0, Qt.AlignRight)
+        dlg.exec()
+
     def command_palette():
         """Ctrl+K: все пункты меню (и подменю) в одном списке с поиском — набрал пару букв, Enter."""
         from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem
@@ -7695,6 +7716,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         tools.addAction(tr("m_report"), make_report_ui)
         tools.addAction(tr("m_tui"), lambda: run_in_terminal("tui"))
         tools.addAction(tr("m_update"), check_updates_ui)
+        tools.addAction(tr("m_whatsnew"), whats_new)
         look = menu.addMenu(tr("m_look"))  # что показывать: потребление, док, точка на крышке
         for key, opt in (("m_stats", "show_stats"), ("m_hidedock", "hide_dock")):
             a = look.addAction(tr(key))
@@ -7828,6 +7850,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             else:
                 QTimer.singleShot(600, wizard)
         QTimer.singleShot(4000, suggest_base)
+        cfg0 = load_config()
+        if cfg0.get("last_version") != VERSION:  # обновились — один раз показать, что нового (при первой установке — нет)
+            if cfg0.get("last_version") and not tray_mode:
+                QTimer.singleShot(1500, whats_new)
+            cfg0["last_version"] = VERSION; save_config(cfg0)
 
     def anim_tick():
         if view.isVisible() and view.animating():
@@ -7965,7 +7992,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                                                               "active": 1, "dpi": 1600, "polling": 1000,
                                                               "colors": ["#00ff00", "#0000ff", "#ff0000", "#ffff00"]}
         QTimer.singleShot(int(os.environ.get("DOCKWATCH_DIALOG_DELAY", "1500")), shot_dialog)
-        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window, "devices": view.show_devices, "palette": command_palette}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
+        QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window, "devices": view.show_devices, "palette": command_palette, "whatsnew": whats_new}.get(os.environ["DOCKWATCH_DIALOG"], app.quit))
     elif os.environ.get("DOCKWATCH_SCREENSHOT"):
         sz = os.environ.get("DOCKWATCH_SIZE", "1100x640").split("x")
         view.resize(int(sz[0]), int(sz[1]))
