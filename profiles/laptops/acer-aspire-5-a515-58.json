@@ -115,5 +115,5 @@
     "keyboard": {
       "layout": "numpad"
     }
-  , "lid": {"logo": "acer", "pos": [0.5, 0.5], "size": 42, "italic": false, "color": "#c8cbd0", "texture": "brushed"}}
+  , "lid": {"logo": "acer", "pos": [0.5, 0.5], "size": 42, "italic": false, "color": "#c8cbd0", "texture": "brushed"}, "body": {"h": [13.5, 12.5], "lid": 4.4, "r": 6}}
 }

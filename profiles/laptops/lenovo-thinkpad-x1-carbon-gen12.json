@@ -114,5 +114,5 @@
     "color": "#1c1c1f",
     "trackpoint": true,
     "buttons": true
-  , "lid": {"logo": "ThinkPad", "pos": [0.17, 0.15], "angle": -37, "dot": true, "italic": true, "color": "#8e8e94", "texture": "carbon", "extra": [{"text": "X1", "pos": [0.9, 0.88], "size": 44, "italic": true, "color": "#b4b4ba", "alpha": 220}]}}
+  , "lid": {"logo": "ThinkPad", "pos": [0.17, 0.15], "angle": -37, "dot": true, "italic": true, "color": "#8e8e94", "texture": "carbon", "extra": [{"text": "X1", "pos": [0.9, 0.88], "size": 44, "italic": true, "color": "#b4b4ba", "alpha": 220}]}, "body": {"h": [11, 10], "lid": 4, "r": 7}}
 }

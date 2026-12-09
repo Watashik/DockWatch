@@ -121,5 +121,5 @@
       220
     ],
     "color": "#4b4f56"
-  , "lid": {"logo": "ROG", "pos": [0.86, 0.86], "size": 22, "italic": false, "spacing": 3, "color": "#a8abb2", "decor": [{"type": "slash", "from": [0.18, 0.88], "to": [0.62, 0.12], "segments": 9, "width": 9, "color": "#f2f6ff"}]}}
+  , "lid": {"logo": "ROG", "pos": [0.86, 0.86], "size": 22, "italic": false, "spacing": 3, "color": "#a8abb2", "decor": [{"type": "slash", "from": [0.18, 0.88], "to": [0.62, 0.12], "segments": 9, "width": 9, "color": "#f2f6ff"}]}, "body": {"h": [12, 11.2], "lid": 4.3, "r": 9}}
 }

@@ -139,5 +139,5 @@
     "keyboard": {
       "layout": "numpad"
     }
-  , "lid": {"logo": "NITRO", "pos": [0.5, 0.5], "size": 40, "italic": true, "spacing": 5, "color": "#d0d3d8", "glow": "#d71921", "decor": [{"type": "stripes", "color": "#10ffffff", "width": 2, "step": 34, "slope": 0.5}, {"type": "line", "from": [0.08, 0.86], "to": [0.4, 0.62], "color": "#d71921", "width": 5}, {"type": "line", "from": [0.92, 0.86], "to": [0.6, 0.62], "color": "#d71921", "width": 5}]}, "kbd_light": "rgb"}
+  , "lid": {"logo": "NITRO", "pos": [0.5, 0.5], "size": 40, "italic": true, "spacing": 5, "color": "#d0d3d8", "glow": "#d71921", "decor": [{"type": "stripes", "color": "#10ffffff", "width": 2, "step": 34, "slope": 0.5}, {"type": "line", "from": [0.08, 0.86], "to": [0.4, 0.62], "color": "#d71921", "width": 5}, {"type": "line", "from": [0.92, 0.86], "to": [0.6, 0.62], "color": "#d71921", "width": 5}]}, "kbd_light": "rgb", "body": {"h": [21.5, 19.5], "lid": 5.4, "r": 4}}
 }

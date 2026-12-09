@@ -120,5 +120,5 @@
     "keyboard": {
       "layout": "numpad"
     }
-  , "lid": {"logo": "MSI", "shape": "shield", "pos": [0.5, 0.48], "size": 36, "italic": false, "spacing": 2, "color": "#b5b8be", "decor": [{"type": "line", "from": [0.0, 0.08], "to": [0.22, 0.0], "color": "#d71921", "width": 6}, {"type": "line", "from": [1.0, 0.08], "to": [0.78, 0.0], "color": "#d71921", "width": 6}]}, "kbd_light": "#ff2a2a"}
+  , "lid": {"logo": "MSI", "shape": "shield", "pos": [0.5, 0.48], "size": 36, "italic": false, "spacing": 2, "color": "#b5b8be", "decor": [{"type": "line", "from": [0.0, 0.08], "to": [0.22, 0.0], "color": "#d71921", "width": 6}, {"type": "line", "from": [1.0, 0.08], "to": [0.78, 0.0], "color": "#d71921", "width": 6}]}, "kbd_light": "#ff2a2a", "body": {"h": [19.5, 18.5], "lid": 5.4, "r": 3}}
 }

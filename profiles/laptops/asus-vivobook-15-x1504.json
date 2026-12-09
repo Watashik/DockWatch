@@ -115,5 +115,5 @@
     "keyboard": {
       "layout": "numpad"
     }
-  , "lid": {"logo": "VIVOBOOK", "pos": [0.18, 0.86], "size": 26, "italic": false, "spacing": 3, "color": "#5f6268"}}
+  , "lid": {"logo": "VIVOBOOK", "pos": [0.18, 0.86], "size": 26, "italic": false, "spacing": 3, "color": "#5f6268"}, "body": {"h": [13.5, 12.5], "lid": 4.4, "r": 8}}
 }

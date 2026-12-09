@@ -89,5 +89,5 @@
       229
     ],
     "color": "#c4c6c9"
-  , "lid": {"shape": "gear", "pos": [0.5, 0.5], "size": 44, "color": "#9a9ca2"}}
+  , "lid": {"shape": "gear", "pos": [0.5, 0.5], "size": 44, "color": "#9a9ca2"}, "body": {"h": [11.5, 11.5], "lid": 4.3, "r": 5}}
 }

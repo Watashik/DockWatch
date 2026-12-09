@@ -63,5 +63,5 @@
       199
     ],
     "color": "#c9cacc"
-  , "lid": {"logo": "DELL", "shape": "circle", "pos": [0.5, 0.5], "size": 30, "italic": false, "color": "#9a9ca2", "texture": "brushed"}}
+  , "lid": {"logo": "DELL", "shape": "circle", "pos": [0.5, 0.5], "size": 30, "italic": false, "color": "#9a9ca2", "texture": "brushed"}, "body": {"h": [11.5, 11], "lid": 3.8, "r": 9}}
 }

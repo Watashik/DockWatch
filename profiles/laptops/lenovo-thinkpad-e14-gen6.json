@@ -119,5 +119,5 @@
     "color": "#2a2b2f",
     "trackpoint": true,
     "buttons": true
-  , "lid": {"logo": "ThinkPad", "pos": [0.17, 0.15], "angle": -37, "dot": true, "italic": true, "color": "#9a9aa0", "extra": [{"text": "Lenovo", "pos": [0.88, 0.9], "size": 18, "alpha": 120}]}}
+  , "lid": {"logo": "ThinkPad", "pos": [0.17, 0.15], "angle": -37, "dot": true, "italic": true, "color": "#9a9aa0", "extra": [{"text": "Lenovo", "pos": [0.88, 0.9], "size": 18, "alpha": 120}]}, "body": {"h": [13.5, 12.5], "lid": 4.5, "r": 5}}
 }

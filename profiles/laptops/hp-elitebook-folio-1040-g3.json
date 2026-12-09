@@ -78,7 +78,7 @@
       ]
     },
     "color": "#c4c7cc"
-  , "lid": {"logo": "hp", "shape": "circle", "pos": [0.5, 0.5], "size": 40, "italic": true, "color": "#e8eaee", "alpha": 230, "glow": "#ffffff", "texture": "brushed"}},
+  , "lid": {"logo": "hp", "shape": "circle", "pos": [0.5, 0.5], "size": 40, "italic": true, "color": "#e8eaee", "alpha": 230, "glow": "#ffffff", "texture": "brushed"}, "body": {"h": [11.5, 10.5], "lid": 4.3, "r": 7}},
   "dock_connector": "hp-ultraslim-2013",
   "match": {
     "dmi": [

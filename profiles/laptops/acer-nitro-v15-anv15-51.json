@@ -81,7 +81,7 @@
       ]
     },
     "color": "#1e1f22"
-  , "lid": {"logo": "NITRO", "pos": [0.5, 0.5], "size": 40, "italic": true, "spacing": 5, "color": "#c9ccd1", "decor": [{"type": "line", "from": [0.0, 0.62], "to": [0.32, 0.62], "color": "#d71921", "width": 4}, {"type": "line", "from": [0.68, 0.38], "to": [1.0, 0.38], "color": "#d71921", "width": 4}]}, "kbd_light": "#ff3b30"},
+  , "lid": {"logo": "NITRO", "pos": [0.5, 0.5], "size": 40, "italic": true, "spacing": 5, "color": "#c9ccd1", "decor": [{"type": "line", "from": [0.0, 0.62], "to": [0.32, 0.62], "color": "#d71921", "width": 4}, {"type": "line", "from": [0.68, 0.38], "to": [1.0, 0.38], "color": "#d71921", "width": 4}]}, "kbd_light": "#ff3b30", "body": {"h": [18, 17], "lid": 4.9, "r": 4}},
   "match": {
     "dmi": [
       "Nitro ANV15-51",

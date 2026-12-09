@@ -3840,7 +3840,13 @@ def qt_app(mode):
             if pc:
                 self.xray = False                 # рентген — только у ноутбуков
                 Wm, Dm = 190.0, 420.0             # корпус Midi-Tower: ширина × глубина, мм
-            Hb = 24.0 if Wm > 345 else 21.0  # чуть толще настоящего — чтобы порты на боках было видно
+            Hb = 24.0 if Wm > 345 else 21.0  # без описания в профиле — чуть толще настоящего, чтобы порты на боках было видно
+            bspec = top.get("body") or {}  # форма корпуса модели: толщина сзади/спереди (клин), толщина крышки, радиус углов
+            if bspec.get("h") and not pc:
+                Hb = float(bspec["h"][0])
+            Hf = float((bspec.get("h") or [Hb, Hb])[-1]) if not pc else Hb  # высота у переднего края (клин)
+            Ht = float(bspec.get("lid", 6.0))                             # толщина крышки
+            Rc = float(bspec.get("r", 0.0))                               # скругление углов в плане, мм
             dock = self.s.get("dock") if (self.s.get("docked") and not self.s.get("dock_hidden")) else None  # в 3D док — только когда ноут в нём
             top_y, bot_y = 70.0, H - 40.0           # 3D на всё окно (интерфейс поверх); центр чуть ниже шапки
             avail_h = max(160.0, bot_y - top_y)
@@ -3881,6 +3887,56 @@ def qt_app(mode):
                     if xf:
                         pts = [xf(p_) for p_ in pts]; n = xf(n, normal=True)
                     faces.append((pts, n, color, (tex or {}).get(name), layer, shell, group))
+
+            def rbody(x0_, x1_, y0_, y1_, z0_, z1_, r_, color, tex=None, xf=None, shell=False, group="laptop", y1f=None):
+                """Призма со скруглёнными углами в плане (r_), верх может опускаться к переднему краю (y1f — клин).
+                Текстуры верха/низа натягиваются на описанный прямоугольник и обрезаются по скруглённому контуру;
+                боковые текстуры — на прямые участки сторон."""
+                tex = tex or {}
+                y1f = y1_ if y1f is None else y1f
+                r_ = max(0.0, min(r_, (x1_ - x0_) / 2 - 1, (z1_ - z0_) / 2 - 1))
+
+                def ytop(z_):
+                    return y1_ + (y1f - y1_) * (z_ - z0_) / (z1_ - z0_)
+                ring = []  # контур по часовой (вид сверху: x вправо, z к зрителю), от заднего левого угла
+                segs = 4 if r_ > 0 else 0
+                for cx_, cz_, a0 in ((x1_ - r_, z0_ + r_, -90), (x1_ - r_, z1_ - r_, 0), (x0_ + r_, z1_ - r_, 90), (x0_ + r_, z0_ + r_, 180)):
+                    for k in range(segs + 1):
+                        a_ = math.radians(a0 + 90 * k / max(1, segs))
+                        ring.append((cx_ + r_ * math.cos(a_), cz_ + r_ * math.sin(a_)))
+                if not segs:
+                    ring = [(x1_, z0_), (x1_, z1_), (x0_, z1_), (x0_, z0_)]
+                X = (lambda p_: xf(p_)) if xf else (lambda p_: p_)
+                XN = (lambda n_: xf(n_, normal=True)) if xf else (lambda n_: n_)
+                # верх (с наклоном клина) и низ
+                tn = (0.0, 1.0, (y1_ - y1f) / (z1_ - z0_)); ln_ = math.sqrt(1 + tn[2] ** 2); tn = (0.0, 1 / ln_, tn[2] / ln_)
+                top_pts = [X((x_, ytop(z_), z_)) for x_, z_ in ring]
+                quad_t = [X(v) for v in ((x0_, y1_, z0_), (x1_, y1_, z0_), (x1_, y1f, z1_), (x0_, y1f, z1_))]
+                t_ = tex.get("top")
+                faces.append((top_pts, XN(tn), color, (t_ + (quad_t,)) if t_ and segs else t_, 1, shell, group))
+                bot_pts = [X((x_, y0_, z_)) for x_, z_ in reversed(ring)]
+                quad_b = [X(v) for v in ((x0_, y0_, z1_), (x1_, y0_, z1_), (x1_, y0_, z0_), (x0_, y0_, z0_))]
+                b_ = tex.get("bottom")
+                faces.append((bot_pts, XN((0, -1, 0)), color, (b_ + (quad_b,)) if b_ and segs else b_, 1, shell, group))
+                # боковые прямые участки — с текстурами (порты), скругления — гладкие
+                sides = {"back": ((x1_ - r_, z0_), (x0_ + r_, z0_), (0, 0, -1)), "right": ((x1_, z1_ - r_), (x1_, z0_ + r_), (1, 0, 0)),
+                         "front": ((x0_ + r_, z1_), (x1_ - r_, z1_), (0, 0, 1)), "left": ((x0_, z0_ + r_), (x0_, z1_ - r_), (-1, 0, 0))}
+                for name, ((ax, az), (bx, bz), n_) in sides.items():
+                    if abs(ax - bx) + abs(az - bz) < 0.5:
+                        continue
+                    pts = [X((ax, ytop(az), az)), X((bx, ytop(bz), bz)), X((bx, y0_, bz)), X((ax, y0_, az))]
+                    faces.append((pts, XN(n_), color, tex.get(name), 1, shell, group))
+                if segs:
+                    n_r = len(ring)
+                    for i in range(n_r):
+                        if i % (segs + 1) == segs:
+                            continue  # переход к следующему углу — это прямой участок, он уже есть
+                        (ax, az), (bx, bz) = ring[i], ring[i + 1]
+                        mx_, mz_ = (ax + bx) / 2, (az + bz) / 2
+                        cx_ = x1_ - r_ if mx_ > (x0_ + x1_) / 2 else x0_ + r_; cz_ = z1_ - r_ if mz_ > (z0_ + z1_) / 2 else z0_ + r_
+                        nl = math.hypot(mx_ - cx_, mz_ - cz_) or 1
+                        faces.append(([X((ax, ytop(az), az)), X((bx, ytop(bz), bz)), X((bx, y0_, bz)), X((ax, y0_, az))],
+                                      XN(((mx_ - cx_) / nl, 0, (mz_ - cz_) / nl)), color, None, 1, shell, group))
 
             # крышка вращается вокруг оси петель (вдоль X, у заднего верхнего края)
             a = math.radians(st["lid"])
@@ -3990,16 +4046,18 @@ def qt_app(mode):
             if pc:
                 self.pc_tower(box, faces, ports, side_of, Wm, Dm)
             else:
-                box(-Wm / 2 + 3, Wm / 2 - 3, 0, 3, -Dm / 2 + 3, Dm / 2 - 3, body_c.darker(130),
-                    {"bottom": (Wm * 3, Dm * 3, bottom_tex, ("bottom", THEME["name"]), [])}, shell=True)  # скос и дно
-                box(-Wm / 2, Wm / 2, 3, Hb, -Dm / 2, Dm / 2, body_c, {
+                bev = 3.0 if not bspec else 2.0  # скос к дну
+                Hs = (Hb + Hf) / 2  # высота боковой текстуры (порты) — средняя по клину
+                rbody(-Wm / 2 + bev, Wm / 2 - bev, 0, bev, -Dm / 2 + bev, Dm / 2 - bev, max(0.0, Rc - bev), body_c.darker(130),
+                      {"bottom": (Wm * 3, Dm * 3, bottom_tex, ("bottom", THEME["name"]), [])}, shell=True)  # скос и дно
+                rbody(-Wm / 2, Wm / 2, bev, Hb, -Dm / 2, Dm / 2, Rc, body_c, {
                     "top": (840, 840 * Dm / Wm, deck, deck_sig, []),
-                    "left": side_tex("laptop", "left", Dm * 3, Hb * 3), "right": side_tex("laptop", "right", Dm * 3, Hb * 3),
-                    "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hb * 3)}, shell=True)
-                box(-Wm / 2, Wm / 2, Hb, Hb + 6, -Dm / 2, Dm / 2, body_c, {
+                    "left": side_tex("laptop", "left", Dm * 3, Hs * 3), "right": side_tex("laptop", "right", Dm * 3, Hs * 3),
+                    "back": side_tex("laptop", "back", Wm * 3, Hb * 3), "front": side_tex("laptop", "front", Wm * 3, Hf * 3)}, shell=True, y1f=Hf)
+                rbody(-Wm / 2, Wm / 2, Hb, Hb + Ht, -Dm / 2, Dm / 2, Rc, body_c, {
                     "bottom": (900, 900 * Dm / Wm, screen, scr_sig, []),
                     "top": (900, 900 * Dm / Wm, lid_logo, ("logo", THEME["name"], lap.get("brand"), json.dumps(lid_spec, sort_keys=True)), [])},
-                xf=lid_xf, shell=True, group="lid")
+                      xf=lid_xf, shell=True, group="lid")
             tilt_a = 0.0  # в доке ноутбук лежит с наклоном: зад поднят толстой частью дока, перёд — на тонкой плите
 
             def tl(v, normal=False):
@@ -4519,7 +4577,9 @@ def qt_app(mode):
             self.__dict__["band3d"] = None  # оголовье теперь — часть модели наушников
             # масштаб по описанной сфере модели — не «дышит» при вращении и не залезает на интерфейс
             if tilt_a:  # наклон ноутбука в доке
-                faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True)) + tuple(f_[2:])) if f_[6] in ("laptop", "lid") else f_ for f_ in faces]
+                faces[:] = [(([tl(p_) for p_ in f_[0]], tl(f_[1], True), f_[2],
+                              (f_[3][:5] + ([tl(p_) for p_ in f_[3][5]],)) if f_[3] and len(f_[3]) > 5 else f_[3]) + tuple(f_[4:]))
+                            if f_[6] in ("laptop", "lid") else f_ for f_ in faces]
                 labels[:n_lab] = [(tl(p3), t_, c_) for p3, t_, c_ in labels[:n_lab]]
             allp = [p_ for f_ in faces if f_[4] != 0.5 for p_ in f_[0]]  # вместе с периферией — чтобы она влезала в окно
             # центр — середина габаритов самого ноутбука (с крышкой); раньше среднее всех вершин уводило модель вбок
@@ -4593,6 +4653,8 @@ def qt_app(mode):
                     continue  # грань смотрит от нас — отсекаем до проекции (раньше проецировали все)
                 pr = [proj(p_) for p_ in pts]
                 shade = 0.62 + 0.55 * max(0.0, n[0] * lx_ + n[1] * ly_ + n[2] * lz_)
+                if tex and len(tex) > 5:  # скруглённая грань: текстура — на описанный прямоугольник
+                    tex = tex[:5] + (QPolygonF([proj(p_)[0] for p_ in tex[5]]),)
                 draw.append(((gz.get(group, 0), layer, sum(z for _, z in pr) / np_), QPolygonF([p_ for p_, _ in pr]), color, shade, tex, shell))
             for g_, sub_, dz_, fn_, c_, sh_, t_, s_ in extra_draw(proj):  # вентилятор — внутри ноутбука
                 draw.append(((gz.get(g_, 0), sub_, dz_), fn_, c_, sh_, t_, s_))
@@ -4619,18 +4681,22 @@ def qt_app(mode):
                 if col.alpha() > 0 or shell:  # рентген-карта — только текстура, без рамки
                     q.setBrush(col); q.drawPolygon(poly)
                 if tex and not (shell and self.xray):
-                    w_, h_, fn, sig, centers = tex
+                    w_, h_, fn, sig, centers = tex[:5]
+                    quad_ = tex[5] if len(tex) > 5 else poly
                     t_ = QTransform()
                     if QTransform.quadToQuad(QPolygonF([QPointF(0, 0), QPointF(w_, 0), QPointF(w_, h_), QPointF(0, h_)]),
-                                             poly, t_):
-                        span = max(math.hypot(poly.at(1).x() - poly.at(0).x(), poly.at(1).y() - poly.at(0).y()),
-                                   math.hypot(poly.at(3).x() - poly.at(0).x(), poly.at(3).y() - poly.at(0).y())) * self.scale
+                                             quad_, t_):
+                        span = max(math.hypot(quad_.at(1).x() - quad_.at(0).x(), quad_.at(1).y() - quad_.at(0).y()),
+                                   math.hypot(quad_.at(3).x() - quad_.at(0).x(), quad_.at(3).y() - quad_.at(0).y())) * self.scale
                         kq = next((k_ for k_ in (0.35, 0.5, 0.7, 1.0) if span <= max(w_, h_) * k_ * 1.15), 1.4)  # текстура под размер на экране
 
                         def fnk(qq, w2, h2, fn=fn, kq=kq):
                             qq.scale(kq, kq); fn(qq, w2 / kq, h2 / kq)
                         img = self.tex_image(sig + (kq,), w_ * kq, h_ * kq, fnk)  # рисуется один раз и кэшируется
-                        q.save(); q.setTransform(t_, True); q.scale(1 / kq, 1 / kq)
+                        q.save()
+                        if quad_ is not poly:  # обрезать по скруглённому контуру
+                            cp_ = QPainterPath(); cp_.addPolygon(poly); cp_.closeSubpath(); q.setClipPath(cp_, Qt.IntersectClip)
+                        q.setTransform(t_, True); q.scale(1 / kq, 1 / kq)
                         if shell and self.xray:
                             q.setOpacity(0.08)  # клавиатура/экран еле видны — не мешают деталям
                         q.setRenderHint(QPainter.SmoothPixmapTransform)

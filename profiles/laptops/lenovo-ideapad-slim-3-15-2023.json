@@ -118,5 +118,5 @@
     "keyboard": {
       "layout": "numpad"
     }
-  , "lid": {"logo": "IdeaPad", "pos": [0.16, 0.86], "size": 28, "italic": false, "color": "#63666c", "texture": "brushed", "extra": [{"text": "Lenovo", "pos": [0.85, 0.12], "size": 18, "color": "#6a6d73", "alpha": 150}]}}
+  , "lid": {"logo": "IdeaPad", "pos": [0.16, 0.86], "size": 28, "italic": false, "color": "#63666c", "texture": "brushed", "extra": [{"text": "Lenovo", "pos": [0.85, 0.12], "size": 18, "color": "#6a6d73", "alpha": 150}]}, "body": {"h": [13.5, 12], "lid": 4.4, "r": 7}}
 }

@@ -8,6 +8,8 @@
   the MSI shield, the Victus "V", the Framework gear, Dell and HP round logos on brushed metal.
 - **Keyboard backlight colour per model**: red on MSI Katana and Acer Nitro V, blue on IdeaPad Gaming 3, RGB zones on TUF,
   Legion and Nitro 5, white elsewhere. Profiles describe it with `top.lid` and `top.kbd_light`.
+- **Real shapes**: each laptop has its own thickness (base and lid, from the official dimensions), a wedge that is thinner
+  at the front and rounded corners — ultrabooks are thin and soft, gaming laptops thick and squarer (`top.body`).
 
 ## 0.7.0
 

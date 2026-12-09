@@ -131,5 +131,5 @@
     "keyboard": {
       "layout": "numpad"
     }
-  , "lid": {"logo": "LOQ", "pos": [0.16, 0.84], "size": 40, "italic": false, "spacing": 4, "color": "#c2c5ca", "decor": [{"type": "line", "from": [0.06, 0.92], "to": [0.3, 0.92], "color": "#5b5f66", "width": 3}]}, "kbd_light": "#f2f5ff"}
+  , "lid": {"logo": "LOQ", "pos": [0.16, 0.84], "size": 40, "italic": false, "spacing": 4, "color": "#c2c5ca", "decor": [{"type": "line", "from": [0.06, 0.92], "to": [0.3, 0.92], "color": "#5b5f66", "width": 3}]}, "kbd_light": "#f2f5ff", "body": {"h": [20, 18.5], "lid": 5.2, "r": 5}}
 }
