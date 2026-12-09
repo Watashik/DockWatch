@@ -7167,6 +7167,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         auto = QCheckBox(tr("m_autostart")); auto.setChecked(autostart() or not cfg.get("setup_done")); f4.addRow(auto)
         al = QCheckBox(tr("s_notif_all")); al.setChecked(bool(cfg.get("notifications", True))); f4.addRow(al)
         cal = QCheckBox(tr("wz_cal")); cal.setChecked(not cfg.get("calibrated")); f4.addRow(cal)
+        has_bat = str(power().get("pct") or "").isdigit()
+        saver = QCheckBox(tr("s_saver")); saver.setChecked(bool(cfg.get("saver_on_battery")))
+        if has_bat and power_profile():  # ноутбук: беречь батарею, когда пропадает свет
+            f4.addRow(saver)
         for pg in (p1, p2, p3, p4):
             wz.addPage(pg)
         ok = wz.exec() == QDialog.Accepted
@@ -7175,6 +7179,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         if ok:
             cfg.update(theme=theme.currentData(), follow_system=follow.isChecked(), laptop_choice=lap.currentData(),
                        dock_choice=dk.currentData(), notifications=al.isChecked())
+            if has_bat and power_profile():
+                cfg["saver_on_battery"] = saver.isChecked()
         save_config(cfg)
         if not ok:
             return
