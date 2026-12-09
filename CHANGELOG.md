@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Each laptop looks like itself in 3D**: the lid has the model's own logo and finish — the ThinkPad red dot that lights up,
+  the X1 Carbon weave, the ROG Zephyrus G14 Slash LED strip, TUF corners and shield, Nitro red lines with a glowing logo,
+  the MSI shield, the Victus "V", the Framework gear, Dell and HP round logos on brushed metal.
+- **Keyboard backlight colour per model**: red on MSI Katana and Acer Nitro V, blue on IdeaPad Gaming 3, RGB zones on TUF,
+  Legion and Nitro 5, white elsewhere. Profiles describe it with `top.lid` and `top.kbd_light`.
+
 ## 0.7.0
 
 **New**

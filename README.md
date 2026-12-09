@@ -209,6 +209,10 @@ All laptops in the database, as the 3D view draws them (body colour, keyboard, p
 
 ![Laptops in the database](docs/laptops.png)
 
+From behind, each model has its own lid — logo, finish and LEDs (ThinkPad red dot, ROG Slash strip, Nitro glow, TUF corners…):
+
+![Laptop lids](docs/lids.jpg)
+
 ### Adding your dock or laptop
 Profiles are plain JSON — copy an existing one:
 - `match` — detection: `usb_hubs` (VID:PID of the dock's hubs, see `lsusb`) or `dmi` (substring of `/sys/class/dmi/id/product_version`).
