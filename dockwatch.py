@@ -302,6 +302,7 @@ TR = {
     "mouse_ro": {"uk": "Поки лише перегляд. Зміна DPI, частоти й підсвітки — після перевірки протоколу на цій моделі.",
                  "ru": "Пока только просмотр. Изменение DPI, частоты и подсветки — после проверки протокола на этой модели.",
                  "en": "View only for now. Changing DPI, polling and lighting comes after the protocol is verified on this model."},
+    "periph": {"uk": "Периферія", "ru": "Периферия", "en": "Peripherals"},
     "m_tools": {"uk": "Інструменти", "ru": "Инструменты", "en": "Tools"},
     "m_look": {"uk": "Вигляд", "ru": "Вид", "en": "View"},
     "m_battery": {"uk": "Батарея…", "ru": "Батарея…", "en": "Battery…"},
@@ -5936,10 +5937,36 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 q.setFont(font(14, bold=True)); q.setPen(TXT); q.drawText(QPointF(ex, y + 6), tr("events"))
                 q.setFont(font(12)); q.setPen(DIM)
                 efm = QFontMetricsF(font(12))
-                for i, e in enumerate(self.log[:12] or [tr("quiet")]):
+                per_ = self.periph_list()
+                n_ev = 12 if not per_ else max(3, 12 - len(per_) - 3)
+                ey_ = y + 28
+                for i, e in enumerate(self.log[:n_ev] or [tr("quiet")]):
                     if y + 28 + i * 19 > H - 100:
                         break
                     q.drawText(QPointF(ex + 8, y + 28 + i * 19), efm.elidedText(e, Qt.ElideRight, W - ex - 32))
+                    ey_ = y + 28 + i * 19
+                self.periph_rects = []
+                if per_ and ey_ + 70 < H - 100:  # периферия: мышь, клавиатура, наушники — с зарядом; клик по мыши — её настройки
+                    py2 = ey_ + 34
+                    q.setFont(font(14, bold=True)); q.setPen(TXT); q.drawText(QPointF(ex, py2), tr("periph"))
+                    py2 += 22
+                    for kind_, name_, bat_, act_ in per_:
+                        if py2 > H - 100:
+                            break
+                        icon_ = {"mouse": "🖱", "keyboard": "⌨", "headset": "🎧", "gamepad": "🎮"}.get(kind_, "•")
+                        q.setFont(font(12)); q.setPen(TXT)
+                        bw_ = 64 if bat_ is not None else 0
+                        q.drawText(QPointF(ex + 8, py2), efm.elidedText(f"{icon_}  {name_}", Qt.ElideRight, W - ex - 40 - bw_ - 34))
+                        if bat_ is not None:
+                            bx_ = W - 28 - bw_ - 30
+                            colb = QColor("#3fb950") if bat_ > 40 else QColor("#d29922") if bat_ > 15 else QColor("#f85149")
+                            q.setPen(Qt.NoPen); q.setBrush(QColor(DIM.red(), DIM.green(), DIM.blue(), 60))
+                            q.drawRoundedRect(QRectF(bx_, py2 - 8, bw_, 6), 3, 3)
+                            q.setBrush(colb); q.drawRoundedRect(QRectF(bx_, py2 - 8, max(4, bw_ * bat_ / 100), 6), 3, 3)
+                            q.setFont(font(11)); q.setPen(DIM); q.drawText(QRectF(bx_ + bw_ + 4, py2 - 12, 34, 14), Qt.AlignLeft, f"{bat_}%")
+                        if act_:
+                            self.periph_rects.append((QRectF(ex + off, py2 - 15, W - ex - 24, 20), act_))
+                        py2 += 20
                 self.log_seen = len(self.log)  # в обычном виде события и так на экране
                 q.restore(); W = W_full
             # footer like the wallpaper: IBM — red line — Technologies and Design
@@ -6189,8 +6216,27 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 return
             super().keyPressEvent(e)
 
+        def periph_list(self):
+            """[(вид, имя, заряд|None, действие|None)]: USB-периферия и Bluetooth-устройства с зарядом, без повторов."""
+            out, seen_ = [], set()
+            for p_ in self.s.get("periph", []):
+                nm = p_["name"]
+                act_ = "mouse" if p_["kind"] == "mouse" and self.s.get("sw_mouse") else None
+                if (p_["kind"], nm) not in seen_:
+                    seen_.add((p_["kind"], nm)); out.append((p_["kind"], nm, p_.get("bat"), act_))
+            for name_, bat_, ic in (self.s.get("net") or {}).get("bt", []):
+                kd = "headset" if "audio" in ic or "headset" in ic or "headphone" in ic else "mouse" if "mouse" in ic else \
+                     "keyboard" if "keyboard" in ic else "gamepad" if "joystick" in ic or "gaming" in ic else "bt"
+                out.append((kd, name_, bat_, None))
+            return out[:6]
+
         def mousePressEvent(self, e):
             pos = e.position() / self.scale
+            if e.button() == Qt.LeftButton and not (self.view3d or self.topview):
+                hit_ = next((a_ for r_, a_ in getattr(self, "periph_rects", []) if r_.contains(pos)), None)
+                if hit_ == "mouse":
+                    mouse_window()
+                    return
             if self.cal and e.button() == Qt.LeftButton:
                 cal_next()
                 return
@@ -6317,12 +6363,13 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 self.setCursor(Qt.PointingHandCursor if (hov or thov or ehov or dhov or vhov) else
                                Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor)
                 self.update()
-            bhov = not self.view3d and getattr(self, "batbtn", None) is not None and self.batbtn.contains(pos)
+            bhov = not self.view3d and ((getattr(self, "batbtn", None) is not None and self.batbtn.contains(pos)) or
+                                        (not self.topview and any(r_.contains(pos) for r_, _a in getattr(self, "periph_rects", []))))
             if bhov != getattr(self, "bat_hover", False):
                 self.bat_hover = bhov
                 self.setCursor(Qt.PointingHandCursor if bhov else Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor)
             if bhov:
-                self.setToolTip(tr("m_battery").rstrip("…"))
+                self.setToolTip(tr("m_battery").rstrip("…") if self.batbtn and self.batbtn.contains(pos) else tr("m_mouse").rstrip("…"))
                 return
             if hov or thov or ehov or dhov or vhov:
                 self.setToolTip(tr("m_settings").rstrip("…") if hov else tr("top_view") if thov else
