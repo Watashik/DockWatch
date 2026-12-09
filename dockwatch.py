@@ -3639,7 +3639,8 @@ QMenu::item:disabled {{ color:{dim}; }}
 QMenu::separator {{ height:1px; background:{line}; margin:5px 8px; }}
 QMenu::indicator {{ width:14px; height:14px; }}
 QToolTip {{ background:{panel}; color:{txt}; border:1px solid {line}; border-radius:6px; padding:5px 8px; }}
-QDialog QFrame[frameShape="4"], QDialog QFrame[frameShape="5"] {{ background:{line}; border:none; max-height:1px; min-height:1px; }}
+QDialog QFrame[frameShape="4"] {{ background:{line}; border:none; max-height:1px; min-height:1px; }}
+QDialog QFrame[frameShape="5"] {{ background:{line}; border:none; max-width:1px; min-width:1px; }}
 QGroupBox {{ border:1px solid {line}; border-radius:8px; margin-top:14px; padding-top:8px; color:{txt}; }}
 QGroupBox::title {{ subcontrol-origin:margin; left:10px; padding:0 4px; color:{dim}; }}
 QSlider::groove:horizontal {{ height:4px; background:{line}; border-radius:2px; }}
