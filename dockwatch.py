@@ -6268,10 +6268,11 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 return
             kc = self.kb_code(e)
             # горячие клавиши (физические коды — работают и на кириллице): Ctrl+, настройки, Ctrl+D устройства,
-            # Ctrl+E события, Ctrl+S картинка, F5 — обновить сейчас
+            # Ctrl+E события, Ctrl+S картинка, Ctrl+B батарея, Ctrl+M мышь, F5 — обновить сейчас
             if not self.cal and not e.isAutoRepeat():
                 ctrl = bool(e.modifiers() & Qt.ControlModifier)
-                act = {51: settings, 32: self.show_devices, 18: self.show_events, 31: self.save_picture}.get(kc) if ctrl else None
+                act = {51: settings, 32: self.show_devices, 18: self.show_events, 31: self.save_picture,
+                       48: battery_window, 50: mouse_window}.get(kc) if ctrl else None  # Ctrl+B батарея, Ctrl+M мышь
                 if e.key() == Qt.Key_F5:
                     act = tick
                 if act:
