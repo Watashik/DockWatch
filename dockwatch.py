@@ -5784,6 +5784,12 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     import threading
                     threading.Thread(target=mirror_screen, daemon=True).start()
                 self.view_3d(q, 0, W, H)
+                if not self.showcase:  # полупрозрачная подложка под шапкой и подвалом — текст читается поверх модели
+                    for y0_, y1_ in ((0, 150), (H, H - 110)):
+                        g_ = QLinearGradient(0, y0_, 0, y1_)
+                        c0 = QColor(BGC); c0.setAlpha(205); c1 = QColor(BGC); c1.setAlpha(0)
+                        g_.setColorAt(0, c0); g_.setColorAt(0.45, QColor(BGC.red(), BGC.green(), BGC.blue(), 120)); g_.setColorAt(1, c1)
+                        q.fillRect(QRectF(0, min(y0_, y1_), W, abs(y1_ - y0_)), QBrush(g_))
                 if self.showcase:  # витрина: только модель, без интерфейса
                     q.setFont(font(11)); q.setPen(QColor(DIM.red(), DIM.green(), DIM.blue(), 120))
                     q.drawText(QRectF(0, H - 26, W, 18), Qt.AlignCenter, tr("show_hint"))
