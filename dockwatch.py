@@ -3257,8 +3257,11 @@ def waybar():
         try:
             s = snapshot()
             lines = [f"{p['label']}: {it}" for p in s["ports"].values() for it in p["items"]] + list(s["loose"])
+            per = [p_ for p_ in s.get("periph", []) if p_.get("bat") is not None]
+            lines += [f"{p_['name'].split(' · ')[0]}: {p_['bat']}%" for p_ in per]
             out = {"text": f"⊟ {s['busy']}", "alt": "docked" if s["docked"] else "undocked",
-                   "class": ["docked" if s["docked"] else "undocked"] + (["busy"] if s["busy"] else []),
+                   "class": ["docked" if s["docked"] else "undocked"] + (["busy"] if s["busy"] else [])
+                   + (["periph-low"] if any(p_["bat"] <= 15 for p_ in per) else []),  # мышь/клавиатура садится — можно подсветить в CSS
                    "tooltip": f"DockWatch · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}"
                               + ("\n" + "\n".join(lines) if lines else ""),
                    "percentage": round(100 * s["busy"] / max(1, s["total"]))}

@@ -105,7 +105,7 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   right-click the panel → Add Widgets → DockWatch).
 - `dockwatch json` — machine-readable state for scripts and widgets.
 - **Waybar / Quickshell / other bars** (Hyprland, Sway, …): `dockwatch waybar` prints one JSON line on every change
-  (`text`, `tooltip` with the list of devices, `class` docked/busy, `percentage`). Waybar config: `data/waybar-dockwatch.jsonc`;
+  (`text`, `tooltip` with the list of devices and peripheral charge, `class` docked/busy/periph-low, `percentage`). Waybar config: `data/waybar-dockwatch.jsonc`;
   in Quickshell run it with a `Process` and parse each line.
 - **Unknown laptop**: DockWatch offers to download the laptop database once; if the model is not there, it suggests the Port
   builder, and menu → *Send this laptop's layout to the database* uploads the (automatic or your) layout as a GitHub issue.
