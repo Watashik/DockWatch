@@ -229,6 +229,7 @@ NetworkManager, bluez-utils, power-profiles-daemon. Only `/sys` and these user-l
 | Laptop | Dell Latitude 5440 | `profiles/laptops/dell-latitude-5440.json` |
 | Laptop | HP OMEN 16 (2024, 16-wf1) | `profiles/laptops/hp-omen-16-wf1.json` |
 | Laptop | HP Pavilion 15 (15-eg / 15-eh) | `profiles/laptops/hp-pavilion-15-eg-eh.json` |
+| Laptop | Lenovo ThinkPad T480 (side dock: Ultra / Pro / Basic Dock) | `profiles/laptops/lenovo-thinkpad-t480.json` |
 | Desktop | ECS H61H2-M2 (motherboard) | `profiles/laptops/ecs-h61h2-m2.json` |
 | Laptop | anything else | auto layout (see *Any laptop* above) |
 | Desktop | anything else | auto desktop layout (see *Desktop PCs* above) |

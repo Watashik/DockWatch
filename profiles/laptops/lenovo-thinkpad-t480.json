@@ -1,0 +1,171 @@
+{
+  "id": "lenovo-thinkpad-t480",
+  "name": "Lenovo ThinkPad T480",
+  "dock_connector": "lenovo-cs18",
+  "match": {
+    "dmi": [
+      "ThinkPad T480 "
+    ]
+  },
+  "theme": "thinkpad",
+  "brand": "ThinkPad",
+  "footer": "ThinkPad T480",
+  "note": "Layout from Lenovo's T480 user guide and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://download.lenovo.com/pccbbs/mobiles_pdf/t480_ug_en.pdf",
+    "https://www.windowscentral.com/lenovo-thinkpad-t480-review"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "vents": [
+        0.36,
+        0.58
+      ],
+      "title": {
+        "uk": "ThinkPad T480 · лівий бік",
+        "ru": "ThinkPad T480 · левый бок",
+        "en": "ThinkPad T480 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.5,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_usbc",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.1,
+      "mark": "⎓",
+      "label": "USB-C ⚡",
+      "role": "power",
+      "label_docked": {
+        "uk": "Док ⚡",
+        "ru": "Док ⚡",
+        "en": "Dock ⚡"
+      }
+    },
+    {
+      "id": "l_dock",
+      "kind": "dockport",
+      "g": "left",
+      "x": 0.27,
+      "mark": "⚡TB3",
+      "label": "TB3",
+      "role": "dock",
+      "label_docked": "@dock"
+    },
+    {
+      "id": "l_sc",
+      "kind": "smartcard",
+      "g": "left",
+      "x": 0.82,
+      "mark": "",
+      "label": "Smart Card"
+    },
+    {
+      "id": "r_audio",
+      "kind": "audio",
+      "g": "right",
+      "x": 0.08,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_usb1",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.22,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "r_hdmi",
+      "kind": "hdmi",
+      "g": "right",
+      "x": 0.38,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "r_usb2",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.53,
+      "mark": "SS⚡",
+      "label": "USB ⚡"
+    },
+    {
+      "id": "r_eth",
+      "kind": "rj45",
+      "g": "right",
+      "x": 0.69,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "r_sd",
+      "kind": "sdslot",
+      "g": "right",
+      "x": 0.84,
+      "mark": "SD",
+      "label": "@card",
+      "role": "card"
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.95,
+      "mark": "🔒",
+      "label": ""
+    }
+  ],
+  "top": {
+    "size": [
+      337,
+      233
+    ],
+    "color": "#1c1c1f",
+    "trackpoint": true,
+    "buttons": true,
+    "body": {
+      "h": [
+        15.5,
+        14.5
+      ],
+      "lid": 4.5,
+      "r": 5
+    },
+    "lid": {
+      "logo": "ThinkPad",
+      "pos": [
+        0.17,
+        0.15
+      ],
+      "angle": -37,
+      "dot": true,
+      "italic": true,
+      "color": "#8e8e94"
+    }
+  }
+}

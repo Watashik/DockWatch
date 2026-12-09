@@ -274,6 +274,8 @@ class Detect(unittest.TestCase):
         (("V1.11", "Aspire A515-58M"), "acer-aspire-5-a515-58"),
         (("1.0", "ASUS Zenbook 14 UX3405MA_UX3405MA"), "asus-zenbook-14-oled-ux3405"),
         (("", "Latitude 5440"), "dell-latitude-5440"),
+        (("ThinkPad T480", "20L5000AUS"), "lenovo-thinkpad-t480"),
+        (("ThinkPad T480s", "20L7001SUS"), None),
         (("", "OMEN by HP Gaming Laptop 16-wf1xxx"), "hp-omen-16-wf1"),
         (("", "HP Pavilion Laptop 15-eh3xxx"), "hp-pavilion-15-eg-eh"),
         (("", "HP Pavilion Laptop 15-eg3xxx"), "hp-pavilion-15-eg-eh"),
