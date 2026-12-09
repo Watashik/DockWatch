@@ -1,0 +1,173 @@
+{
+  "id": "lenovo-thinkpad-thunderbolt-3-dock-40ac",
+  "name": "ThinkPad Thunderbolt 3 Dock (40AC)",
+  "connector": "usb-c",
+  "note": "Ports from Lenovo's user guide, USB IDs from linux-hardware.org probes and a Red Hat bug report (not verified on a real unit). Calibrate USB once.",
+  "sources": [
+    "https://download.lenovo.com/pccbbs/options_iso/tp_thunderbolt3dock_sp40m56890_ug_en.pdf",
+    "https://linux-hardware.org/?id=usb:17ef-3082",
+    "https://bugzilla.redhat.com/show_bug.cgi?id=1951372"
+  ],
+  "match": {
+    "usb_hubs": [
+      [
+        "17ef",
+        "3082"
+      ],
+      [
+        "17ef",
+        "3083"
+      ]
+    ]
+  },
+  "usb_hubs": {
+    "17ef:307f": "usb3",
+    "17ef:3080": "usb2",
+    "17ef:3081": "usb2"
+  },
+  "groups": [
+    {
+      "id": "front",
+      "row": 0,
+      "w": 0.36,
+      "height": 70,
+      "title": {
+        "uk": "Thunderbolt 3 Dock · спереду",
+        "ru": "Thunderbolt 3 Dock · спереди",
+        "en": "Thunderbolt 3 Dock · front"
+      }
+    },
+    {
+      "id": "rear",
+      "row": 0,
+      "w": 0.64,
+      "height": 70,
+      "title": {
+        "uk": "ззаду",
+        "ru": "сзади",
+        "en": "rear"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "f_usb",
+      "kind": "usb",
+      "g": "front",
+      "x": 0.14,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "f_tb",
+      "kind": "usbc",
+      "g": "front",
+      "x": 0.36,
+      "mark": "⚡TB3",
+      "label": "TB3"
+    },
+    {
+      "id": "f_audio",
+      "kind": "audio",
+      "g": "front",
+      "x": 0.58,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "f_usb2",
+      "kind": "usb",
+      "g": "front",
+      "x": 0.8,
+      "mark": "SS⚡",
+      "label": "USB ⚡"
+    },
+    {
+      "id": "usb1",
+      "kind": "usb",
+      "g": "rear",
+      "x": 0.05,
+      "mark": "SS",
+      "label": "USB 1"
+    },
+    {
+      "id": "usb2",
+      "kind": "usb",
+      "g": "rear",
+      "x": 0.13,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "usb3",
+      "kind": "usb",
+      "g": "rear",
+      "x": 0.21,
+      "mark": "SS",
+      "label": "USB 3"
+    },
+    {
+      "id": "eth",
+      "kind": "rj45",
+      "g": "rear",
+      "x": 0.3,
+      "mark": "⊞",
+      "label": "LAN",
+      "role": "eth"
+    },
+    {
+      "id": "vga",
+      "kind": "vga",
+      "g": "rear",
+      "x": 0.41,
+      "mark": "▭",
+      "label": "VGA",
+      "video": true
+    },
+    {
+      "id": "dp1",
+      "kind": "dp",
+      "g": "rear",
+      "x": 0.52,
+      "mark": "D▸",
+      "label": "DP 1",
+      "video": true
+    },
+    {
+      "id": "dp2",
+      "kind": "dp",
+      "g": "rear",
+      "x": 0.62,
+      "mark": "D▸",
+      "label": "DP 2",
+      "video": true
+    },
+    {
+      "id": "hdmi",
+      "kind": "hdmi",
+      "g": "rear",
+      "x": 0.72,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true
+    },
+    {
+      "id": "host",
+      "kind": "usbc",
+      "g": "rear",
+      "x": 0.83,
+      "mark": "💻",
+      "label": "Host"
+    },
+    {
+      "id": "power",
+      "kind": "dc",
+      "g": "rear",
+      "x": 0.93,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    }
+  ]
+}

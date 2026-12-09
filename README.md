@@ -202,8 +202,9 @@ NetworkManager, bluez-utils, power-profiles-daemon. Only `/sys` and these user-l
 | Dock | Lenovo ThinkPad Ultra Docking Station (40AJ) | `profiles/docks/lenovo-thinkpad-ultra-dock-40aj.json` |
 | Dock (draft) | Lenovo ThinkPad Pro Dock (40AH) | `profiles/docks/lenovo-thinkpad-pro-dock-40ah.json` |
 | Dock (draft) | Lenovo ThinkPad Basic Dock (40AG) | `profiles/docks/lenovo-thinkpad-basic-dock-40ag.json` |
-| Dock (draft) | Lenovo ThinkPad USB-C Dock Gen 2 (40AS) | `profiles/docks/lenovo-thinkpad-usb-c-dock-gen2-40as.json` |
-| Dock (draft) | Dell WD19 | `profiles/docks/dell-wd19.json` |
+| Dock | Lenovo ThinkPad USB-C Dock Gen 2 (40AS) | `profiles/docks/lenovo-thinkpad-usb-c-dock-gen2-40as.json` |
+| Dock | Lenovo ThinkPad Thunderbolt 3 Dock (40AC) | `profiles/docks/lenovo-thinkpad-thunderbolt-3-dock-40ac.json` |
+| Dock | Dell WD19 (WD19S / DC / TB) | `profiles/docks/dell-wd19.json` |
 | Dock | HP UltraSlim Docking Station (2013) | `profiles/docks/hp-ultraslim-dock-2013.json` |
 | Laptop | Lenovo ThinkPad L14 Gen 1 | `profiles/laptops/lenovo-thinkpad-l14-gen1.json` |
 | Laptop | Lenovo ThinkPad L14 Gen 2 (same sides as Gen 1) | `profiles/laptops/lenovo-thinkpad-l14-gen2.json` |

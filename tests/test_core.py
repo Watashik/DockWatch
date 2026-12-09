@@ -499,3 +499,15 @@ class CameraProbe(unittest.TestCase):
         self.assertEqual(dw.cam_stable(["Discord"], 200), [])
         self.assertEqual(dw.cam_stable(["Discord"], 207), ["Discord"])  # держит дольше 6 с — настоящий звонок
         dw._CAM_SEEN.clear()
+
+
+class DockDetect(unittest.TestCase):
+    CASES = [("17ef:a396", "lenovo-thinkpad-usb-c-dock-gen2-40as"), ("413c:b06e", "dell-wd19"),
+             ("17ef:3082", "lenovo-thinkpad-thunderbolt-3-dock-40ac"), ("17ef:3070", "lenovo-thinkpad-ultra-dock-40aj")]
+
+    def test_docks_by_usb_ids(self):
+        for vp, want in self.CASES:
+            v, p = vp.split(":")
+            dock, _lap = dw.detect_profiles({"dock": want}, {"x": {"vid": v, "pid": p}})
+            self.assertEqual((dock or {}).get("id"), want, vp)
+        self.assertIsNone(dw.detect_profiles({}, {"x": {"vid": "0bda", "pid": "5487"}})[0])  # общий хаб Realtek — не док

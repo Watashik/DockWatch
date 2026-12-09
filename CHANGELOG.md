@@ -27,6 +27,8 @@
 - **Command palette** (`Ctrl+K`): every menu item, submenus included, in one searchable list.
 - **10 more laptops** (L14 Gen 2 and X280 too): ASUS Zenbook 14 OLED (UX3405), Dell Latitude 5440, HP OMEN 16 (2024), HP Pavilion 15, IdeaPad Slim 5 14 Gen 9, ThinkPad T480,
   T490 and T14 Gen 1 / Gen 2 (all three work with the ThinkPad Ultra / Pro / Basic side docks) — with their shape, lid and backlight.
+- **Docks detected automatically**: ThinkPad USB-C Dock Gen 2 (40AS), Dell WD19 and the new ThinkPad Thunderbolt 3 Dock (40AC) —
+  by their USB IDs from public hardware probes and Linux bug reports.
 - Device history: the Connected window lists devices seen before, when last and how many times.
 - Shortcuts `Ctrl+B` (battery) and `Ctrl+M` (mouse); `dockwatch mouse --dpi/--stage/--poll/--colors/--restore`.
 - Tray tooltip and the Waybar module show peripheral charge; click the mouse label in 3D for its settings.
