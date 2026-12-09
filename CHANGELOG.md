@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 **New**
 - **Each laptop looks like itself in 3D**: the lid has the model's own logo and finish — the ThinkPad red dot that lights up,

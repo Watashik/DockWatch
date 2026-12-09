@@ -1,6 +1,6 @@
 pkgbase = dockwatch
 	pkgdesc = Live port map of your docking station and laptop (ThinkPad style): tray, GUI and TUI, plug/unplug notifications
-	pkgver = 0.6.0
+	pkgver = 0.8.0
 	pkgrel = 1
 	url = https://github.com/Watashik/DockWatch
 	arch = any
