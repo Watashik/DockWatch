@@ -339,6 +339,8 @@ TR = {
     "pk_s_ports": {"uk": "За кількістю портів", "ru": "По числу портов", "en": "By number of ports"},
     "cancel": {"uk": "Скасувати", "ru": "Отмена", "en": "Cancel"},
     "pk_choose": {"uk": "Вибрати", "ru": "Выбрать", "en": "Choose"},
+    "pk_front": {"uk": "спереду", "ru": "спереди", "en": "front"},
+    "pk_rear": {"uk": "ззаду", "ru": "сзади", "en": "rear"},
     "pk_ports": {"uk": "роз'ємів", "ru": "разъёмов", "en": "ports"},
     "pk_t_verified": {"uk": "перевірено", "ru": "проверено", "en": "verified"},
     "pk_t_mine": {"uk": "свій", "ru": "свой", "en": "mine"},
@@ -7740,6 +7742,60 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         q.end()
         return pm
 
+    _THUMBS = {}
+
+    def render_thumb(prof, kind, front=False, W=200, H=136):
+        """Настоящее превью из 3D (ноутбук: сзади — крышка, при наведении — спереди целиком) или панелей дока
+        (сзади / спереди) — тем же рисованием, что и главное окно. Кэш по профилю и стороне."""
+        key = (kind, prof.get("id"), front, THEME["name"])
+        if key in _THUMBS:
+            return _THUMBS[key]
+        img = QImage(W * 2, H * 2, QImage.Format_ARGB32_Premultiplied); img.setDevicePixelRatio(2); img.fill(Qt.transparent)
+        q = QPainter(img); q.setRenderHint(QPainter.Antialiasing)
+        if kind == "docks":  # плита дока с её разъёмами (как в главном окне), сзади или спереди
+            gs = [g for g in prof.get("groups", []) if ("front" in g.get("id", "").lower()) == front] or prof.get("groups", [])
+            ids = {g["id"] for g in gs}
+            pts = [pt for pt in prof.get("ports", []) if pt.get("g") in ids]
+            r = QRectF(4, H * 0.22, W - 8, H * 0.52)
+            q.setPen(QPen(EDGE, 1.2)); q.setBrush(BODY); q.drawRoundedRect(r, 10, 10)
+            pts.sort(key=lambda pt: float(pt.get("x", 0.5)))  # в превью — по порядку и поровну, чтобы не налезали
+            step = (r.width() - 12) / max(1, len(pts))
+            k_ = max(0.3, min(0.85, step / 40))
+            for i_, pt in enumerate(pts):
+                x = r.left() + 6 + step * (i_ + 0.5)
+                view.connector(q, pt.get("kind", "usb"), QPointF(x, r.center().y()), False, k_)
+            q.setPen(DIM); q.setFont(font(10))
+            q.drawText(QRectF(0, r.bottom() + 6, W, 16), Qt.AlignCenter, tr("pk_front" if front else "pk_rear") + f" · {len(pts)} " + tr("pk_ports"))
+        else:
+            fake = dict(view.s)
+            groups, ports = [], {}
+            for g in prof.get("groups", []):
+                groups.append(dict(g, owner="laptop", title=pick(g.get("title", g["id"]))))
+            for pt in prof.get("ports", []):
+                ports[pt["id"]] = dict(pt, owner="laptop", label=pick(pt.get("label", pt["id"])), label_default="",
+                                       busy=False, items=[], stats=[], disks=[], rate=0.0)
+            fake.update(laptop=prof, dock=None, docked=False, dock_hidden=True, groups=groups, ports=ports, periph=[],
+                        desktop=bool(prof.get("desktop")), net={"bt": [], "wifi": None}, sensors={"temps": {}, "fans": []}, sw_mouse=False)
+            saved = (view.s, dict(view.v3), view.xray, view.showcase, view.view3d)
+            try:
+                view.s = fake; view.xray = False; view.showcase = True; view.view3d = True
+                view.v3.update(yaw=156.0 if not front else -32.0, pitch=22.0 if not front else 26.0, zoom=1.45, lid=112.0, lid_t=112.0,
+                               intro=None, drag=None, vel=0.0)
+                big = QImage(840, 680, QImage.Format_ARGB32_Premultiplied); big.setDevicePixelRatio(2); big.fill(Qt.transparent)
+                qb = QPainter(big); qb.setRenderHint(QPainter.Antialiasing)
+                view.view_3d(qb, 0, 420, 340)  # 3D рассчитано на окно (сверху место под шапку) — рисуем крупно и вырезаем модель
+                qb.end()
+                q.drawImage(QRectF(0, 0, W, H), big, QRectF(20, 130, 800, 545))
+            except Exception as e:  # noqa: BLE001 — превью не должно ронять окно выбора
+                print("thumb:", e, file=sys.stderr)
+            finally:
+                view.s, v3_, view.xray, view.showcase, view.view3d = saved
+                view.v3.clear(); view.v3.update(v3_)
+        q.end()
+        pm = QPixmap.fromImage(img)
+        _THUMBS[key] = pm
+        return pm
+
     def profile_picker(kind):
         """Выбор ноутбука / дока: карточки с превью, поиск, фильтр по бренду и свойствам, сортировка."""
         from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem, QHBoxLayout, QPushButton, QListView
@@ -7817,11 +7873,12 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 qq.setFont(font(26)); qq.setPen(QColor("#9aa0a8")); qq.drawText(QRectF(30, 22, 116, 68), Qt.AlignCenter, "🔍" if p.get("auto") else "∅")
                 qq.end(); it.setIcon(QIcon(pm))
             else:
-                it.setIcon(QIcon(profile_thumb(p, kind)))
+                it.setIcon(QIcon(profile_thumb(p, kind)))  # быстрый эскиз, настоящее превью подгрузится
             t_ = tags(p) if not (p.get("auto") or p.get("none")) else []
-            it.setText(p["name"] + ("\n" + " · ".join(t_) if t_ else ""))
+            nm_ = re.sub(r"\s+—\s+draft$", "", p["name"])
+            it.setText(("🔍 " if "🔍" in " ".join(t_) else "✓ " if any(x.startswith("✓") for x in t_) else "") + nm_)  # метки — в подсказке
             it.setData(Qt.UserRole, p["id"])
-            it.setToolTip(p["name"] + ("\n" + p.get("note", "") if p.get("note") else ""))
+            it.setToolTip(nm_ + ("\n" + " · ".join(t_) if t_ else "") + ("\n" + p.get("note", "") if p.get("note") else ""))
             if p["id"] == cur:
                 it.setSelected(True)
                 f_ = it.font(); f_.setBold(True); it.setFont(f_)
@@ -7869,6 +7926,29 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             dlg.accept(); apply(**{key: item.data(Qt.UserRole)})
         lst.itemDoubleClicked.connect(choose); ok.clicked.connect(lambda: choose()); cancel.clicked.connect(dlg.reject)
         lst.currentItemChanged.connect(lambda it, _p: info.setText(it.toolTip().replace("\n", " — ")) if it else None)
+        lst.setIconSize(QSize(200, 136)); lst.setGridSize(QSize(224, 236))
+        queue_ = [(it, p) for it, p in items if not (p.get("auto") or p.get("none"))]
+
+        def load_next():  # настоящие превью по одному, чтобы окно открылось сразу
+            if not queue_ or not dlg.isVisible():
+                return
+            it, p = queue_.pop(0)
+            it.setIcon(QIcon(render_thumb(p, kind)))
+            QTimer.singleShot(1, load_next)
+        QTimer.singleShot(60, load_next)
+        hovered = {"it": None}
+
+        def on_hover(it):  # наведение: ноутбук целиком спереди / передняя панель дока
+            prev = hovered["it"]
+            if prev is not None and prev is not it:
+                pp = next((p for i_, p in items if i_ is prev), None)
+                if pp and not (pp.get("auto") or pp.get("none")):
+                    prev.setIcon(QIcon(render_thumb(pp, kind)))
+            hovered["it"] = it
+            p = next((p for i_, p in items if i_ is it), None)
+            if p and not (p.get("auto") or p.get("none")):
+                it.setIcon(QIcon(render_thumb(p, kind, front=True)))
+        lst.setMouseTracking(True); lst.itemEntered.connect(on_hover)
         refresh(); ed.setFocus()
         dlg.exec()
 
