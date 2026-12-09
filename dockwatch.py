@@ -7779,7 +7779,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             saved = (view.s, dict(view.v3), view.xray, view.showcase, view.view3d)
             try:
                 view.s = fake; view.xray = False; view.showcase = True; view.view3d = True
-                view.v3.update(yaw=156.0 if not front else -32.0, pitch=22.0 if not front else 26.0, zoom=1.45, lid=112.0, lid_t=112.0,
+                view.v3.update(yaw=180.0 if not front else -32.0, pitch=8.0 if not front else 26.0, zoom=1.5 if not front else 1.45,  # сзади — крышка анфас
+                               lid=104.0 if not front else 112.0, lid_t=112.0,
                                intro=None, drag=None, vel=0.0)
                 big = QImage(840, 680, QImage.Format_ARGB32_Premultiplied); big.setDevicePixelRatio(2); big.fill(Qt.transparent)
                 qb = QPainter(big); qb.setRenderHint(QPainter.Antialiasing)
@@ -7926,7 +7927,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             dlg.accept(); apply(**{key: item.data(Qt.UserRole)})
         lst.itemDoubleClicked.connect(choose); ok.clicked.connect(lambda: choose()); cancel.clicked.connect(dlg.reject)
         lst.currentItemChanged.connect(lambda it, _p: info.setText(it.toolTip().replace("\n", " — ")) if it else None)
-        lst.setIconSize(QSize(200, 136)); lst.setGridSize(QSize(224, 236))
+        lst.setIconSize(QSize(200, 136)); lst.setGridSize(QSize(224, 246))
         queue_ = [(it, p) for it, p in items if not (p.get("auto") or p.get("none"))]
 
         def load_next():  # настоящие превью по одному, чтобы окно открылось сразу
@@ -7936,19 +7937,52 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             it.setIcon(QIcon(render_thumb(p, kind)))
             QTimer.singleShot(1, load_next)
         QTimer.singleShot(60, load_next)
-        hovered = {"it": None}
+        hovered = {"it": None, "p": None, "t": 0.0, "dir": 0, "a": {}}  # a: item → текущая доля «спереди» 0..1
+        anim_ = QTimer(dlg); anim_.setInterval(16)
 
-        def on_hover(it):  # наведение: ноутбук целиком спереди / передняя панель дока
-            prev = hovered["it"]
-            if prev is not None and prev is not it:
-                pp = next((p for i_, p in items if i_ is prev), None)
-                if pp and not (pp.get("auto") or pp.get("none")):
-                    prev.setIcon(QIcon(render_thumb(pp, kind)))
-            hovered["it"] = it
-            p = next((p for i_, p in items if i_ is it), None)
-            if p and not (p.get("auto") or p.get("none")):
-                it.setIcon(QIcon(render_thumb(p, kind, front=True)))
-        lst.setMouseTracking(True); lst.itemEntered.connect(on_hover)
+        def blend(p, a):
+            back, front = render_thumb(p, kind), render_thumb(p, kind, front=True)
+            if a <= 0:
+                return back
+            if a >= 1:
+                return front
+            out = QPixmap(back.size()); out.setDevicePixelRatio(back.devicePixelRatio()); out.fill(Qt.transparent)
+            qq = QPainter(out); qq.setOpacity(1 - a); qq.drawPixmap(0, 0, back); qq.setOpacity(a); qq.drawPixmap(0, 0, front); qq.end()
+            return out
+
+        def tick_():  # плавный переход: через полсекунды наведения — к виду спереди, ушли — обратно
+            now = time.monotonic(); busy = False
+            for it, p in items:
+                if p.get("auto") or p.get("none"):
+                    continue
+                a = hovered["a"].get(id(it), 0.0)
+                want = 1.0 if (it is hovered["it"] and now - hovered["t"] >= 0.5) else 0.0
+                if it is hovered["it"] and want == 0.0:
+                    busy = True  # ждём полсекунды
+                if a != want:
+                    a = min(want, a + 0.06) if want > a else max(want, a - 0.08)
+                    hovered["a"][id(it)] = a
+                    it.setIcon(QIcon(blend(p, a)))
+                    busy = True
+            if not busy:
+                anim_.stop()
+        anim_.timeout.connect(tick_)
+
+        def on_hover(it):  # наведение (или уход мыши — it=None): запускаем переход
+            if it is not hovered["it"]:
+                hovered.update(it=it, t=time.monotonic())
+                anim_.start()
+        from PySide6.QtCore import QObject
+
+        class HoverWatch(QObject):
+            def eventFilter(self, o, ev):
+                if ev.type() == QEvent.MouseMove:
+                    on_hover(lst.itemAt(ev.position().toPoint()))
+                elif ev.type() == QEvent.Leave:
+                    on_hover(None)
+                return False
+        lst.setMouseTracking(True); lst.viewport().setMouseTracking(True)
+        watch_ = HoverWatch(dlg); lst.viewport().installEventFilter(watch_)
         refresh(); ed.setFocus()
         dlg.exec()
 
