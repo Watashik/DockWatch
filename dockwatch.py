@@ -7302,6 +7302,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 q.end()
         chart = Chart(); chart.setMinimumHeight(240); lay.addWidget(chart, 1)
         leg = QLabel(tr("bw_legend")); leg.setStyleSheet("color:#888;font-size:11px;"); lay.addWidget(leg)
+        cuts = QLabel(); cuts.setTextFormat(Qt.RichText); lay.addWidget(cuts)  # последние периоды без сети списком
         row = QHBoxLayout(); grp = QButtonGroup(dlg)
         for hrs, key in ((24, "bw_24h"), (24 * 7, "bw_7d")):
             b_ = QPushButton(tr(key)); b_.setCheckable(True); b_.setChecked(hrs == 24); grp.addButton(b_); row.addWidget(b_)
@@ -7332,6 +7333,13 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 lines.append(tr("bw_offline", p=tr("bw_24h" if state["hours"] <= 24 else "bw_7d").lower(), n=len(spans), t=hm(tot))
                              + ", " + tr("bw_longest", t=hm(lg[1] - lg[0]), a=lg[2], b=lg[3]))
             sub.setText("\n".join(lines)); chart.update()
+            rows_ = []
+            for a_, b_, pa, pb in reversed(spans[-6:]):
+                same = time.strftime("%d.%m", time.localtime(a_)) == time.strftime("%d.%m")
+                t0_ = time.strftime("%H:%M" if same else "%d.%m %H:%M", time.localtime(a_))
+                rows_.append(f"<tr><td style='color:{RED.name()}'>⚡</td><td>{t0_}–{time.strftime('%H:%M', time.localtime(b_))}</td>"
+                             f"<td style='padding-left:14px'>{hm(b_ - a_)}</td><td style='padding-left:14px;color:#888'>{pa}% → {pb}%</td></tr>")
+            cuts.setText(f"<table cellspacing='0' cellpadding='2'>{''.join(rows_)}</table>" if rows_ else "")
         refresh()
         tm = QTimer(dlg); tm.timeout.connect(refresh); tm.start(30000)
         dlg.exec()
