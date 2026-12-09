@@ -2593,7 +2593,9 @@ def snapshot(cfg=None):
     devmap = {}  # все USB-устройства {ключ: имя} — для правила «нестабильное подключение»
     for d in usb:
         nm = d["product"] or d["maker"] or d["vid"] + ":" + d["pid"]
-        if d["maker"] and d["product"] and d["maker"].split()[0].lower() not in d["product"].lower() and len(d["maker"]) < 16:
+        chip_ = d["maker"].lower().replace(" ", "") in ("sinowealth", "holtek", "compx", "telink", "beken", "jieli", "evision")
+        if d["maker"] and d["product"] and d["maker"].split()[0].lower() not in d["product"].lower() and len(d["maker"]) < 16 \
+                and not (chip_ and len(d["product"]) > 6 and "receiver" not in d["product"].lower()):  # «SINO WEALTH HATOR Starfall» → «HATOR Starfall»
             nm = f"{d['maker']} {d['product']}"
         k = dev_key(d)
         if cfg["seen"].get(k) != nm:
@@ -5077,7 +5079,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     m_body = QColor(232, 232, 236, 254) if hator else QColor(38, 38, 44, 254)  # alpha 254 = гладкая поверхность без рёбер
                     m_top = QColor(246, 246, 249, 254) if hator else QColor(52, 52, 60, 254)
                     mx_, mz_ = Wm / 2 + 85, Dm * 0.30
-                    NA, NR = 48, 10                      # гладкий купол: 48 секторов × 10 колец
+                    NA, NR = 32, 7                       # гладкий купол: 32 сектора × 7 колец (было 48×10 — 600 граней из 700 в кадре)
                     n_ = NA
                     L2, W2, HS, HM = 62.0, 32.0, 9.0, 38.0  # полудлина, полуширина, высота борта, высота горба
 
