@@ -261,6 +261,8 @@ Check it with `python tools/check_profiles.py` (also run by GitHub Actions on ev
 ## Plugins
 Drop a `*.py` into `~/.local/share/dockwatch/plugins/`. A plugin may define `TR` (translations), `CLI` (extra commands),
 `on_start(ctx)`, `on_tick(state, events, ctx)` and `menu(add, ctx)`; the DockWatch module is available as `dw`.
+A plugin can also supply planned power cuts — `dw._OUTAGE["spans"] = [(start, end, "off" | "maybe"), …]` (epoch seconds):
+DockWatch then shows the next one in the header and tray, warns 15 minutes before and hatches them in the Battery window.
 
 ## Config
 `~/.config/dockwatch/config.json` — port bindings, custom labels, language, chosen profiles, options. It is written
