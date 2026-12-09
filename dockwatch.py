@@ -8346,10 +8346,35 @@ def main():
     extra = {k: v for m in PLUGINS for k, v in getattr(m, "CLI", {}).items()}
     ap.add_argument("mode", nargs="?", default="app", choices=["app", "tray", "gui", "tui", "calibrate", "dump", "json", "make-profile", "report", "waybar", "mouse", *extra])
     ap.add_argument("--lang", choices=LANGS)
+    mg = ap.add_argument_group("mouse (SinoWealth): change settings, e.g. dockwatch mouse --dpi 800,1600,3200 --stage 2 --poll 1000")
+    mg.add_argument("--dpi", help="DPI stages, comma-separated (100–25600, step 100)")
+    mg.add_argument("--stage", type=int, help="current stage, 1-based")
+    mg.add_argument("--poll", type=int, choices=[125, 250, 500, 1000], help="polling rate, Hz")
+    mg.add_argument("--colors", help="stage indicator colours, comma-separated #rrggbb")
+    mg.add_argument("--restore", action="store_true", help="put back the settings the mouse had before DockWatch changed them")
     a = ap.parse_args()
     LANG = detect_lang(load_config(), a.lang)
     {"tui": tui, "calibrate": calibrate, "dump": dump, "json": dump_json, "make-profile": make_profile, "report": make_report, "waybar": waybar,
-     "mouse": lambda: print(json.dumps(sw_mouse_status(raw=True), ensure_ascii=False, indent=2)), **extra}.get(a.mode, lambda: qt_app(a.mode))()
+     "mouse": lambda: mouse_cli(a), **extra}.get(a.mode, lambda: qt_app(a.mode))()
+
+
+def mouse_cli(a):
+    """dockwatch mouse — состояние; с --dpi/--stage/--poll/--colors/--restore — записать в мышь."""
+    ch = {}
+    if a.dpi:
+        ch["stages"] = [int(x) for x in a.dpi.split(",") if x.strip()]
+    if a.stage:
+        ch["active"] = a.stage - 1
+    if a.poll:
+        ch["polling"] = a.poll
+    if a.colors:
+        ch["colors"] = [c.strip() for c in a.colors.split(",")]
+    if not ch and not a.restore:
+        print(json.dumps(sw_mouse_status(raw=True), ensure_ascii=False, indent=2))
+        return
+    st, err = sw_apply(restore=a.restore, **ch)
+    print(json.dumps({"ok": not err, "error": err, "state": st}, ensure_ascii=False, indent=2))
+    sys.exit(1 if err else 0)
 
 
 if __name__ == "__main__":

@@ -119,7 +119,8 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   Needs access to the receiver's hidraw node once:
   `printf '%s\n' 'KERNEL=="hidraw*", ATTRS{idVendor}=="258a", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules`
   then `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw`. On Windows nothing is needed (hid.dll).
-  `dockwatch mouse` prints the raw state.
+  `dockwatch mouse` prints the raw state; `dockwatch mouse --dpi 800,1600,3200 --stage 2 --poll 1000` (also `--colors`,
+  `--restore`) changes it from the terminal.
 - Top view shows connected **Bluetooth devices** (headphones, mouse, keyboard, gamepad, phone) with their battery.
 - **Peripherals** in the normal view: mouse, keyboard, headphones and gamepads with battery bars — SinoWealth mice, Bluetooth
   devices and anything whose battery the kernel reports (Logitech via hid-logitech-hidpp, DualSense / Xbox pads, Wacom).
