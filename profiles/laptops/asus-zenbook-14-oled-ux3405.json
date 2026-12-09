@@ -1,0 +1,130 @@
+{
+  "id": "asus-zenbook-14-oled-ux3405",
+  "name": "ASUS Zenbook 14 OLED (UX3405)",
+  "match": {
+    "dmi": [
+      "UX3405"
+    ]
+  },
+  "theme": "asus",
+  "brand": "ASUS",
+  "footer": "Zenbook 14 OLED",
+  "note": "Layout from the manufacturer's manual and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://www.tomshardware.com/laptops/ultrabooks-ultraportables/asus-zenbook-14-oled-ux3405m-review",
+    "https://laptopmedia.com/review/asus-zenbook-14-oled-ux3405-review-premium-14-incher-with-superb-oled-panel-and-meteor-lake-h-cpu-options/p2/"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.25,
+      "height": 62,
+      "title": {
+        "uk": "Zenbook 14 OLED · лівий бік",
+        "ru": "Zenbook 14 OLED · левый бок",
+        "en": "Zenbook 14 OLED · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.8,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.3,
+      "mark": "SS",
+      "label": "USB"
+    },
+    {
+      "id": "r_audio",
+      "kind": "audio",
+      "g": "right",
+      "x": 0.15,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_tb1",
+      "kind": "usbc",
+      "g": "right",
+      "x": 0.34,
+      "mark": "⚡TB4",
+      "label": "TB4 ⚡",
+      "role": "power"
+    },
+    {
+      "id": "r_tb2",
+      "kind": "usbc",
+      "g": "right",
+      "x": 0.48,
+      "mark": "TB4",
+      "label": "TB4"
+    },
+    {
+      "id": "r_hdmi",
+      "kind": "hdmi",
+      "g": "right",
+      "x": 0.66,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    }
+  ],
+  "top": {
+    "size": [
+      312,
+      220
+    ],
+    "color": "#2c3a4e",
+    "body": {
+      "h": [
+        10.9,
+        10.2
+      ],
+      "lid": 4.0,
+      "r": 8
+    },
+    "lid": {
+      "logo": "ZENBOOK",
+      "pos": [
+        0.2,
+        0.85
+      ],
+      "size": 22,
+      "italic": false,
+      "spacing": 4,
+      "color": "#9fb0c6",
+      "decor": [
+        {
+          "type": "line",
+          "from": [
+            0.06,
+            0.06
+          ],
+          "to": [
+            0.06,
+            0.94
+          ],
+          "color": "#41526a",
+          "width": 3
+        }
+      ]
+    }
+  }
+}

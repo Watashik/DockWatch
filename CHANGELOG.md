@@ -25,6 +25,7 @@
 - Click the headphones under Peripherals to choose the sound output.
 - Optional: put the laptop to sleep at a chosen charge on battery (warning first, sleep a minute later).
 - **Command palette** (`Ctrl+K`): every menu item, submenus included, in one searchable list.
+- **4 more laptops**: ASUS Zenbook 14 OLED (UX3405), Dell Latitude 5440, HP OMEN 16 (2024), HP Pavilion 15 — with their shape, lid and backlight.
 - Device history: the Connected window lists devices seen before, when last and how many times.
 - Shortcuts `Ctrl+B` (battery) and `Ctrl+M` (mouse); `dockwatch mouse --dpi/--stage/--poll/--colors/--restore`.
 - Tray tooltip and the Waybar module show peripheral charge; click the mouse label in 3D for its settings.

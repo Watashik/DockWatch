@@ -1,0 +1,146 @@
+{
+  "id": "hp-pavilion-15-eg-eh",
+  "name": "HP Pavilion 15 (15-eg / 15-eh)",
+  "match": {
+    "dmi": [
+      "Pavilion Laptop 15-eg",
+      "Pavilion Laptop 15-eh"
+    ]
+  },
+  "theme": "hp",
+  "brand": "HP",
+  "footer": "HP Pavilion 15",
+  "note": "Layout from the manufacturer's manual and reviews (positions approximate). USB bindings: calibrate once.",
+  "sources": [
+    "https://laptopmedia.com/review/hp-pavilion-15-15-eh3000-review-decent-daily-driver-at-a-pleasant-price/p2/",
+    "https://laptopmedia.com/in/review/hp-pavilion-15-15-eg0000-review-an-ordinary-device-for-extraordinary-people/"
+  ],
+  "groups": [
+    {
+      "id": "left",
+      "row": 1,
+      "w": 0.62,
+      "height": 62,
+      "title": {
+        "uk": "HP Pavilion 15 · лівий бік",
+        "ru": "HP Pavilion 15 · левый бок",
+        "en": "HP Pavilion 15 · left side"
+      }
+    },
+    {
+      "id": "right",
+      "row": 1,
+      "w": 0.38,
+      "height": 62,
+      "title": {
+        "uk": "правий бік",
+        "ru": "правый бок",
+        "en": "right side"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "l_hdmi",
+      "kind": "hdmi",
+      "g": "left",
+      "x": 0.14,
+      "mark": "HDMI",
+      "label": "HDMI",
+      "video": true,
+      "drm": [
+        "HDMI-A-1"
+      ]
+    },
+    {
+      "id": "l_usb",
+      "kind": "usb",
+      "g": "left",
+      "x": 0.3,
+      "mark": "SS⚡",
+      "label": "USB ⚡"
+    },
+    {
+      "id": "l_usbc",
+      "kind": "usbc",
+      "g": "left",
+      "x": 0.45,
+      "mark": "⇆",
+      "label": "USB-C ⚡",
+      "role": "power"
+    },
+    {
+      "id": "l_sd",
+      "kind": "sdslot",
+      "g": "left",
+      "x": 0.62,
+      "mark": "SD",
+      "label": "@card",
+      "role": "card"
+    },
+    {
+      "id": "l_audio",
+      "kind": "audio",
+      "g": "left",
+      "x": 0.78,
+      "mark": "🎧",
+      "label": "@audio",
+      "role": "jack"
+    },
+    {
+      "id": "r_lock",
+      "kind": "lock",
+      "g": "right",
+      "x": 0.22,
+      "mark": "🔒",
+      "label": ""
+    },
+    {
+      "id": "r_usb",
+      "kind": "usb",
+      "g": "right",
+      "x": 0.45,
+      "mark": "SS",
+      "label": "USB 2"
+    },
+    {
+      "id": "r_dc",
+      "kind": "barrel",
+      "g": "right",
+      "x": 0.72,
+      "mark": "⎓",
+      "label": "@power",
+      "role": "power"
+    }
+  ],
+  "top": {
+    "size": [
+      360,
+      234
+    ],
+    "color": "#c5c7cb",
+    "body": {
+      "h": [
+        13.6,
+        12.6
+      ],
+      "lid": 4.3,
+      "r": 6
+    },
+    "keyboard": {
+      "layout": "numpad"
+    },
+    "lid": {
+      "logo": "hp",
+      "shape": "circle",
+      "pos": [
+        0.5,
+        0.5
+      ],
+      "size": 40,
+      "italic": true,
+      "color": "#9a9da3",
+      "texture": "brushed"
+    }
+  }
+}
