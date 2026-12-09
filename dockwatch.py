@@ -351,6 +351,7 @@ TR = {
                          "en": "the mouse did not take everything — check the values"},
     "mouse_bat_lvl": {"uk": "{p}% · вистачить приблизно на {h} год", "ru": "{p}% · хватит примерно на {h} ч", "en": "{p}% · about {h} h left"},
     "n_power_cut": {"uk": "Немає мережі / мережа повернулась", "ru": "Нет сети / сеть вернулась", "en": "AC lost / AC back"},
+    "al_full": {"uk": "🔋 Батарея заряджена ({p}%)", "ru": "🔋 Батарея заряжена ({p}%)", "en": "🔋 Battery charged ({p}%)"},
     "al_cut": {"uk": "⚡ Ноутбук перейшов на батарею ({p}%)", "ru": "⚡ Ноутбук перешёл на батарею ({p}%)", "en": "⚡ Running on battery ({p}%)"},
     "al_back": {"uk": "🔌 Мережа повернулась через {t} · батарея {p}% (−{d}%)", "ru": "🔌 Сеть вернулась через {t} · батарея {p}% (−{d}%)",
                 "en": "🔌 AC is back after {t} · battery {p}% (−{d}%)"},
@@ -2810,6 +2811,9 @@ def alerts(s, prev, st, cfg):
             if dur >= 120:
                 out.append(("power_cut", tr("al_back", t=tr("h_m", h=dur // 3600, m=dur % 3600 // 60), p=pct,
                                             d=max(0, st.get("cut_pct", pct) - pct))))
+    pst = (prev.get("power") or {}).get("status")
+    if pst == "Charging" and pw.get("status") in ("Full", "Not charging") and pw.get("ac") and pct >= 79:  # дозарядилась (до порога)
+        out.append(("battery", tr("al_full", p=pct)))
     if not pw.get("ac") and pct <= 15:
         if not st.get("low_told"):
             st["low_told"] = True

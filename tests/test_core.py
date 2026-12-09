@@ -377,3 +377,12 @@ class DeviceHistory(unittest.TestCase):
             finally:
                 dw.DEV_SEEN = old
                 dw._DEVSEEN.update(keys=None, data=None)
+
+
+class BatteryFull(unittest.TestCase):
+    def test_full_once(self):
+        mk = lambda st, pct, ts: {"ts": ts, "power": {"ac": True, "pct": str(pct), "status": st, "watts": 0, "wh": 50.0},
+                                  "slow_usb": [], "periph": [], "sensors": {}}
+        out = dw.alerts(mk("Full", 100, 2), mk("Charging", 99, 1), {}, {"alerts": True})
+        self.assertEqual([c for c, _ in out], ["battery"])
+        self.assertEqual(dw.alerts(mk("Full", 100, 3), mk("Full", 100, 2), {}, {"alerts": True}), [])
