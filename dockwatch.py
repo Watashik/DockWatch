@@ -339,6 +339,10 @@ TR = {
     "mouse_err_verify": {"uk": "миша прийняла не все — перевірте значення", "ru": "мышь приняла не всё — проверьте значения",
                          "en": "the mouse did not take everything — check the values"},
     "mouse_bat_lvl": {"uk": "{p}% · вистачить приблизно на {h} год", "ru": "{p}% · хватит примерно на {h} ч", "en": "{p}% · about {h} h left"},
+    "n_power_cut": {"uk": "Немає мережі / мережа повернулась", "ru": "Нет сети / сеть вернулась", "en": "AC lost / AC back"},
+    "al_cut": {"uk": "⚡ Ноутбук перейшов на батарею ({p}%)", "ru": "⚡ Ноутбук перешёл на батарею ({p}%)", "en": "⚡ Running on battery ({p}%)"},
+    "al_back": {"uk": "🔌 Мережа повернулась через {t} · батарея {p}% (−{d}%)", "ru": "🔌 Сеть вернулась через {t} · батарея {p}% (−{d}%)",
+                "en": "🔌 AC is back after {t} · battery {p}% (−{d}%)"},
     "n_usb_power": {"uk": "USB-хаб без живлення перевантажений", "ru": "USB-хаб без питания перегружен", "en": "Unpowered USB hub overloaded"},
     "al_hub": {"uk": "🔋 {x}: пристрої просять {n} мА, а порт дає лише {c} мА — можуть відпадати; потрібен хаб із блоком живлення",
                "ru": "🔋 {x}: устройства просят {n} мА, а порт даёт только {c} мА — могут отваливаться; нужен хаб с блоком питания",
@@ -2678,6 +2682,17 @@ def alerts(s, prev, st, cfg):
     else:
         st.pop("drain_since", None); st["drain_told"] = False
     pct = int(pw["pct"]) if str(pw.get("pct", "")).isdigit() else 100
+    prev_ac = (prev.get("power") or {}).get("ac")
+    if str(pw.get("pct", "")).isdigit() and prev_ac is not None:  # отключили свет / сеть вернулась
+        if prev_ac and not pw.get("ac"):
+            st["cut_at"], st["cut_pct"] = now, pct
+            est = pw["wh"] / pw["watts"] if pw.get("wh") and pw.get("watts") else None
+            out.append(("power_cut", tr("al_cut", p=pct) + (" · " + tr("bw_left", t=tr("h_m", h=int(est), m=int(est * 60) % 60)) if est else "")))
+        elif not prev_ac and pw.get("ac") and st.get("cut_at"):
+            dur = int(now - st.pop("cut_at"))
+            if dur >= 120:
+                out.append(("power_cut", tr("al_back", t=tr("h_m", h=dur // 3600, m=dur % 3600 // 60), p=pct,
+                                            d=max(0, st.get("cut_pct", pct) - pct))))
     if not pw.get("ac") and pct <= 15:
         if not st.get("low_told"):
             st["low_told"] = True
@@ -2754,7 +2769,7 @@ def maker_of(laptop):
     return next((m for k, m in MAKERS if k in words), "")
 
 
-NOTIFY_CATS = ("plug", "ask", "temp", "charge", "battery", "slow_usb", "unstable", "usb_power", "dock", "forgot", "calibration")
+NOTIFY_CATS = ("plug", "ask", "temp", "charge", "power_cut", "battery", "slow_usb", "unstable", "usb_power", "dock", "forgot", "calibration")
 
 
 def system_dark():
@@ -5734,6 +5749,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                     txt += f" · {p['watts']} {tr('W')}"
                 q.setFont(font(12, italic=True))
                 q.drawText(QRectF(W - 284, 46, 260, 20), Qt.AlignRight, txt)
+                tw_ = QFontMetricsF(font(12, italic=True)).horizontalAdvance(txt)
+                self.batbtn = QRectF(W - 24 - tw_ - 4, 44, tw_ + 8, 24)  # клик — окно «Батарея»
             b, n = self.s.get("battery") or {}, self.s.get("net") or {}
             extra = []
             if b.get("wear") is not None:
@@ -6186,6 +6203,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 self.flash = ("gear", time.monotonic()); self.repaint()
                 settings()
                 return
+            if (e.button() == Qt.LeftButton and not self.view3d and getattr(self, "batbtn", None) is not None
+                    and self.batbtn.contains(pos)):
+                battery_window()
+                return
             if e.button() == Qt.LeftButton and getattr(self, "devbtn", None) is not None and self.devbtn.contains(pos):
                 self.flash = ("dev", time.monotonic())
                 self.show_devices()
@@ -6296,6 +6317,13 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 self.setCursor(Qt.PointingHandCursor if (hov or thov or ehov or dhov or vhov) else
                                Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor)
                 self.update()
+            bhov = not self.view3d and getattr(self, "batbtn", None) is not None and self.batbtn.contains(pos)
+            if bhov != getattr(self, "bat_hover", False):
+                self.bat_hover = bhov
+                self.setCursor(Qt.PointingHandCursor if bhov else Qt.OpenHandCursor if self.view3d else Qt.ArrowCursor)
+            if bhov:
+                self.setToolTip(tr("m_battery").rstrip("…"))
+                return
             if hov or thov or ehov or dhov or vhov:
                 self.setToolTip(tr("m_settings").rstrip("…") if hov else tr("top_view") if thov else
                                 tr("events") if ehov else tr("v3d") if vhov else tr("connected"))

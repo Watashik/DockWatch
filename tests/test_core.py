@@ -305,3 +305,40 @@ class Events(unittest.TestCase):
         self.assertEqual(dw.diff(snap(27), snap(26)), [])
         gone = dict(snap(27), ports={"usb1": {"label": "USB 1", "items": []}})
         self.assertEqual(len(dw.diff(snap(27), gone)), 1)  # настоящее отключение — по-прежнему событие
+
+
+class PowerCut(unittest.TestCase):
+    def snap(self, ac, pct, ts):
+        return {"ts": ts, "power": {"ac": ac, "pct": str(pct), "status": "Charging" if ac else "Discharging", "watts": 8.0, "wh": 40.0},
+                "slow_usb": [], "periph": [], "sensors": {}}
+
+    def test_cut_and_back(self):
+        st, cfg = {}, {"alerts": True}
+        out = dw.alerts(self.snap(False, 90, 100), self.snap(True, 90, 99), st, cfg)
+        self.assertEqual([c for c, _ in out], ["power_cut"])
+        self.assertIn("90%", out[0][1])
+        self.assertIn("5", out[0][1])  # 40 Вт·ч / 8 Вт ≈ 5 ч
+        out = dw.alerts(self.snap(True, 70, 100 + 3 * 3600), self.snap(False, 70, 100 + 3 * 3600 - 60), st, cfg)
+        self.assertEqual([c for c, _ in out], ["power_cut"])
+        self.assertIn("−20%", out[0][1])
+
+    def test_no_battery_no_alert(self):
+        s0 = self.snap(True, 0, 1); s0["power"]["pct"] = ""
+        s1 = self.snap(False, 0, 2); s1["power"]["pct"] = ""
+        self.assertEqual(dw.alerts(s1, s0, {}, {"alerts": True}), [])
+
+
+class BatteryHistory(unittest.TestCase):
+    def test_spans(self):
+        h = [(t * 60, 100, True, 0) for t in range(10)] + [(t * 60, 100 - t, False, 6) for t in range(10, 40)] + \
+            [(t * 60, 70, True, 0) for t in range(40, 50)]
+        sp = dw.bat_spans(h)
+        self.assertEqual(len(sp), 1)
+        self.assertEqual((sp[0][2], sp[0][3]), (90, 61))
+        gap = [(0, 90, False, 5), (60, 89, False, 5), (5000, 80, False, 5), (5060, 79, False, 5)]
+        self.assertEqual(len(dw.bat_spans(gap, gap=600)), 0)  # куски короче двух минут после разрыва (сон) не считаются
+
+    def test_estimate(self):
+        h = [(t * 60, 80 - t // 3, False, 7) for t in range(21)]  # −1% за 3 минуты → 20%/ч
+        self.assertAlmostEqual(dw.bat_estimate(h, {"ac": False}), 73 / 20, delta=0.5)
+        self.assertIsNone(dw.bat_estimate(h, {"ac": True}))
