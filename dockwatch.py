@@ -4678,6 +4678,66 @@ def qt_app(mode):
             self.rects = {}
             pen_edge, pen_glass = QPen(EDGE, 1), QPen(QColor(150, 170, 190, 150), 1.2)
             shades = {}  # цвет грани с учётом освещения — сотни граней одного цвета, не создаём QColor/QPen заново
+            def cables(away):  # кабели из занятых портов: выходят наружу и уходят по столу
+                if not load_config().get("cables3d", True):
+                    return
+                p3 = top.get("ports3d", {})
+                ytab = -hb if dock else 0.0
+                for pt in ports.values():
+                    if not pt["busy"] or pt["kind"] in ("led", "card", "sdslot", "sim", "smartcard", "lock", "dockport", "sidedock"):
+                        continue
+                    if pt.get("role") == "power" and pt["owner"] == "laptop" and dock:
+                        continue
+                    f_ = p3.get(pt["id"], pt["x"])
+                    if pc:  # корпус ПК: разъём на передней или задней стенке, кабель уходит к столу
+                        hit_ = (self.__dict__.get("pc_port3d") or {}).get(pt["id"])
+                        if not hit_:
+                            continue
+                        o3, dv = hit_
+                    elif pt["owner"] == "laptop":
+                        sd = side_of.get(pt["g"])
+                        if sd == "left":
+                            o3, dv = (-Wm / 2, Hb / 2, -Dm / 2 + f_ * Dm), (-1, 0, 0)
+                        elif sd == "right":
+                            o3, dv = (Wm / 2, Hb / 2, Dm / 2 - f_ * Dm), (1, 0, 0)
+                        elif sd == "back":
+                            o3, dv = (Wm / 2 - f_ * Wm, Hb / 2, -Dm / 2), (0, 0, -1)
+                        elif sd == "front":
+                            o3, dv = (-Wm / 2 + f_ * Wm, Hb / 2, Dm / 2), (0, 0, 1)
+                        else:
+                            continue
+                        o3 = tl(o3)
+                    else:
+                        db_ = self.__dict__.get("dock_back")
+                        if not db_:
+                            continue
+                        o3, dv = (db_[1] - f_ * (db_[1] - db_[0]), db_[2], db_[3]), (0, 0, -1)
+                    if (rot(dv)[2] < 0) != away:
+                        continue  # провод с дальней стороны рисуется до корпуса (корпус его закрывает), с ближней — поверх
+                    short = pt["kind"] in ("usb",) and any(k in " ".join(pt["items"]).lower() for k in ("receiver", "dongle", "ресивер"))
+                    ln_ = 22 if short else 160
+                    pts_ = []
+                    for k in range(17):
+                        t_ = k / 16
+                        d_ = 8 + t_ * ln_
+                        drop = (o3[1] - ytab - 3) * min(1.0, (t_ * 2.2) ** 2) if not short else 0
+                        sway = math.sin(t_ * 3 + hash(pt["id"]) % 7) * 10 * t_
+                        pts_.append(proj((o3[0] + dv[0] * d_ + (sway if dv[0] == 0 else 0), o3[1] - drop,
+                                          o3[2] + dv[2] * d_ + (sway if dv[2] == 0 else 0)))[0])
+                    wdt = (4.5 if pt.get("role") == "power" or pt["kind"] in ("dc", "barrel") else 3.2 if pt["kind"] in ("hdmi", "dp", "vga", "rj45")
+                           else 2.4) * FIT["sc"] / 1.4
+                    if short:
+                        q.setPen(QPen(QColor(25, 25, 28), 1)); q.setBrush(QColor(40, 40, 44))
+                        q.drawPolygon(QPolygonF([pts_[0], pts_[-1], pts_[-1] + QPointF(0, -4 * FIT["sc"] / 1.4), pts_[0] + QPointF(0, -4 * FIT["sc"] / 1.4)]))
+                        continue
+                    path_ = QPainterPath(pts_[0])
+                    for k in range(1, len(pts_) - 1, 2):
+                        path_.quadTo(pts_[k], pts_[k + 1])
+                    q.setBrush(Qt.NoBrush)
+                    q.setPen(QPen(QColor(14, 14, 16), wdt + 1.5, Qt.SolidLine, Qt.RoundCap)); q.drawPath(path_)
+                    cc_ = QColor(accent(pt["kind"])); cc_.setAlpha(110)
+                    q.setPen(QPen(cc_, max(1.0, wdt * 0.35), Qt.SolidLine, Qt.RoundCap)); q.drawPath(path_)
+            cables(True)
             for _, poly, color, shade, tex, shell in draw:
                 if callable(poly):  # особый объект (вентилятор)
                     poly(q)
@@ -4719,64 +4779,7 @@ def qt_app(mode):
                         q.drawImage(QPointF(0, 0), img)
                         q.restore()
                         self.port3d += [(t_.map(c), pid) for c, pid in centers]
-            # ---- кабели из занятых портов: выходят наружу и уходят по столу
-            if load_config().get("cables3d", True):
-                p3 = top.get("ports3d", {})
-                ytab = -hb if dock else 0.0
-                for pt in ports.values():
-                    if not pt["busy"] or pt["kind"] in ("led", "card", "sdslot", "sim", "smartcard", "lock", "dockport", "sidedock"):
-                        continue
-                    if pt.get("role") == "power" and pt["owner"] == "laptop" and dock:
-                        continue
-                    f_ = p3.get(pt["id"], pt["x"])
-                    if pc:  # корпус ПК: разъём на передней или задней стенке, кабель уходит к столу
-                        hit_ = (self.__dict__.get("pc_port3d") or {}).get(pt["id"])
-                        if not hit_:
-                            continue
-                        o3, dv = hit_
-                    elif pt["owner"] == "laptop":
-                        sd = side_of.get(pt["g"])
-                        if sd == "left":
-                            o3, dv = (-Wm / 2, Hb / 2, -Dm / 2 + f_ * Dm), (-1, 0, 0)
-                        elif sd == "right":
-                            o3, dv = (Wm / 2, Hb / 2, Dm / 2 - f_ * Dm), (1, 0, 0)
-                        elif sd == "back":
-                            o3, dv = (Wm / 2 - f_ * Wm, Hb / 2, -Dm / 2), (0, 0, -1)
-                        elif sd == "front":
-                            o3, dv = (-Wm / 2 + f_ * Wm, Hb / 2, Dm / 2), (0, 0, 1)
-                        else:
-                            continue
-                        o3 = tl(o3)
-                    else:
-                        db_ = self.__dict__.get("dock_back")
-                        if not db_:
-                            continue
-                        o3, dv = (db_[1] - f_ * (db_[1] - db_[0]), db_[2], db_[3]), (0, 0, -1)
-                    if rot(dv)[2] < -0.6:
-                        continue  # провод с невидимой стороны
-                    short = pt["kind"] in ("usb",) and any(k in " ".join(pt["items"]).lower() for k in ("receiver", "dongle", "ресивер"))
-                    ln_ = 22 if short else 160
-                    pts_ = []
-                    for k in range(17):
-                        t_ = k / 16
-                        d_ = 8 + t_ * ln_
-                        drop = (o3[1] - ytab - 3) * min(1.0, (t_ * 2.2) ** 2) if not short else 0
-                        sway = math.sin(t_ * 3 + hash(pt["id"]) % 7) * 10 * t_
-                        pts_.append(proj((o3[0] + dv[0] * d_ + (sway if dv[0] == 0 else 0), o3[1] - drop,
-                                          o3[2] + dv[2] * d_ + (sway if dv[2] == 0 else 0)))[0])
-                    wdt = (4.5 if pt.get("role") == "power" or pt["kind"] in ("dc", "barrel") else 3.2 if pt["kind"] in ("hdmi", "dp", "vga", "rj45")
-                           else 2.4) * FIT["sc"] / 1.4
-                    if short:
-                        q.setPen(QPen(QColor(25, 25, 28), 1)); q.setBrush(QColor(40, 40, 44))
-                        q.drawPolygon(QPolygonF([pts_[0], pts_[-1], pts_[-1] + QPointF(0, -4 * FIT["sc"] / 1.4), pts_[0] + QPointF(0, -4 * FIT["sc"] / 1.4)]))
-                        continue
-                    path_ = QPainterPath(pts_[0])
-                    for k in range(1, len(pts_) - 1, 2):
-                        path_.quadTo(pts_[k], pts_[k + 1])
-                    q.setBrush(Qt.NoBrush)
-                    q.setPen(QPen(QColor(14, 14, 16), wdt + 1.5, Qt.SolidLine, Qt.RoundCap)); q.drawPath(path_)
-                    cc_ = QColor(accent(pt["kind"])); cc_.setAlpha(110)
-                    q.setPen(QPen(cc_, max(1.0, wdt * 0.35), Qt.SolidLine, Qt.RoundCap)); q.drawPath(path_)
+            cables(False)
             band = self.__dict__.get("band3d")
             if band:  # оголовье наушников — дуга
                 hx, hz = band
