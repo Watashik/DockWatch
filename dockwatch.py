@@ -329,6 +329,7 @@ TR = {
     "bw_legend": {"uk": "червоним — без мережі (світло вимкнули або від'єднали зарядку)",
                   "ru": "красным — без сети (выключили свет или отключили зарядку)",
                   "en": "red — off AC (power cut or charger unplugged)"},
+    "bw_limit": {"uk": "заряджається до {p}%", "ru": "заряжается до {p}%", "en": "charges to {p}%"},
     "bw_health": {"uk": "Знос {w}% · {c} циклів", "ru": "Износ {w}% · {c} циклов", "en": "Wear {w}% · {c} cycles"},
     "h_m": {"uk": "{h} год {m} хв", "ru": "{h} ч {m} мин", "en": "{h} h {m} min"},
     "mouse_stages": {"uk": "Ступені DPI", "ru": "Ступени DPI", "en": "DPI stages"},
@@ -1614,7 +1615,8 @@ def battery_info():
     full = rd(f"{bat}/energy_full") or rd(f"{bat}/charge_full")
     design = rd(f"{bat}/energy_full_design") or rd(f"{bat}/charge_full_design")
     wear = round(100 - int(full) * 100 / int(design)) if full and design and int(design) else None
-    return {"wear": wear, "cycles": rd(f"{bat}/cycle_count")}
+    end = rd(f"{bat}/charge_control_end_threshold")
+    return {"wear": wear, "cycles": rd(f"{bat}/cycle_count"), "limit": int(end) if end.isdigit() and int(end) < 100 else None}
 
 
 def net_info():
@@ -7257,6 +7259,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                                time.strftime("%H:%M" if state["hours"] <= 24 else "%d.%m", lt))
                     q.setPen(QPen(QColor(DIM.red(), DIM.green(), DIM.blue(), 50), 1))
                     tt += step
+                if state.get("limit"):  # порог заряда (заряжается только до N%)
+                    q.setPen(QPen(QColor("#3fb950"), 1, Qt.DashLine)); q.drawLine(QPointF(L, Y(state["limit"])), QPointF(L + cw, Y(state["limit"])))
                 for a_, b_, _pa, _pb in bat_spans(hist):  # без сети — красная подложка
                     q.fillRect(QRectF(X(a_), T, max(1.5, X(b_) - X(a_)), ch), QColor(RED.red(), RED.green(), RED.blue(), 45))
                 if len(hist) >= 2:
@@ -7310,7 +7314,9 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             lines = []
             bi = battery_info()
             if bi.get("wear") is not None:
-                lines.append(tr("bw_health", w=bi["wear"], c=bi.get("cycles") or "?"))
+                lines.append(tr("bw_health", w=bi["wear"], c=bi.get("cycles") or "?")
+                             + (" · " + tr("bw_limit", p=bi["limit"]) if bi.get("limit") else ""))
+            state["limit"] = bi.get("limit")
             if spans:
                 tot = sum(b_ - a_ for a_, b_, _x, _y in spans)
                 lg = max(spans, key=lambda s_: s_[1] - s_[0])
