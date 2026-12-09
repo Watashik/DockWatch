@@ -342,3 +342,18 @@ class BatteryHistory(unittest.TestCase):
         h = [(t * 60, 80 - t // 3, False, 7) for t in range(21)]  # −1% за 3 минуты → 20%/ч
         self.assertAlmostEqual(dw.bat_estimate(h, {"ac": False}), 73 / 20, delta=0.5)
         self.assertIsNone(dw.bat_estimate(h, {"ac": True}))
+
+
+class QuietHours(unittest.TestCase):
+    def at(self, h, m):
+        import time as t_
+        lt = list(t_.localtime()); lt[3], lt[4] = h, m
+        return t_.mktime(tuple(lt))
+
+    def test_overnight(self):
+        cfg = {"quiet": [23 * 60, 8 * 60]}
+        self.assertTrue(dw.in_quiet_hours(cfg, self.at(2, 0)))
+        self.assertTrue(dw.in_quiet_hours(cfg, self.at(23, 30)))
+        self.assertFalse(dw.in_quiet_hours(cfg, self.at(12, 0)))
+        self.assertFalse(dw.in_quiet_hours({"quiet": None}, self.at(2, 0)))
+        self.assertTrue(dw.in_quiet_hours({"quiet": [9 * 60, 17 * 60]}, self.at(10, 0)))

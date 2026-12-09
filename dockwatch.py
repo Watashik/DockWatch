@@ -302,6 +302,7 @@ TR = {
     "mouse_ro": {"uk": "Поки лише перегляд. Зміна DPI, частоти й підсвітки — після перевірки протоколу на цій моделі.",
                  "ru": "Пока только просмотр. Изменение DPI, частоты и подсветки — после проверки протокола на этой модели.",
                  "en": "View only for now. Changing DPI, polling and lighting comes after the protocol is verified on this model."},
+    "s_quiet": {"uk": "Тихі години", "ru": "Тихие часы", "en": "Quiet hours"},
     "periph": {"uk": "Периферія", "ru": "Периферия", "en": "Peripherals"},
     "m_tools": {"uk": "Інструменти", "ru": "Инструменты", "en": "Tools"},
     "m_look": {"uk": "Вигляд", "ru": "Вид", "en": "View"},
@@ -2659,6 +2660,16 @@ def snapshot(cfg=None):
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
             "battery": battery_info(), "net": net_info(), "lid_closed": lid_closed(), "os": os_info_cached(), "ts": time.time()}
+
+
+def in_quiet_hours(cfg, now=None):
+    """Тихие часы уведомлений: cfg["quiet"] = [с, до] в минутах от полуночи (через полночь тоже), выключено — None."""
+    q = cfg.get("quiet")
+    if not q or len(q) != 2:
+        return False
+    t = time.localtime(now) if now else time.localtime()
+    m, a, b = t.tm_hour * 60 + t.tm_min, int(q[0]), int(q[1])
+    return a <= m < b if a <= b else (m >= a or m < b)
 
 
 def alerts(s, prev, st, cfg):
@@ -6441,6 +6452,8 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         cfg_ = load_config()
         if cat and (not cfg_.get("notifications", True) or not cfg_.get("notify", {}).get(cat, True)):
             return
+        if cat and in_quiet_hours(cfg_):  # тихие часы: только в журнал событий
+            return
         if tray:
             tray.showMessage("dockwatch", text, QSystemTrayIcon.Information, 5000)
         else:
@@ -6517,6 +6530,17 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             c = QCheckBox(tr(f"n_{cat}")); c.setChecked(bool(cfg.get("notify", {}).get(cat, True))); nform.addRow(c); ncats[cat] = c
             c.setEnabled(nall.isChecked()); nall.toggled.connect(c.setEnabled)
         atemp = QSpinBox(); atemp.setRange(60, 105); atemp.setValue(int(cfg.get("alert_temp", 90))); nform.addRow(tr("s_alert_temp"), atemp)
+        from PySide6.QtWidgets import QTimeEdit, QHBoxLayout
+        from PySide6.QtCore import QTime
+        qrow = QWidget(); ql = QHBoxLayout(qrow); ql.setContentsMargins(0, 0, 0, 0)
+        q_on = QCheckBox(tr("s_quiet")); qv = cfg.get("quiet") or [23 * 60, 8 * 60]
+        q_a, q_b = QTimeEdit(QTime(qv[0] // 60, qv[0] % 60)), QTimeEdit(QTime(qv[1] // 60, qv[1] % 60))
+        for w_ in (q_a, q_b):
+            w_.setDisplayFormat("HH:mm"); w_.setEnabled(bool(cfg.get("quiet")))
+            q_on.toggled.connect(w_.setEnabled)
+        q_on.setChecked(bool(cfg.get("quiet")))
+        ql.addWidget(q_on); ql.addWidget(q_a); ql.addWidget(QLabel("—")); ql.addWidget(q_b); ql.addStretch(1)
+        nform.addRow(qrow)
         tabs.addTab(ntab, tr("s_notif"))
         # порты
         ports = [(pid, p) for pid, p in view.s["ports"].items()]
@@ -6545,6 +6569,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         for opt, c in checks.items():
             cfg[opt] = c.isChecked()
         cfg["alert_temp"] = atemp.value()
+        cfg["quiet"] = [q_a.time().hour() * 60 + q_a.time().minute(), q_b.time().hour() * 60 + q_b.time().minute()] if q_on.isChecked() else None
         cfg["notifications"] = nall.isChecked()
         cfg["notify"] = {cat: c.isChecked() for cat, c in ncats.items()}
         cfg["alerts"] = True  # правила считаются всегда (события в журнале), отключаются только уведомления
@@ -7287,7 +7312,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             log_event(e)
         if ev:
             blink()
-            if load_config().get("sound", True):
+            if load_config().get("sound", True) and not in_quiet_hours(load_config()):
                 chime("in" if any(e.startswith("🔴") for e in ev) else "out")
         elif load_config().get("lid_on") and lid_dot_writable() and rd(LID_DOT) != "1" and not state.get("blinking_until", 0) > s["ts"]:
             lid_dot(True)  # держим точку включённой (после сна система её гасит)
