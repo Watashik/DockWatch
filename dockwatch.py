@@ -4781,7 +4781,7 @@ def qt_app(mode):
             Без описания — как раньше: название бренда в углу (у ThinkPad — наискосок, с красной точкой)."""
             brand = lap.get("brand") or "ThinkPad"
             if not spec:
-                spec = {"logo": brand, "pos": [0.82, 0.86], "angle": -37 if brand == "ThinkPad" else 0}
+                spec = {"logo": brand, "pos": [0.17, 0.15] if brand == "ThinkPad" else [0.82, 0.86], "angle": -37 if brand == "ThinkPad" else 0}
                 if brand == "ThinkPad":
                     spec["dot"] = True
             # фактура поверхности
