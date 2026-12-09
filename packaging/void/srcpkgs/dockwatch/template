@@ -8,8 +8,9 @@ maintainer="Watashik <noreply@github.com>"
 license="MIT"
 homepage="https://github.com/Watashik/DockWatch"
 distfiles="https://github.com/Watashik/DockWatch/archive/refs/tags/v${version}.tar.gz"
-checksum=@CHECKSUM@
+checksum=16ba96998142362738f355838777d22a74aa2ef4d7aabb0ed39e54246c222c96
 archs=noarch
+wrksrc="DockWatch-${version}"
 
 do_install() {
 	vmkdir usr/share/dockwatch
