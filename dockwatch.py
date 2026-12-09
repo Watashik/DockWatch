@@ -3943,16 +3943,28 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
         pm = QPixmap(os.path.join(HERE, "assets", name))
         return None if pm.isNull() else pm
 
+    _TILES = {}
+
     def texture(w, h, base, seed=7):
+        """Зернистый фон: плитка 192×192 с шумом считается один раз на цвет и раскладывается (раньше — шум на весь
+        размер окна точками из Python: ~0.5 с при запуске и при каждом изменении размера)."""
+        key = (base.rgba(), seed)
+        tile = _TILES.get(key)
+        if tile is None:
+            T = 192
+            tile = QPixmap(T, T); tile.fill(base)
+            q = QPainter(tile)
+            rnd = random.Random(seed)
+            pts = {}
+            for _ in range(T * T // 6):
+                pts.setdefault(rnd.randint(-7, 7), []).append(QPointF(rnd.randrange(T) + 0.5, rnd.randrange(T) + 0.5))
+            for c, ps in pts.items():  # точки одного оттенка — одним вызовом
+                q.setPen(QColor(*(min(255, max(0, v + c)) for v in (base.red(), base.green(), base.blue()))))
+                q.drawPoints(QPolygonF(ps))
+            q.end()
+            _TILES[key] = tile
         pm = QPixmap(max(1, w), max(1, h))
-        pm.fill(base)
-        q = QPainter(pm)
-        rnd = random.Random(seed)
-        for _ in range(w * h // 6):
-            c = rnd.randint(-7, 7)
-            q.setPen(QColor(*(min(255, max(0, v + c)) for v in (base.red(), base.green(), base.blue()))))
-            q.drawPoint(rnd.randrange(w), rnd.randrange(h))
-        q.end()
+        q = QPainter(pm); q.drawTiledPixmap(0, 0, pm.width(), pm.height(), tile); q.end()
         return pm
 
     def font(px, bold=False, italic=False):
