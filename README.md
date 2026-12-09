@@ -130,6 +130,8 @@ Screenshots in other languages: [українська](docs/screenshot-uk.png) �
   when AC comes back (after how long, how much was spent).
 - **Device history**: the Connected window (`Ctrl+D`) also lists devices seen before — when last and how many times
   (`~/.local/share/dockwatch/devices.json`); search works on both.
+- **Internet status**: "no internet" in the header when the network is up but the internet is not (router without power),
+  notifications when it drops and comes back (with how long it was gone).
 - **Header keys work**: click F1 / F4 to mute sound / microphone, the backlight key to cycle keyboard backlight levels.
 - **Power saver on battery** (Settings, optional): when AC is lost the power profile switches to power-saver and goes back
   when AC returns.

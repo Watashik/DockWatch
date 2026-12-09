@@ -336,6 +336,9 @@ TR = {
     "s_on_plug_hint": {"uk": "Виконується щоразу, коли пристрій з'являється (наприклад: dockwatch mouse --dpi 800,1600 або notify-send …)",
                        "ru": "Выполняется каждый раз, когда устройство появляется (например: dockwatch mouse --dpi 800,1600 или notify-send …)",
                        "en": "Runs every time the device appears (e.g. dockwatch mouse --dpi 800,1600 or notify-send …)"},
+    "n_net": {"uk": "Інтернет пропав / з'явився", "ru": "Интернет пропал / появился", "en": "Internet lost / back"},
+    "al_inet_lost": {"uk": "🌐 Інтернет пропав", "ru": "🌐 Интернет пропал", "en": "🌐 Internet is down"},
+    "al_inet_back": {"uk": "🌐 Інтернет є (не було {t})", "ru": "🌐 Интернет есть (не было {t})", "en": "🌐 Internet is back (down for {t})"},
     "no_inet": {"uk": "без інтернету", "ru": "без интернета", "en": "no internet"},
     "inet_portal": {"uk": "потрібен вхід у мережу", "ru": "нужен вход в сеть", "en": "network login needed"},
     "audio_out": {"uk": "Вивід звуку", "ru": "Вывод звука", "en": "Sound output"},
@@ -2976,6 +2979,13 @@ def alerts(s, prev, st, cfg):
     pst = (prev.get("power") or {}).get("status")
     if pst == "Charging" and pw.get("status") in ("Full", "Not charging") and pw.get("ac") and pct >= 79:  # дозарядилась (до порога)
         out.append(("battery", tr("al_full", p=pct)))
+    inet, pinet = (s.get("net") or {}).get("inet"), (prev.get("net") or {}).get("inet")
+    if pinet == "full" and inet in ("none", "limited"):  # интернет пропал (роутер без света, провайдер)
+        st["inet_lost"] = now
+        out.append(("net", tr("al_inet_lost")))
+    elif inet == "full" and pinet in ("none", "limited") and st.get("inet_lost"):
+        dur = int(now - st.pop("inet_lost"))
+        out.append(("net", tr("al_inet_back", t=tr("h_m", h=dur // 3600, m=dur % 3600 // 60))))
     og = s.get("outage")
     if og and og[2] == "off" and 0 < og[0] - now <= 15 * 60 and st.get("og_warned") != og[0]:  # скоро выключат по графіку
         st["og_warned"] = og[0]
@@ -3059,7 +3069,7 @@ def maker_of(laptop):
     return next((m for k, m in MAKERS if k in words), "")
 
 
-NOTIFY_CATS = ("plug", "ask", "temp", "charge", "power_cut", "battery", "slow_usb", "unstable", "usb_power", "dock", "forgot", "calibration")
+NOTIFY_CATS = ("plug", "ask", "temp", "charge", "power_cut", "net", "battery", "slow_usb", "unstable", "usb_power", "dock", "forgot", "calibration")
 
 
 def system_dark():

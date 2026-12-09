@@ -407,3 +407,13 @@ class MouseEstimate(unittest.TestCase):
         self.assertIsNone(dw.mouse_estimate(rows[:2]))
         self.assertIsNone(dw.mouse_estimate([(0, 50, False), (3600, 49, False)]))  # мало данных
         self.assertIsNone(dw.mouse_estimate(rows + [(200 + 2 * d, 81, True)]))     # поставили заряжаться
+
+
+class InternetAlerts(unittest.TestCase):
+    def test_lost_and_back(self):
+        mk = lambda inet, ts: {"ts": ts, "power": {}, "slow_usb": [], "periph": [], "sensors": {}, "net": {"inet": inet}}
+        st = {}
+        self.assertEqual([c for c, _ in dw.alerts(mk("none", 10), mk("full", 0), st, {"alerts": True})], ["net"])
+        out = dw.alerts(mk("full", 10 + 3600), mk("none", 3000), st, {"alerts": True})
+        self.assertEqual([c for c, _ in out], ["net"])
+        self.assertEqual(dw.alerts(mk("full", 5), mk(None, 0), {}, {"alerts": True}), [])  # первое значение — без тревоги
