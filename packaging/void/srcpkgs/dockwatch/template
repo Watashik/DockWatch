@@ -1,6 +1,6 @@
 # Template file for 'dockwatch' — для void-packages: скопировать srcpkgs/dockwatch и ./xbps-src pkg dockwatch
 pkgname=dockwatch
-version=0.8.1
+version=0.8.2
 revision=1
 depends="python3 python3-pyside6 python3-pyside6-gui python3-pyside6-widgets python3-pyside6-network python3-pyside6-svg"
 short_desc="Live port map of your docking station and laptop (ThinkPad style)"
@@ -8,7 +8,7 @@ maintainer="Watashik <noreply@github.com>"
 license="MIT"
 homepage="https://github.com/Watashik/DockWatch"
 distfiles="https://github.com/Watashik/DockWatch/archive/refs/tags/v${version}.tar.gz"
-checksum=16ba96998142362738f355838777d22a74aa2ef4d7aabb0ed39e54246c222c96
+checksum=f7d7960b7f42c0cc1b9fc4282b49475425888c5263fbea7931640ac7758aaa02
 archs=noarch
 wrksrc="DockWatch-${version}"
 
