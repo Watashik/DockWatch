@@ -34,7 +34,8 @@ Get the file for your system from the **[latest release](https://github.com/Wata
 
 | System | File | Install |
 |---|---|---|
-| Debian, Ubuntu, Mint, Pop!_OS | `.deb` | `sudo apt install ./dockwatch_*_all.deb` |
+| Debian 13+, Ubuntu 25.04+ | `.deb` | `sudo apt install ./dockwatch_*_all.deb` |
+| Ubuntu 24.04, Mint 22, Pop!_OS 24.04 (no PySide6 in their repos) | `.AppImage` | see *Any other Linux* below |
 | Fedora, Nobara | `.fc*.noarch.rpm` | `sudo dnf install ./dockwatch-*.rpm` |
 | openSUSE | `.opensuse.noarch.rpm` | `sudo zypper install ./dockwatch-*.opensuse.noarch.rpm` |
 | Arch, CachyOS, EndeavourOS, Manjaro, Artix | `.pkg.tar.zst` | `sudo pacman -U dockwatch-*.pkg.tar.zst` |

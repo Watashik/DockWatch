@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.8.2
 
-- **Choosing a laptop or dock** is a window with previews (body colour and size, keyboard backlight, ports by type),
-  search by name or model, brand and property filters (side dock, gaming, thin, verified, fits my laptop…) and sorting.
+**Fixed**
+- The Arch package asked for `python-pyside6`; Arch calls it `pyside6`, so `pacman -U` refused to install it.
+- Packages tested by installing them in Ubuntu, Debian, Fedora, openSUSE, Arch and Void containers: the `.deb` needs
+  Debian 13+ / Ubuntu 25.04+ (Ubuntu 24.04, Mint 22 and Pop!_OS 24.04 have no PySide6 — use the AppImage).
+
+**New**
+- **Choosing a laptop or dock** is a window with real previews — the lid from behind, the whole laptop after half a second
+  of hover (smooth cross-fade), docks with their real connectors — plus search by name or model, brand and property filters (side dock, gaming, thin, verified, fits my laptop…) and sorting.
 
 ## 0.8.1
 
