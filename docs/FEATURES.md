@@ -65,8 +65,8 @@
 
 - **Wireless SinoWealth mice** (HATOR, Redragon and other `258a:002f` receivers): battery, charging, current DPI and polling rate
   next to the receiver and in the 3D label, low-battery alert. **Mouse settings** (menu → *Mouse…* or click the mouse under
-  *Peripherals*): DPI stages (add/remove, 100–25600), the indicator colour of each stage, the current stage and the polling rate
-  are written into the mouse itself, the way the vendor app does it (read the settings block, change only those bytes, write it
+  *Peripherals*): DPI stages (add/remove, 100–25600), the indicator colour of each stage, the current stage, the polling rate
+  and the lighting (effect, brightness, speed, colours) are written into the mouse itself, the way the vendor app does it (read the settings block, change only those bytes, write it
   back, read again and compare). The original settings are saved before the first change — *Restore original* puts them back.
   Needs access to the receiver's hidraw node once:
   `printf '%s\n' 'KERNEL=="hidraw*", ATTRS{idVendor}=="258a", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-dockwatch-sinowealth.rules`

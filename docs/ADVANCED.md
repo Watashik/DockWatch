@@ -14,7 +14,7 @@
 | `dockwatch report` | collect everything needed for a new laptop profile into `~/dockwatch-report-<model>.tar.gz` (no serial numbers, user or host names) — also in the menu |
 | `dockwatch make-profile` | print a profile of this laptop (auto layout) as JSON |
 | `dockwatch json` | machine-readable state for scripts and widgets |
-| `dockwatch mouse` | SinoWealth mouse state; with `--dpi`, `--stage`, `--poll`, `--colors`, `--restore` — change its settings |
+| `dockwatch mouse` | SinoWealth mouse state; with `--dpi`, `--stage`, `--poll`, `--colors`, `--light`, `--brightness`, `--speed`, `--light-colors`, `--restore` — change its settings |
 
 
 ## Platform notes

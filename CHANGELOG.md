@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Mouse lighting**: effect (steady, breathing in one or your own colours, rainbow, wave, tail, rave, random,
+  per-zone colours or off), brightness, speed and colours, written into the mouse — in the mouse window and with
+  `dockwatch mouse --light … --brightness … --speed … --light-colors …`.
+
 ## 0.8.2
 
 **Fixed**

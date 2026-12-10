@@ -410,6 +410,21 @@ TR = {
                         "ru": "Кнопка DPI на мыши переключает эти ступени по кругу. Кружок — текущая ступень, квадрат — цвет индикатора.",
                         "en": "The mouse's DPI button cycles through these stages. The dot marks the current stage, the square is its indicator colour."},
     "mouse_add": {"uk": "+ ступінь", "ru": "+ ступень", "en": "+ stage"},
+    "mouse_light": {"uk": "Підсвітка", "ru": "Подсветка", "en": "Lighting"},
+    "mouse_bright": {"uk": "Яскравість", "ru": "Яркость", "en": "Brightness"},
+    "mouse_speed": {"uk": "Швидкість", "ru": "Скорость", "en": "Speed"},
+    "mouse_lcolors": {"uk": "Кольори", "ru": "Цвета", "en": "Colours"},
+    "lfx_off": {"uk": "Вимкнено", "ru": "Выключена", "en": "Off"},
+    "lfx_steady": {"uk": "Один колір", "ru": "Один цвет", "en": "Steady"},
+    "lfx_breath1": {"uk": "Дихання одним кольором", "ru": "Дыхание одним цветом", "en": "Breathing, one colour"},
+    "lfx_breath7": {"uk": "Дихання своїми кольорами", "ru": "Дыхание своими цветами", "en": "Breathing, own colours"},
+    "lfx_breath_rgb": {"uk": "Дихання веселкою", "ru": "Дыхание радугой", "en": "Breathing, rainbow"},
+    "lfx_spectrum": {"uk": "Веселка", "ru": "Радуга", "en": "Spectrum"},
+    "lfx_wave": {"uk": "Хвиля", "ru": "Волна", "en": "Wave"},
+    "lfx_tail": {"uk": "Хвіст", "ru": "Хвост", "en": "Tail"},
+    "lfx_rave": {"uk": "Рейв (два кольори)", "ru": "Рейв (два цвета)", "en": "Rave (two colours)"},
+    "lfx_random": {"uk": "Випадкові кольори", "ru": "Случайные цвета", "en": "Random"},
+    "lfx_constant": {"uk": "Різнокольорова статика", "ru": "Разноцветная статика", "en": "Per-zone colours"},
     "mouse_apply": {"uk": "Записати в мишу", "ru": "Записать в мышь", "en": "Write to mouse"},
     "mouse_restore": {"uk": "Повернути як було", "ru": "Вернуть как было", "en": "Restore original"},
     "mouse_restore_tip": {"uk": "Налаштування, які були в миші до першої зміни з DockWatch", "ru": "Настройки, которые были в мыши до первого изменения из DockWatch",
@@ -2463,6 +2478,86 @@ SW_MAX_STAGES = 7
 SW_DPI_MAX = 25600          # один байт ступени: (байт+1)×100
 
 
+# Подсветка — тот же блок настроек. Разметка libratbag (driver-sinowealth.c, MIT) со сдвигом +16: у этих мышей 32 байта под
+# ступени DPI. Сверено с блоком HATOR Pulsar 2 Pro (все цвета и режимы на своих местах) и Redragon M690 PRO (OpenMouse).
+# Байт режима эффекта: старшая половина — яркость 0…4, младшая — скорость 1…3. 0xFF в байте эффекта — у мыши нет подсветки.
+SW_LIGHT_EFFECT = 0x45
+SW_EFFECTS = {  # код: (ключ перевода, байт режима, (смещение цветов, сколько) | None, есть скорость) — в порядке меню
+    0: ("lfx_off", None, None, False),
+    2: ("lfx_steady", 0x48, (0x49, 1), False),
+    10: ("lfx_breath1", 0x8D, (0x8E, 1), True),
+    3: ("lfx_breath7", 0x4C, (0x4E, 7), True),
+    5: ("lfx_breath_rgb", 0x64, None, True),
+    1: ("lfx_spectrum", 0x46, None, True),
+    9: ("lfx_wave", 0x8C, None, True),
+    4: ("lfx_tail", 0x63, None, True),
+    7: ("lfx_rave", 0x84, (0x85, 2), True),
+    8: ("lfx_random", 0x8B, None, True),
+    6: ("lfx_constant", 0x65, (0x66, 6), False),
+}
+SW_FX_BY_NAME = {"off": 0, "steady": 2, "breath1": 10, "breath7": 3, "breath-rgb": 5, "spectrum": 1, "wave": 9, "tail": 4,
+                 "rave": 7, "random": 8, "constant": 6}
+
+
+def _rgb_at(b, o):
+    return "#%02x%02x%02x" % tuple(b[o:o + 3])
+
+
+def sw_light(b):
+    """Подсветка из блока: {"effect": код, "modes": {код: {"brightness", "speed", "colors"}}} — параметры всех эффектов,
+    чтобы при переключении эффекта показать то, что в мыши уже сохранено. None — подсветки нет."""
+    if len(b) < SW_CFG_LEN or b[SW_LIGHT_EFFECT] == 0xFF:
+        return None
+    modes = {}
+    for code, (_k, mo, co, _sp) in SW_EFFECTS.items():
+        m = {}
+        if mo:
+            m["brightness"], m["speed"] = b[mo] >> 4, b[mo] & 0x0F
+        if co:
+            n = co[1] if code != 3 else max(1, min(7, b[0x4D] or 7))
+            m["colors"] = [_rgb_at(b, co[0] + 3 * i) for i in range(n)]
+        modes[code] = m
+    return {"effect": b[SW_LIGHT_EFFECT], "modes": modes}
+
+
+def _sw_put_light(nb, light):
+    e = light.get("effect")
+    if nb[SW_LIGHT_EFFECT] == 0xFF:
+        raise ValueError("no lighting")
+    if e not in SW_EFFECTS:
+        raise ValueError(f"effect {e}")
+    _k, mo, co, has_speed = SW_EFFECTS[e]
+    nb[SW_LIGHT_EFFECT] = e
+    if mo:
+        br, sp = nb[mo] >> 4, nb[mo] & 0x0F
+        if light.get("brightness") is not None:
+            br = int(light["brightness"])
+            if not 0 <= br <= 4:
+                raise ValueError(f"brightness {br}")
+        if light.get("speed") is not None and has_speed:
+            sp = int(light["speed"])
+            if not 1 <= sp <= 3:
+                raise ValueError(f"speed {sp}")
+        nb[mo] = (br << 4) | sp
+    cols = light.get("colors")
+    if cols is not None and co:
+        if not 1 <= len(cols) <= co[1]:
+            raise ValueError("colors count")
+        raw = []
+        for c in cols:
+            m = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(c))
+            if not m:
+                raise ValueError(f"color {c}")
+            raw.append(bytes.fromhex(m.group(1)))
+        for i, r_ in enumerate(raw):
+            nb[co[0] + 3 * i:co[0] + 3 * i + 3] = r_
+        if e == 3:
+            nb[0x4D] = len(raw)
+        if e == 2 and (nb[0x48] & 0x0F) < 6:  # у части прошивок (M690) «один цвет» берёт цвет из ячейки, номер которой в байте режима
+            o = 0x66 + 3 * (nb[0x48] & 0x0F)
+            nb[o:o + 3] = raw[0]
+
+
 def sw_bank_cmd(kind):
     return 0x11 if kind == "cable" else SW_CMD_BANK  # у кабеля и приёмника — свои банки настроек
 
@@ -2480,10 +2575,14 @@ def sw_decode(b):
            "colors": ["#%02x%02x%02x" % tuple(b[0x2D + 3 * i:0x30 + 3 * i]) for i in range(n)] if len(b) >= 0x2D + 3 * n else []}
     if 0 <= act < n:
         out["dpi"] = stages[act]
+    if len(b) >= SW_CFG_LEN and b[SW_CFG_LEN - 2] == 0xA5:
+        lt = sw_light(b)
+        if lt:
+            out["light"] = lt
     return out
 
 
-def sw_encode(b, polling=None, stages=None, active=None, colors=None):
+def sw_encode(b, polling=None, stages=None, active=None, colors=None, light=None):
     """Новый блок настроек из прочитанного: меняются только названные поля, остальные байты — как были.
     Неподходящие значения — ValueError (ничего не пишем)."""
     if len(b) < SW_CFG_LEN or b[0] != 8 or b[SW_CFG_LEN - 2] != 0xA5:
@@ -2517,6 +2616,8 @@ def sw_encode(b, polling=None, stages=None, active=None, colors=None):
             if not m:
                 raise ValueError(f"color {c}")
             nb[0x2D + 3 * i:0x30 + 3 * i] = bytes.fromhex(m.group(1))
+    if light is not None:
+        _sw_put_light(nb, light)
     return nb
 
 
@@ -8273,6 +8374,82 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 add_b.setEnabled(len(rows) < SW_MAX_STAGES)
             add_b.clicked.connect(add_clicked); add_b.setEnabled(len(rows) < SW_MAX_STAGES)
             lay.addWidget(add_b, 0, Qt.AlignLeft)
+            lt0 = st.get("light")
+            light_ui = {"dirty": False}
+            if lt0:
+                from PySide6.QtWidgets import QComboBox, QSlider
+                lay.addWidget(sep())
+                lay.addWidget(QLabel(f"<b>{tr('mouse_light')}</b>"))
+                modes = {k: dict(v, colors=list(v.get("colors") or [])) for k, v in lt0["modes"].items()}
+                fx = QComboBox()
+                for code, (key, *_r) in SW_EFFECTS.items():
+                    fx.addItem(tr(key), code)
+                if lt0["effect"] not in SW_EFFECTS:
+                    fx.addItem(f"#{lt0['effect']}", lt0["effect"])
+                fx.setCurrentIndex(max(0, fx.findData(lt0["effect"])))
+                lay.addWidget(fx)
+                lform = QFormLayout(); lform.setHorizontalSpacing(14); lay.addLayout(lform)
+                bright = QSlider(Qt.Horizontal); bright.setRange(1, 4); bright.setPageStep(1); bright.setTickPosition(QSlider.TicksBelow)
+                speed = QSlider(Qt.Horizontal); speed.setRange(1, 3); speed.setPageStep(1); speed.setTickPosition(QSlider.TicksBelow)
+                crow_w = QWidget(); crow = QHBoxLayout(crow_w); crow.setContentsMargins(0, 0, 0, 0); crow.setSpacing(4)
+                lform.addRow(tr("mouse_bright"), bright); lform.addRow(tr("mouse_speed"), speed); lform.addRow(tr("mouse_lcolors"), crow_w)
+                light_ui["cbs"] = []
+
+                def cur_fx():
+                    return fx.currentData()
+
+                def load_fx(_=None):
+                    code = cur_fx(); m = modes.get(code, {}); spec = SW_EFFECTS.get(code, ("", None, None, False))
+                    light_ui["loading"] = True
+                    bright.setValue(min(4, max(1, m.get("brightness") or 4))); speed.setValue(min(3, max(1, m.get("speed") or 2)))
+                    for w_ in (bright, lform.labelForField(bright)):
+                        w_.setVisible(bool(spec[1]))
+                    for w_ in (speed, lform.labelForField(speed)):
+                        w_.setVisible(bool(spec[3]))
+                    while light_ui["cbs"]:
+                        light_ui["cbs"].pop().deleteLater()
+                    for i_, c_ in enumerate(m.get("colors") or []):
+                        cb_ = QPushButton(); cb_.setFixedSize(28, 22); cb_.setProperty("c", c_)
+                        cb_.setStyleSheet(f"background:{c_};border:1px solid #777;border-radius:5px;")
+
+                        def pick(_=False, cb_=cb_, i_=i_, code=code):
+                            c2 = QColorDialog.getColor(QColor(cb_.property("c")), dlg)
+                            if c2.isValid():
+                                cb_.setProperty("c", c2.name()); modes[code]["colors"][i_] = c2.name(); light_ui["dirty"] = True
+                                cb_.setStyleSheet(f"background:{c2.name()};border:1px solid #777;border-radius:5px;")
+                        cb_.clicked.connect(pick); crow.addWidget(cb_); light_ui["cbs"].append(cb_)
+                    if code == 3 and len(m.get("colors") or []) < 7:  # своё дыхание — до 7 цветов
+                        add_c = QPushButton("+"); add_c.setFixedSize(28, 22)
+
+                        def more(_=False, code=code):
+                            modes[code]["colors"].append("#ffffff"); light_ui["dirty"] = True; load_fx()
+                        add_c.clicked.connect(more); crow.addWidget(add_c); light_ui["cbs"].append(add_c)
+                    if code == 3 and len(m.get("colors") or []) > 1:
+                        rm_c = QPushButton("−"); rm_c.setFixedSize(28, 22)
+
+                        def less(_=False, code=code):
+                            modes[code]["colors"].pop(); light_ui["dirty"] = True; load_fx()
+                        rm_c.clicked.connect(less); crow.addWidget(rm_c); light_ui["cbs"].append(rm_c)
+                    crow_w.setVisible(bool(m.get("colors")))
+                    lform.labelForField(crow_w).setVisible(bool(m.get("colors")))
+                    light_ui["loading"] = False
+
+                def touched(_=None):
+                    if not light_ui.get("loading"):
+                        light_ui["dirty"] = True
+                        m = modes.setdefault(cur_fx(), {})
+                        m["brightness"], m["speed"] = bright.value(), speed.value()
+                fx.currentIndexChanged.connect(lambda _i: (load_fx(), touched()))
+                bright.valueChanged.connect(touched); speed.valueChanged.connect(touched)
+                load_fx()
+
+                def light_value():
+                    code = cur_fx(); m = modes.get(code, {}); spec = SW_EFFECTS.get(code)
+                    if not spec:
+                        return None
+                    return {"effect": code, "brightness": bright.value() if spec[1] else None,
+                            "speed": speed.value() if spec[3] else None, "colors": m.get("colors") if spec[2] else None}
+                light_ui["value"] = light_value
             lay.addWidget(sep())
             status = QLabel(" "); status.setWordWrap(True); lay.addWidget(status)
             brow = QHBoxLayout()
@@ -8306,8 +8483,14 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 hz = next((b_.property("hz") for b_ in pgroup.buttons() if b_.isChecked()), None)
                 act = next((i for i, r_ in enumerate(rows) if r_["rb"].isChecked()), 0)
                 status.setStyleSheet("color:#888;"); status.setText("…"); QApplication.processEvents()
+                extra_ = {}
+                if light_ui.get("dirty") and light_ui.get("value"):
+                    lv = light_ui["value"]()
+                    if lv:
+                        extra_["light"] = lv
                 show_result(*sw_apply(polling=hz, stages=[r_["sp"].value() for r_ in rows], active=act,
-                                      colors=[r_["cb"].property("c") for r_ in rows]))
+                                      colors=[r_["cb"].property("c") for r_ in rows], **extra_))
+                light_ui["dirty"] = False
 
             def restore():
                 status.setStyleSheet("color:#888;"); status.setText("…"); QApplication.processEvents()
@@ -8732,7 +8915,10 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             globals()["sw_mouse_status"] = lambda raw=False: {"kind": "receiver", "firmware": "2610", "linked": True, "battery": 64,
                                                               "charging": False, "error": "", "dpi_stages": [800, 1600, 3200, 6400],
                                                               "active": 1, "dpi": 1600, "polling": 1000,
-                                                              "colors": ["#00ff00", "#0000ff", "#ff0000", "#ffff00"]}
+                                                              "colors": ["#00ff00", "#0000ff", "#ff0000", "#ffff00"],
+                                                              "light": {"effect": 3, "modes": {k_: ({"brightness": 4, "speed": 2} if v_[1] else {}) |
+                                                                        ({"colors": ["#ff0000", "#00ff00", "#0000ff"][:v_[2][1]]} if v_[2] else {})
+                                                                        for k_, v_ in SW_EFFECTS.items()}}}
         QTimer.singleShot(int(os.environ.get("DOCKWATCH_DIALOG_DELAY", "1500")), shot_dialog)
         QTimer.singleShot(200, {"mouse": mouse_window, "settings": settings, "wizard": wizard, "battery": battery_window, "devices": view.show_devices, "palette": command_palette, "whatsnew": whats_new,
                                      "laptops": lambda: profile_picker("laptops"), "docks": lambda: profile_picker("docks"),
@@ -9351,6 +9537,10 @@ def main():
     mg.add_argument("--stage", type=int, help="current stage, 1-based")
     mg.add_argument("--poll", type=int, choices=[125, 250, 500, 1000], help="polling rate, Hz")
     mg.add_argument("--colors", help="stage indicator colours, comma-separated #rrggbb")
+    mg.add_argument("--light", choices=list(SW_FX_BY_NAME), help="lighting effect")
+    mg.add_argument("--brightness", type=int, choices=range(0, 5), metavar="0-4", help="lighting brightness")
+    mg.add_argument("--speed", type=int, choices=range(1, 4), metavar="1-3", help="lighting speed")
+    mg.add_argument("--light-colors", help="effect colours, comma-separated #rrggbb (steady 1, breath1 1, breath7 up to 7, rave 2, constant 6)")
     mg.add_argument("--restore", action="store_true", help="put back the settings the mouse had before DockWatch changed them")
     a = ap.parse_args()
     LANG = detect_lang(load_config(), a.lang)
@@ -9369,6 +9559,10 @@ def mouse_cli(a):
         ch["polling"] = a.poll
     if a.colors:
         ch["colors"] = [c.strip() for c in a.colors.split(",")]
+    if a.light or a.brightness is not None or a.speed or a.light_colors:
+        cur = (sw_mouse_status() or {}).get("light") or {}
+        ch["light"] = {"effect": SW_FX_BY_NAME[a.light] if a.light else cur.get("effect"), "brightness": a.brightness,
+                       "speed": a.speed, "colors": [c.strip() for c in a.light_colors.split(",")] if a.light_colors else None}
     if not ch and not a.restore:
         print(json.dumps(sw_mouse_status(raw=True), ensure_ascii=False, indent=2))
         return

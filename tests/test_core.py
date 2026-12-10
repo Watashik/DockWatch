@@ -246,6 +246,45 @@ class SinoWealthMouse(unittest.TestCase):
         d = dw.sw_decode(bytes(dw.sw_encode(self.block(), stages=[800, 1600])))  # была активна 3-я из 7
         self.assertEqual(d["dpi"], 800)
 
+    FULL = ("08210000000000006411043700040009000e00170027004f009f0000000000000000000000000000000000000000ff000000"
+            "ffff0000ffff0000ffffff00ffffffff00000006420040ff00ff4207ff000000ff000000ff00ffffffff00fa00faffffff02"
+            "42400000ffff00ffffff00ffff00ff66d20000000000000000000000000000004200ff00ff00ff424202ff000000000000ff"
+            "0000a500")
+
+    def full(self):
+        b = bytes.fromhex(self.FULL.replace(" ", ""))
+        self.assertEqual(len(b), dw.SW_CFG_LEN)
+        return b + bytes(520 - len(b))
+
+    def test_light_decode_real_block(self):
+        lt = dw.sw_decode(self.full())["light"]  # HATOR Pulsar 2 Pro: разноцветная статика, яркость 4
+        self.assertEqual(lt["effect"], 6)
+        m = lt["modes"]
+        self.assertEqual(m[2], {"brightness": 4, "speed": 0, "colors": ["#ff00ff"]})
+        self.assertEqual(m[3]["colors"], ["#ff0000", "#00ff00", "#0000ff", "#00ffff", "#ffff00", "#fa00fa", "#ffffff"])
+        self.assertEqual(m[7]["colors"], ["#00ff00", "#ff00ff"])
+        self.assertEqual(m[10], {"brightness": 0, "speed": 2, "colors": ["#ff0000"]})
+        self.assertEqual(m[1], {"brightness": 4, "speed": 2})
+
+    def test_light_encode(self):
+        b = self.full()
+        nb = dw.sw_encode(b, light={"effect": 1, "brightness": 2, "speed": 3})
+        self.assertEqual([i for i in range(dw.SW_CFG_LEN) if nb[i] != b[i]], [0x45, 0x46])
+        self.assertEqual((nb[0x45], nb[0x46]), (1, 0x23))
+        nb = dw.sw_encode(b, light={"effect": 3, "colors": ["#112233", "#445566"]})
+        lt = dw.sw_light(nb)
+        self.assertEqual(lt["modes"][3]["colors"], ["#112233", "#445566"])
+        self.assertEqual(dw.sw_light(dw.sw_encode(b, light={"effect": 2, "colors": ["#abcdef"]}))["modes"][2]["colors"], ["#abcdef"])
+        self.assertEqual(dw.sw_encode(b, light={"effect": 0})[0x45], 0)
+        for bad in ({"effect": 42}, {"effect": 1, "brightness": 5}, {"effect": 1, "speed": 0}, {"effect": 7, "colors": ["#fff000"] * 3},
+                    {"effect": 2, "colors": ["red"]}):
+            with self.assertRaises(ValueError, msg=bad):
+                dw.sw_encode(b, light=bad)
+        nolight = bytearray(b); nolight[0x45] = 0xFF
+        self.assertNotIn("light", dw.sw_decode(bytes(nolight)))
+        with self.assertRaises(ValueError):
+            dw.sw_encode(bytes(nolight), light={"effect": 2})
+
     def test_frame(self):
         fr = dw.sw_frame(self.block())
         self.assertEqual(len(fr), 520)
