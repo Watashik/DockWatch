@@ -8768,7 +8768,12 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 notify(tr("forgot", x=", ".join(left)), "forgot")
         if tray:
             pwt_ = s.get("power") or {}
-            tray.setIcon(tray_icon(s["busy"], s["docked"], str(pwt_.get("pct") or "").isdigit() and not pwt_.get("ac")))
+            # значок и подсказку — только при изменении: каждый setIcon трея KDE (StatusNotifierItem) копит картинки в
+            # памяти Qt (+~0.3 МБ/мин при опросе раз в 3 с) и шлёт сигнал по D-Bus панели
+            ikey_ = (s["busy"], s["docked"], str(pwt_.get("pct") or "").isdigit() and not pwt_.get("ac"))
+            if state.get("tray_icon") != ikey_:
+                state["tray_icon"] = ikey_
+                tray.setIcon(tray_icon(*ikey_))
             tip_ = [f"dockwatch · {dock_word(s)} · {tr('busy', n=s['busy'], m=s['total'])}"]
             pw_ = s.get("power") or {}
             if str(pw_.get("pct") or "").isdigit():
@@ -8779,7 +8784,9 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             if og_ and og_[0] - time.time() < 20 * 3600:
                 tip_.append("⚡ " + (tr("og_now", e=time.strftime("%H:%M", time.localtime(og_[1]))) if og_[0] <= time.time() else
                                     tr("og_next", a=time.strftime("%H:%M", time.localtime(og_[0])), b=time.strftime("%H:%M", time.localtime(og_[1])))))
-            tray.setToolTip("\n".join(tip_))
+            if state.get("tray_tip") != tip_:
+                state["tray_tip"] = tip_
+                tray.setToolTip("\n".join(tip_))
             ncfg = load_config()
             if ncfg.get("notifications", True) and ncfg.get("notify", {}).get("plug", True):
                 for e in ev[:3]:

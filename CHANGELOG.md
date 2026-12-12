@@ -12,6 +12,8 @@
   `__pycache__`) instead of running the 9600-line file directly, which left ~35 MB behind after parsing
   (tray 165 → 124 MB RSS, private memory 79 → 38 MB). Re-run `./install.sh` to switch an existing install.
 - Hidden window: 3D textures, wallpaper and background images are released and the heap trimmed after a minute.
+- Fixed slow memory growth in the tray (~0.3 MB a minute, ~20 MB over a long session): the tray icon and tooltip were
+  set again on every poll, and the Plasma tray kept every copy; now they are set only when they change.
 
 **New**
 - **Devices that crash the dock**: plugging one into the dock gives an immediate warning to move it to a laptop port.
