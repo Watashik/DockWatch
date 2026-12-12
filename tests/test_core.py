@@ -550,3 +550,33 @@ class DockDetect(unittest.TestCase):
             dock, _lap = dw.detect_profiles({"dock": want}, {"x": {"vid": v, "pid": p}})
             self.assertEqual((dock or {}).get("id"), want, vp)
         self.assertIsNone(dw.detect_profiles({}, {"x": {"vid": "0bda", "pid": "5487"}})[0])  # общий хаб Realtek — не док
+
+
+class DockTroublemakers(unittest.TestCase):
+    DOCK = {"match": {"usb_hubs": [["17ef", "3070"], ["17ef", "3071"]]}}
+
+    @staticmethod
+    def dev(vid, pid):
+        return {"vid": vid, "pid": pid, "serial": ""}
+
+    def test_gamepad_behind_dock_hub(self):
+        devs = {"1-2": self.dev("17ef", "3071"), "1-2.1": self.dev("0bda", "5411"), "1-2.1.3": self.dev("3537", "105d")}
+        bad = dw.bad_on_dock(devs, self.DOCK)
+        self.assertEqual([b[1] for b in bad], ["GameSir G7 Pro"])
+
+    def test_gamepad_in_laptop_port_is_fine(self):
+        devs = {"1-2": self.dev("17ef", "3071"), "3-1": self.dev("3537", "1022")}
+        self.assertEqual(dw.bad_on_dock(devs, self.DOCK), [])
+        self.assertEqual(dw.bad_on_dock(devs, None), [])
+
+    def test_profile_can_add_devices(self):
+        dock = dict(self.DOCK, bad_devices=[{"usb": ["1234:abcd"], "name": "Thing", "why": {"en": "x", "uk": "x", "ru": "x"}}])
+        devs = {"1-2": self.dev("17ef", "3070"), "1-2.4": self.dev("1234", "abcd")}
+        self.assertEqual([b[1] for b in dw.bad_on_dock(devs, dock)], ["Thing"])
+
+
+class Caches(unittest.TestCase):
+    def test_profiles_cached_copy_is_independent(self):
+        a = dw.load_profiles("docks")
+        a[0]["name"] = "changed"
+        self.assertNotEqual(dw.load_profiles("docks")[0]["name"], "changed")

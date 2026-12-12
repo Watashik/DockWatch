@@ -14,6 +14,9 @@
 - Hidden window: 3D textures, wallpaper and background images are released and the heap trimmed after a minute.
 
 **New**
+- **Devices that crash the dock**: plugging one into the dock gives an immediate warning to move it to a laptop port.
+  Built in: the GameSir G7 Pro gamepad (wired, it stalls USB for 5 s and the dock's VIA VL820 hub goes down with
+  everything on it). Dock profiles can list more with `"bad_devices"`.
 - **Mouse lighting**: effect (steady, breathing in one or your own colours, rainbow, wave, tail, rave, random,
   per-zone colours or off), brightness, speed and colours, written into the mouse — in the mouse window and with
   `dockwatch mouse --light … --brightness … --speed … --light-colors …`.

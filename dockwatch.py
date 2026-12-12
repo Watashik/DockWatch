@@ -478,6 +478,9 @@ TR = {
                   "en": "Top view · ports on the sides, dock at the back"},
     "usb_slow": {"uk": "⚠ USB 3 працює як USB 2 (порт або кабель)", "ru": "⚠ USB 3 работает как USB 2 (порт или кабель)",
                  "en": "⚠ USB 3 device running at USB 2 speed (port or cable)"},
+    "al_baddock": {"uk": "⚠ {x} у доці: {why} Перепідключіть у порт ноутбука.",
+                   "ru": "⚠ {x} в доке: {why} Переподключите в порт ноутбука.",
+                   "en": "⚠ {x} is plugged into the dock: {why} Move it to a laptop port."},
     "al_slow": {"uk": "{x}: працює на швидкості USB 2 — спробуйте інший порт або кабель",
                 "ru": "{x}: работает на скорости USB 2 — попробуйте другой порт или кабель",
                 "en": "{x}: running at USB 2 speed — try another port or cable"},
@@ -875,6 +878,39 @@ def _usb_read(p, name):
         "ma": int(re.sub(r"\D", "", rd(f"{p}/bMaxPower")) or 0),            # заявленный максимум тока, мА
         "selfpow": bool(int(rd(f"{p}/bmAttributes", "0") or "0", 16) & 0x40),  # своё питание (хаб с блоком)
     }
+
+
+# Устройства, которые роняют хаб дока (проверено на живом железе). Профиль дока может добавить свои: "bad_devices"
+# [{"usb": ["vid:pid", …], "name": "…", "why": {"uk", "ru", "en"}}].
+BAD_ON_DOCK = [
+    {"usb": ["3537:105d", "3537:1022"], "name": "GameSir G7 Pro",
+     "why": {"uk": "по дроту він 5 с не відповідає хабу, і хаб VIA VL820 у доці падає разом з усім підключеним.",
+             "ru": "по проводу он 5 с не отвечает хабу, и хаб VIA VL820 в доке падает вместе со всем подключённым.",
+             "en": "wired, it stalls the hub for 5 s and the dock's VIA VL820 hub crashes with everything on it."}},
+]
+
+
+def bad_on_dock(devs, dock):
+    """Подключённые к доку устройства, которые его роняют: [(ключ, имя, причина)]. «К доку» — где-то выше по
+    цепочке USB есть хаб этого дока (по match.usb_hubs)."""
+    if not dock:
+        return []
+    hubs = {f"{v}:{p}" for v, p in dock.get("match", {}).get("usb_hubs", [])}
+    rules = BAD_ON_DOCK + list(dock.get("bad_devices", []))
+    out = []
+    for name, d in devs.items():
+        vp = f"{d['vid']}:{d['pid']}"
+        rule = next((r for r in rules if vp in r.get("usb", [])), None)
+        if not rule:
+            continue
+        up = name
+        while "." in up:   # 1-2.3.1 → 1-2.3 → 1-2
+            up = up.rsplit(".", 1)[0]
+            pd = devs.get(up)
+            if pd and f"{pd['vid']}:{pd['pid']}" in hubs:
+                out.append((dev_key(d), rule["name"], pick(rule["why"])))
+                break
+    return out
 
 
 def hub_overload(devs):
@@ -3208,7 +3244,7 @@ def snapshot(cfg=None):
     busy = sum(p["busy"] for p in ports.values() if p["kind"] != "led")
     return {"docked": docked, "groups": groups, "ports": ports, "loose": loose, "loose_stats": loose_stats,
             "outage": outage_next(), "bat_left": ttl_cache("bat_left", 60, lambda: bat_estimate(bat_history(1), pw)) if not pw.get("ac") else None,
-            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs), "sw_mouse": any((d_["vid"], d_["pid"]) in SW_IDS for d_ in (devs.values() if isinstance(devs, dict) else devs)),
+            "busy": busy, "total": sum(1 for p in ports.values() if p["kind"] != "led"), "power": pw, "dock": dock, "laptop": laptop, "dock_hidden": dock_hidden, "slow_usb": slow, "devs": devmap, "hub_overload": hub_overload(devs), "bad_dock": bad_on_dock(devs, dock), "sw_mouse": any((d_["vid"], d_["pid"]) in SW_IDS for d_ in (devs.values() if isinstance(devs, dict) else devs)),
             "unmapped": unmapped, "usb_known": {**known, **auto_map}, "periph": periph, "sys": sys_stats(), "desktop": desktop,
             "dock_nopower": bool(docked and not pw["ac"]),
             "show_stats": show, "sensors": sensors(), "media": media_state(),
@@ -3328,6 +3364,13 @@ def alerts(s, prev, st, cfg):
         if nm not in over_told:
             over_told.add(nm)
             out.append(("usb_power", tr("al_hub", x=nm, n=load, c=cap)))
+    bad_told = st.setdefault("bad_told", set())
+    now_bad = {k for k, _, _ in s.get("bad_dock", [])}
+    for k, nm, why in s.get("bad_dock", []):
+        if k not in bad_told:
+            bad_told.add(k)
+            out.append(("dock", tr("al_baddock", x=nm, why=why)))
+    bad_told &= now_bad   # вынули — при следующем подключении предупредить снова
     # одно и то же устройство то пропадает, то появляется: разболтанный порт, плохой кабель, не хватает питания
     flap, flap_told = st.setdefault("flap", {}), st.setdefault("flap_told", {})
     for k in set(prev.get("devs") or {}) - set(s.get("devs") or {}):
