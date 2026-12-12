@@ -14,6 +14,7 @@ Only /sys is read, no root needed. PySide6 is required for tray/gui.
 User config: ~/.config/dockwatch/config.json
 """
 import argparse
+import copy
 import glob
 import json
 import math
@@ -26,6 +27,8 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
+# чем перезапускать себя: launch.py (через import — меньше памяти, см. его описание), иначе сам файл
+ENTRY = os.path.join(HERE, "launch.py") if os.path.exists(os.path.join(HERE, "launch.py")) else os.path.realpath(__file__)
 VERSION = "0.8.2"
 REPO = "Watashik/DockWatch"
 IS_WIN = sys.platform == "win32"
@@ -766,10 +769,35 @@ USER_PROFILES = os.path.join(CONFIG_DIR, "profiles")
 COMMUNITY_PROFILES = os.path.join(CONFIG_DIR, "community")  # база профилей с GitHub (обновляется из меню)
 
 
-def load_profiles(kind):
-    """Встроенные профили + свои из ~/.config/dockwatch/profiles (правки схемы); свой с тем же id важнее."""
+_PROF_CACHE = {}
+
+
+def _prof_sig(dirs):
+    """Подпись набора профилей: имена, размеры и mtime файлов (stat вместо разбора 70+ JSON на каждый опрос)."""
+    sig = []
+    for d in dirs:
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    if e.name.endswith(".json"):
+                        st = e.stat()
+                        sig.append((e.path, st.st_mtime_ns, st.st_size))
+        except OSError:
+            pass
+    return tuple(sorted(sig))
+
+
+def load_profiles(kind, shared=False):
+    """Встроенные профили + свои из ~/.config/dockwatch/profiles (правки схемы); свой с тем же id важнее.
+    Разобранные профили кешируются, пока файлы не менялись; наружу — копия (вызывающие могут менять словари).
+    shared=True — без копии, только для чтения (горячий путь опроса: поиск по match/id)."""
+    dirs = (os.path.join(PROFILES, kind), os.path.join(COMMUNITY_PROFILES, kind), os.path.join(USER_PROFILES, kind))
+    sig = _prof_sig(dirs)
+    hit = _PROF_CACHE.get(kind)
+    if hit and hit[0] == sig:
+        return hit[1] if shared else copy.deepcopy(hit[1])
     byid = {}
-    for d in (os.path.join(PROFILES, kind), os.path.join(COMMUNITY_PROFILES, kind), os.path.join(USER_PROFILES, kind)):
+    for d in dirs:
         for f in sorted(glob.glob(os.path.join(d, "*.json"))):
             try:
                 with open(f) as fh:
@@ -782,7 +810,9 @@ def load_profiles(kind):
                 byid[p.get("id", f)] = p
             except (OSError, ValueError) as e:
                 print(f"profile {f}: {e}", file=sys.stderr)
-    return list(byid.values())
+    out = list(byid.values())
+    _PROF_CACHE[kind] = (sig, out)
+    return out if shared else copy.deepcopy(out)
 
 
 def save_user_profile(kind, prof):
@@ -796,25 +826,55 @@ def save_user_profile(kind, prof):
     return p["id"]
 
 
+_USB_CACHE = {}
+
+
 def usb_devices():
-    devs = {}
-    for p in glob.glob("/sys/bus/usb/devices/*"):
-        name = os.path.basename(p)
-        if ":" in name or not os.path.exists(os.path.join(p, "idVendor")):
+    """USB-устройства из sysfs. Неизменные атрибуты читаются один раз на подключение (ключ — busnum/devnum:
+    при переподключении devnum новый), иначе каждый опрос читал ~350 файлов."""
+    devs, alive = {}, set()
+    try:
+        names = os.listdir("/sys/bus/usb/devices")
+    except OSError:
+        return devs
+    for name in names:
+        if ":" in name:
             continue
-        ifc = glob.glob(f"{p}/{name}:1.0/bInterfaceClass")
-        ifaces = [(rd(f"{i}/bInterfaceClass"), rd(f"{i}/bInterfaceSubClass"), rd(f"{i}/bInterfaceProtocol"), rd(f"{i}/interface"))
-                  for i in sorted(glob.glob(f"{p}/{name}:*"))]
-        devs[name] = {
-            "name": name, "vid": rd(f"{p}/idVendor"), "pid": rd(f"{p}/idProduct"),
-            "product": rd(f"{p}/product"), "maker": rd(f"{p}/manufacturer"),
-            "speed": rd(f"{p}/speed"), "cls": rd(f"{p}/bDeviceClass"),
-            "ifcls": rd(ifc[0]) if ifc else "", "removable": rd(f"{p}/removable"), "ifaces": ifaces,
-            "serial": rd(f"{p}/serial"), "version": rd(f"{p}/version").strip(),
-            "ma": int(re.sub(r"\D", "", rd(f"{p}/bMaxPower")) or 0),            # заявленный максимум тока, мА
-            "selfpow": bool(int(rd(f"{p}/bmAttributes", "0") or "0", 16) & 0x40),  # своё питание (хаб с блоком)
-        }
+        p = "/sys/bus/usb/devices/" + name
+        devnum = rd(f"{p}/devnum")
+        if not devnum:
+            continue
+        key = (name, rd(f"{p}/busnum"), devnum)
+        alive.add(key)
+        d = _USB_CACHE.get(key)
+        if d is None:
+            d = _USB_CACHE[key] = _usb_read(p, name)
+        if d is not None:
+            devs[name] = dict(d, ifaces=list(d["ifaces"]))
+    for k in [k for k in _USB_CACHE if k not in alive]:
+        del _USB_CACHE[k]
     return devs
+
+
+def _usb_read(p, name):
+    vid = rd(f"{p}/idVendor")
+    if not vid:
+        return None
+    try:
+        subs = sorted(x for x in os.listdir(p) if x.startswith(name + ":"))
+    except OSError:
+        subs = []
+    ifaces = [(rd(f"{p}/{i}/bInterfaceClass"), rd(f"{p}/{i}/bInterfaceSubClass"), rd(f"{p}/{i}/bInterfaceProtocol"), rd(f"{p}/{i}/interface"))
+              for i in subs]
+    return {
+        "name": name, "vid": vid, "pid": rd(f"{p}/idProduct"),
+        "product": rd(f"{p}/product"), "maker": rd(f"{p}/manufacturer"),
+        "speed": rd(f"{p}/speed"), "cls": rd(f"{p}/bDeviceClass"),
+        "ifcls": rd(f"{p}/{name}:1.0/bInterfaceClass"), "removable": rd(f"{p}/removable"), "ifaces": ifaces,
+        "serial": rd(f"{p}/serial"), "version": rd(f"{p}/version").strip(),
+        "ma": int(re.sub(r"\D", "", rd(f"{p}/bMaxPower")) or 0),            # заявленный максимум тока, мА
+        "selfpow": bool(int(rd(f"{p}/bmAttributes", "0") or "0", 16) & 0x40),  # своё питание (хаб с блоком)
+    }
 
 
 def hub_overload(devs):
@@ -845,7 +905,7 @@ def usb_slow(d):
 def detect_profiles(cfg, devs):
     """Автоопределение: док — по VID:PID его хабов, ноутбук — по DMI. Возвращает (док, ноутбук) или None."""
     ids = {f"{d['vid']}:{d['pid']}" for d in devs.values()}
-    dock = next((p for p in load_profiles("docks")
+    dock = next((p for p in load_profiles("docks", shared=True)
                  if any(f"{v}:{pid}" in ids for v, pid in p.get("match", {}).get("usb_hubs", []))), None)
     if dock and cfg.get("dock") != dock["id"]:
         cfg["dock"] = dock["id"]  # запоминаем: без питания док не виден, но схема должна остаться
@@ -856,7 +916,7 @@ def detect_profiles(cfg, devs):
     _d = dmi()
     dmi_ = " ".join(_d.get(k, "") for k in ("product_version", "product_name", "product_family")).lower() + " " + \
         dmi(("board_name",)).get("board_name", "").lower()
-    laptop = next((p for p in load_profiles("laptops")
+    laptop = next((p for p in load_profiles("laptops", shared=True)
                    if any(m.lower() in dmi_ for m in p.get("match", {}).get("dmi", []))), None)
     return dock, laptop
 
@@ -1101,15 +1161,17 @@ def generic_profile():
 
 def select_profiles(cfg, devs):
     det_dock, det_laptop = detect_profiles(cfg, devs)
-    docks = {p["id"]: p for p in load_profiles("docks")}
-    laptops = {p["id"]: p for p in load_profiles("laptops")}
+    docks = {p["id"]: p for p in load_profiles("docks", shared=True)}
+    laptops = {p["id"]: p for p in load_profiles("laptops", shared=True)}
     dc = cfg.get("dock_choice", "auto")
     dock = None if dc == "none" else docks.get(dc) if dc != "auto" else (det_dock or docks.get(cfg.get("dock")))
     lc = cfg.get("laptop_choice", "auto")
     laptop = laptops.get(lc) if lc != "auto" else det_laptop
     if laptop is None and lc in ("auto", "generic"):
         laptop = generic_desktop() if is_desktop() else generic_profile()  # профиля нет — схема по тому, что видит система
-    return dock, laptop
+    # копии только двух выбранных профилей (кеш общий — менять его нельзя)
+    return (copy.deepcopy(dock) if dock and not dock.get("auto") else dock), \
+        (copy.deepcopy(laptop) if laptop and not laptop.get("auto") else laptop)
 
 
 def peer_of(name):
@@ -1484,9 +1546,9 @@ _DM = {"t": -99.0, "modes": {}}
 
 def display_modes():
     """Текущий режим мониторов (разрешение, частота, масштаб) от композитора: KDE, Hyprland, wlroots, X11.
-    {коннектор: (w, h, hz, scale)}; обновляется раз в 5 с."""
+    {коннектор: (w, h, hz, scale)}; обновляется раз в 5 с (в трее — раз в 30 с)."""
     import shutil
-    if time.monotonic() - _DM["t"] < 5:
+    if time.monotonic() - _DM["t"] < (5 if _UI["visible"] else 30):   # в трее — реже (это запуск kscreen-doctor/hyprctl)
         return _DM["modes"]
     _DM["t"] = time.monotonic()
     out = {}
@@ -1703,6 +1765,10 @@ def open_disk(disk):
 
 
 def battery_info():
+    return ttl_cache("battery_info", 30, _battery_info)
+
+
+def _battery_info():
     bat = next(iter(glob.glob("/sys/class/power_supply/BAT*")), None)
     if not bat:
         return {}
@@ -1713,8 +1779,26 @@ def battery_info():
     return {"wear": wear, "cycles": rd(f"{bat}/cycle_count"), "limit": int(end) if end.isdigit() and int(end) < 100 else None}
 
 
+_TRIM = {"t": 0.0}
+
+
+def trim_memory():
+    """Окно спрятано: собрать мусор и вернуть системе освобождённую память кучи (glibc malloc_trim)."""
+    import gc
+    gc.collect()
+    if not IS_WIN:
+        try:
+            import ctypes
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except (OSError, AttributeError):
+            pass
+
+
+_UI = {"visible": True}   # окно на экране (ставит GUI-поток); в трее медленные команды реже
+
+
 def net_info():
-    return ttl_cache("net_info", 10, _net_info)
+    return ttl_cache("net_info", 10 if _UI["visible"] else 30, _net_info)
 
 
 def _net_info():
@@ -1747,10 +1831,16 @@ def _net_info():
     return out
 
 
+_PP_MAP = {"performance": "performance", "balanced": "balanced", "low-power": "power-saver", "quiet": "power-saver"}
+
+
 def power_profile(set_to=None):
     try:
         if set_to:
             subprocess.run(["powerprofilesctl", "set", set_to], capture_output=True, timeout=3)
+        pp = rd("/sys/firmware/acpi/platform_profile")   # то же, что выставил power-profiles-daemon, без запуска процесса
+        if pp in _PP_MAP:
+            return _PP_MAP[pp]
         return subprocess.run(["powerprofilesctl", "get"], capture_output=True, text=True, timeout=2).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -1806,7 +1896,7 @@ def chime(kind="in"):
 def run_in_terminal(*args):
     """Открыть команду в терминале: Konsole, GNOME Terminal/Console, Ptyxis (Fedora), xterm…"""
     import shutil
-    cmd = [sys.executable, os.path.abspath(__file__), *args]
+    cmd = [sys.executable, ENTRY, *args]
     for term, pre in (("konsole", ["-e"]), ("ptyxis", ["--"]), ("gnome-terminal", ["--"]), ("kgx", ["--"]),
                       ("xfce4-terminal", ["-x"]), ("alacritty", ["-e"]), ("kitty", []), ("foot", []), ("xterm", ["-e"])):
         if shutil.which(term):
@@ -1990,7 +2080,7 @@ def autostart(enable=None):
         with open(AUTOSTART, "w") as f:
             # полный путь: генератор автозапуска systemd не видит ~/.local/bin в PATH и молча пропускает запись
             import shutil
-            exe = shutil.which("dockwatch") or os.path.realpath(__file__)
+            exe = shutil.which("dockwatch") or ENTRY
             f.write(f"[Desktop Entry]\nType=Application\nName=DockWatch\nExec=\"{exe}\" tray\nIcon=dockwatch\n"
                     "X-GNOME-Autostart-enabled=true\nNoDisplay=false\n")
     elif enable is False and os.path.exists(AUTOSTART):
@@ -2152,7 +2242,7 @@ def media_state():
         m["mic_users"].append(pr.get("application.name") or binary or pr.get("media.name") or "?")
     kb = next(iter(glob.glob("/sys/class/leds/*kbd_backlight")), None)
     # яркость подсветки читается через контроллер ноутбука (~15 мс) — раз в 2 с хватает
-    m["kbd"] = ttl_cache("kbd", 2, lambda: int(rd(f"{kb}/brightness", "0") or 0)) if kb else None
+    m["kbd"] = ttl_cache("kbd", 2 if _UI["visible"] else 30, lambda: int(rd(f"{kb}/brightness", "0") or 0)) if kb else None
     m["kbd_max"] = ttl_cache("kbd_max", 600, lambda: int(rd(f"{kb}/max_brightness", "0") or 0)) if kb else 0
     cams = sorted(glob.glob("/dev/video*"))
     m["cam_present"] = bool(cams)
@@ -2177,13 +2267,51 @@ def cam_stable(users, now=None):
     return [u for u in users if now - _CAM_SEEN[u] >= CAM_HOLD]
 
 
+_CAMW = {"users": [], "t": 0.0}
+
+
+def cam_streaming(cams):
+    """Снимает ли камера сейчас (то же, что её светодиод): у USB-камер (UVC) интерфейс видеопотока переключается
+    с альтернативной настройки 0 на рабочую. True/False; None — не USB-камера или не понять."""
+    seen = False
+    for c in cams:
+        dev = os.path.realpath(f"/sys/class/video4linux/{os.path.basename(c)}/device")
+        usb = os.path.dirname(dev)
+        if not os.path.exists(os.path.join(usb, "idVendor")):
+            return None
+        try:
+            names = os.listdir(usb)
+        except OSError:
+            return None
+        for n in names:
+            if ":" in n and rd(f"{usb}/{n}/bInterfaceClass") == "0e" and rd(f"{usb}/{n}/bInterfaceSubClass") == "02":
+                seen = True
+                if rd(f"{usb}/{n}/bAlternateSetting", "0").strip() not in ("0", ""):
+                    return True
+    return False if seen else None
+
+
 def camera_users(cams):
-    """Кто держит открытой камеру: перебор /proc/*/fd через scandir (в разы быстрее glob по тысячам ссылок)."""
-    cams, users = set(cams), set()
+    """Кто держит камеру. Перебор /proc/*/fd дорогой (десятки тысяч readlink), а фоновые службы открывают камеру
+    каждые пару секунд. Поэтому: камера не снимает → никого (без перебора; раз в минуту — для надёжности: камеры
+    с bulk-потоком не переключают настройку); снимает или не понять → перебор."""
+    st = cam_streaming(cams)
+    now = time.monotonic()
+    if st is False and now - _CAMW["t"] < 60:
+        return []
+    _CAMW["users"], _CAMW["t"] = _camera_scan(cams)[0], now
+    if st is False:
+        return []
+    return list(_CAMW["users"])
+
+
+def _camera_scan(cams):
+    """Перебор /proc/*/fd через scandir (в разы быстрее glob по тысячам ссылок) → (имена процессов, число открытий)."""
+    cams, users, n = set(cams), set(), 0
     try:
         pids = [e.name for e in os.scandir("/proc") if e.name.isdigit()]
     except OSError:
-        return []
+        return [], 0
     for pid in pids:
         try:
             with os.scandir(f"/proc/{pid}/fd") as it:
@@ -2191,12 +2319,12 @@ def camera_users(cams):
                     try:
                         if os.readlink(e.path) in cams:
                             users.add(rd(f"/proc/{pid}/comm"))
-                            break
+                            n += 1
                     except OSError:
                         pass
         except OSError:
             continue  # чужой процесс или уже завершился
-    return sorted(users)
+    return sorted(users), n
 
 
 def media_lines(m):
@@ -2303,7 +2431,8 @@ def nvidia_temp():
 
 
 def sensors():
-    return ttl_cache("sensors", 2, _sensors)
+    # в трее температуры нужны только для подсказки/предупреждений — раз в 10 с (датчик SSD будит диск, ~8 мс)
+    return ttl_cache("sensors", 2 if _UI["visible"] else 10, _sensors)
 
 
 def _sensors():
@@ -2852,6 +2981,9 @@ HEADSETS = [  # (рег. выражение по BT-имени, {расцвет�
 ]
 
 
+_HWSIG = {"t": 0.0, "usb": None, "files": None}
+
+
 def hw_signature():
     """Дешёвая (~1 мс) подпись подключённого: USB-устройства, мониторы, сеть, питание. Меняется — нужен опрос."""
     parts = []
@@ -2859,8 +2991,13 @@ def hw_signature():
         parts.append(",".join(sorted(os.listdir("/sys/bus/usb/devices"))))
     except OSError:
         pass
-    for f in sorted(glob.glob("/sys/class/drm/card*-*/status")) + sorted(glob.glob("/sys/class/power_supply/*/online")) + \
-            sorted(glob.glob("/sys/class/net/*/carrier")) + sorted(glob.glob("/sys/devices/platform/dock.*/docked")):
+    # список файлов (glob — самое дорогое) пересобираем раз в 15 с или когда поменялся состав USB
+    now = time.monotonic()
+    if _HWSIG["files"] is None or now - _HWSIG["t"] > 15 or _HWSIG["usb"] != parts[:1]:
+        _HWSIG.update(t=now, usb=parts[:1], files=sorted(glob.glob("/sys/class/drm/card*-*/status")) +
+                      sorted(glob.glob("/sys/class/power_supply/*/online")) + sorted(glob.glob("/sys/class/net/*/carrier")) +
+                      sorted(glob.glob("/sys/devices/platform/dock.*/docked")))
+    for f in _HWSIG["files"]:
         parts.append(rd(f))
     return "|".join(parts)
 
@@ -4233,6 +4370,16 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             if e.type() == QEvent.ActivationChange and not self.isActiveWindow():
                 self.__dict__["focus_lost"] = time.monotonic()
             super().changeEvent(e)
+
+        def drop_caches(self):
+            """Окно спрятано в трей: отпустить картинки, которые нужны только для рисования (текстуры 3D до 64 МБ,
+            обои и фон в размер окна) — при показе всё пересчитается за доли секунды."""
+            self.bg = None
+            self.__dict__.pop("wp_img", None)
+            self.__dict__.pop("wp_key", None)
+            self.__dict__.pop("texcache", None)
+            self.__dict__["texbytes"] = 0
+            _TILES.clear()
 
         def animating(self):
             if not cfg_get("animations", True) or self.isMinimized():
@@ -7427,7 +7574,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 if r.returncode:
                     QMessageBox.warning(view, "DockWatch", tr("up_fail", e=r.stderr.strip()))
                     return
-                os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), *sys.argv[1:]])
+                os.execv(sys.executable, [sys.executable, ENTRY, *sys.argv[1:]])
         elif QMessageBox.question(view, "DockWatch", tr("up_rel", v=val, c=VERSION)) == QMessageBox.Yes:
             open_path(f"https://github.com/{REPO}/releases/latest")
 
@@ -7754,7 +7901,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 with z.open(n_) as src, open(dst, "wb") as out_:
                     out_.write(src.read())
-        os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), *sys.argv[1:]])  # перезапуск с новыми настройками
+        os.execv(sys.executable, [sys.executable, ENTRY, *sys.argv[1:]])  # перезапуск с новыми настройками
 
     def whats_new():
         """Что нового: раздел CHANGELOG.md (неопубликованное и текущая версия) — из меню и сам после обновления."""
@@ -8791,9 +8938,19 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
             want = 16 if view.interacting() else 100 if (view.view3d and not other) else 50
         else:
             view.anim_t = time.monotonic()
-            want = 50
+            # окно спрятано в трей — будить GUI-поток 2 раза в секунду, а не 20 (показ окна — событие, тут же 50 мс)
+            want = 50 if view.isVisible() else 500
         if anim.interval() != want:
             anim.setInterval(want)
+        if view.isVisible():
+            _TRIM["shown"] = time.monotonic()
+        elif time.monotonic() - _TRIM["t"] > 60 and time.monotonic() - _TRIM.get("shown", 0) > 30:
+            _TRIM["t"] = time.monotonic()
+            view.drop_caches()
+            trim_memory()
+        poll_want = 100 if view.isVisible() else 500   # новые снимки в трее приходят раз в 3 с
+        if timer.interval() != poll_want:
+            timer.setInterval(poll_want)
 
     ctx.update({"view": view, "tray": lambda: tray, "calibrate": cal_start, "report": make_report, "wizard": wizard, "settings": settings, "builder": port_builder, "app": app, "notify": notify,
                 "QtWidgets": __import__("PySide6.QtWidgets", fromlist=["x"]), "QtGui": __import__("PySide6.QtGui", fromlist=["x"]), "Qt": Qt})
@@ -8847,6 +9004,7 @@ QProgressBar::chunk {{ background:{acc}; border-radius:4px; }}
 
     def poll_snap():
         state["visible"] = view.isVisible() and not view.isMinimized()  # для фонового опроса (Qt — только из GUI-потока)
+        _UI["visible"] = state["visible"]
         try:
             s_ = snapq.get_nowait()
         except queue.Empty:

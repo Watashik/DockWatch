@@ -4,8 +4,8 @@ set -e
 cd "$(dirname "$0")"
 DIR="$(pwd)"
 mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps
-ln -sf "$DIR/dockwatch.py" ~/.local/bin/dockwatch
-chmod +x "$DIR/dockwatch.py"
+ln -sf "$DIR/launch.py" ~/.local/bin/dockwatch
+chmod +x "$DIR/dockwatch.py" "$DIR/launch.py"
 cp data/dockwatch.svg ~/.local/share/icons/hicolor/scalable/apps/dockwatch.svg
 # PNG-размеры: не все меню/панели берут SVG из пользовательской темы
 python3 - <<PY 2>/dev/null || true

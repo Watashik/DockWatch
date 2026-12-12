@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**Lighter in the tray**
+- About **5× less CPU** in the tray (≈5 % → ≈1 % including helper processes on a ThinkPad L14): USB device details
+  are read once per connection instead of ~350 sysfs files every poll, profiles are parsed only when a file changes,
+  the camera is checked only while it is actually streaming (no scan of every process's open files), the power profile
+  comes from sysfs, and `nmcli`/`bluetoothctl`/display-mode queries, the keyboard backlight and the SSD temperature are
+  polled less often while the window is hidden. GUI timers wake 2×/s instead of 20×/s in the tray.
+- About **half the memory**: `dockwatch` now starts through a small `launch.py` that imports the program (byte code from
+  `__pycache__`) instead of running the 9600-line file directly, which left ~35 MB behind after parsing
+  (tray 165 → 124 MB RSS, private memory 79 → 38 MB). Re-run `./install.sh` to switch an existing install.
+- Hidden window: 3D textures, wallpaper and background images are released and the heap trimmed after a minute.
+
 **New**
 - **Mouse lighting**: effect (steady, breathing in one or your own colours, rainbow, wave, tail, rave, random,
   per-zone colours or off), brightness, speed and colours, written into the mouse — in the mouse window and with
